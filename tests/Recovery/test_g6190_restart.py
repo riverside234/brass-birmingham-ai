@@ -250,5 +250,47 @@ class SourceBuffers(unittest.TestCase):
             self.assertTrue(S.source_buffers_removed(source))
 
 
+
+class Backend(unittest.TestCase):
+    """The run's backend record is the source's latest one bound to the restart recipe (lab_backend.validate_state)."""
+
+    def test_a_run_prepared_with_the_snapshots_record_is_rebound_once(self):
+        from brass_ai.bank import read, sha
+        from brass_ai.learning.contracts import digest
+        from brass_ai.recovery import restart_g6190 as S
+        from brass_ai.step5.league import write_json
+        config = R.configure(current_recipe(), 6190, source=SOURCE)
+        latest = dict(contract='brass-ordinary-backend/1.0.0', mode='rust', implementation='q' * 64,
+                      config_sha256='c' * 64, teacher=dict(generation=6670, ppg_beta_floor=.25))
+        snapshot = dict(latest, config_sha256='s' * 64, teacher=dict(generation=4970, ppg_beta_floor=.2))
+        bound = S.bound_backend(dict(native_backend=latest), config)
+        self.assertEqual(bound, dict(latest, config_sha256=digest(config)))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); source, run = root / 'artifacts/step5/source', root / 'artifacts/step5/restart'
+            source.mkdir(parents=True); run.mkdir(parents=True)
+            write_json(source / 'state.json', dict(native_backend=latest))
+            output = run / 'generation-6190.pt'
+            torch.save(dict(model_id='m' * 64, training=dict(native_backend=snapshot, native_backend_execution='old')),
+                       output)
+            entry = dict(path=output.relative_to(root).as_posix(), sha256=sha(output), generation=6190, model_id='m' * 64)
+            state = dict(format='step5-recovery-league/2.2.0', iteration=6190, signature=dict(config=config),
+                         native_backend=snapshot, history=[dict(entry, generation=6170), entry], resume=[entry],
+                         recent_training=[])
+            write_json(run / 'state.json', state)
+            with mock.patch.object(S, 'execution', lambda: 'now'):
+                summary = S.rebind_backend(root, source, run)
+                self.assertEqual(summary, dict(checkpoint=entry['path'], config_bound=False, teacher_receipt_changed=True))
+                after = read(run / 'state.json')
+                saved = torch.load(output, weights_only=True)['training']
+                self.assertEqual((after['native_backend'], saved['native_backend'], saved['native_backend_execution']),
+                                 (bound, bound, 'now'))
+                self.assertEqual(after['history'][-1]['sha256'], sha(output)); self.assertEqual(after['resume'], after['history'][-1:])
+                self.assertEqual(after['history'][0], state['history'][0])
+                self.assertIsNone(S.rebind_backend(root, source, run))  # once
+                write_json(run / 'state.json', dict(after, native_backend=snapshot, recent_training=[dict(generation=6191)]))
+                with self.assertRaisesRegex(ValueError, 'not trained yet'):
+                    S.rebind_backend(root, source, run)
+
+
 if __name__ == '__main__':
     unittest.main()

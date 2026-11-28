@@ -276,6 +276,53 @@ def stamp_adam(optimizer_state, receipts):
     return optimizer_state
 
 
+def bound_backend(state, config):
+    """The source's current backend record (the one its latest iteration ran under: qualified build, teacher receipt
+    rebound by g6670) bound to the restart recipe. Not the snapshot's own record, which is bound to the g6190 recipe."""
+    return dict(copy.deepcopy(state['native_backend']), config_sha256=digest(config))
+
+
+def execution():
+    from brass_ai.rust_backend.lab_replay_compat import execution as current
+    return current()
+
+
+def rebind_backend(root, source, run):
+    """Repair a run prepared before bound_backend: rebind its backend record and checkpoint, before its first iteration.
+
+    Returns None when the record is already bound."""
+    import torch
+    from .ratings import receipt
+    from .retention import run_lock
+    path = run / 'state.json'
+    with run_lock(run):
+        state = read(path)
+        config = state['signature']['config']
+        backend = bound_backend(read(source / 'state.json'), config)
+        if state.get('native_backend') == backend:
+            return None
+        entry = state['history'][-1]
+        require(not state['recent_training'] and state['resume'] == [entry] and
+                entry['generation'] == state['iteration'] == config['g6190_restart']['from_generation'],
+                'Only a restart run that has not trained yet can rebind its backend record')
+        output = root / entry['path']
+        checkpoint = torch.load(output, weights_only=True, map_location='cpu')
+        require(checkpoint['model_id'] == entry['model_id'], 'The restart checkpoint differs from its history entry')
+        checkpoint['training'].update(native_backend=backend, native_backend_execution=execution())
+        temporary = output.with_suffix('.pt.tmp')
+        try:
+            torch.save(checkpoint, temporary)
+            temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
+        entry = dict(receipt(root, output), generation=entry['generation'], model_id=entry['model_id'])
+        before = state['native_backend']
+        state.update(native_backend=backend, history=[*state['history'][:-1], entry], resume=[entry])
+        write_json(path, state, compact=True)
+    return dict(checkpoint=entry['path'], config_bound=before['config_sha256'] == backend['config_sha256'],
+                teacher_receipt_changed=before.get('teacher') != backend.get('teacher'))
+
+
 def prepare(root, source, run, generation, checkpoint_path):
     """Write the new run's state.json and generation checkpoint. Returns the state and a summary."""
     import torch
@@ -306,6 +353,7 @@ def prepare(root, source, run, generation, checkpoint_path):
                              source=dict(run=source_name, generation=generation, model_id=ref['model_id'],
                                          checkpoint=ref['path']))
     signature['config'] = config
+    backend = bound_backend(state, config)
     model = UtilityNet(UtilityConfig.from_dict(checkpoint['model_config']))
     receipts = g6190.fresh_adam_receipts(config, generation)
     phases = ppg_state(config, model, generation, gate=None)
@@ -348,7 +396,7 @@ def prepare(root, source, run, generation, checkpoint_path):
         search['label_ages'] = []
 
         saved.update(fresh_run=run_name, signature=digest(signature), quality_pool_digest=pool_digest,
-                     actor_value_phases=phases)
+                     actor_value_phases=phases, native_backend=backend, native_backend_execution=execution())
         output = run / f'generation-{generation:04d}.pt'
         torch.save(checkpoint, output)
         entry = dict(receipt(root, output), generation=generation, model_id=checkpoint['model_id'])
@@ -356,7 +404,7 @@ def prepare(root, source, run, generation, checkpoint_path):
         state.pop('native_backend_switch', None)
         state.update(signature=signature, iteration=generation, history=history, resume=[entry], games_done=games_done,
                      recent_training=[], source_transitions=[], exploration=saved['exploration'], il_kl_limit=limit,
-                     native_backend=saved['native_backend'], teacher_phase=teacher,
+                     native_backend=backend, teacher_phase=teacher,
                      teacher_seed_cursor=teacher['teacher_seed_cursor'], search_value=stamp(search))
 
         for name in ('vp-history.json', 'teacher-vp-history.json'):

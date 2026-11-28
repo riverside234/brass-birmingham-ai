@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 def main():
     from brass_ai.bank import read
-    from brass_ai.recovery.restart_g6190 import clean_source_buffers, prepare, repair_panel_progress
+    from brass_ai.recovery.restart_g6190 import clean_source_buffers, prepare, rebind_backend, repair_panel_progress
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--expected-generation', type=int, default=GENERATION)
@@ -49,6 +49,11 @@ def main():
               f"{summary['rated_checkpoints']} rated checkpoints kept ({rated['imported_checkpoints']} imported, with "
               f"{rated['imported_games']} games), {summary['retired_checkpoints']} retired.", flush=True)
     else:
+        # A run prepared before the fix carried the g6190 snapshot's backend record (bound to the g6190 recipe).
+        rebound = rebind_backend(ROOT, ROOT / SOURCE, run)
+        if rebound is not None:
+            print(f"Rebound the backend record of {RUN.as_posix()} to its recipe ({rebound['checkpoint']} rewritten).",
+                  flush=True)
         state = repair_panel_progress(ROOT, run, read(state_path))
     # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
     cleaned = clean_source_buffers(ROOT, ROOT / SOURCE, run)

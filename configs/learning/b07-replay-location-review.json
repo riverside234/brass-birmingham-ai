@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "5627dcae387296689fab14c649bf65c5205f0c52dfa640bd42135c51be6cdb7c",
+  "execution_implementation": "de70c6e4d7eb274c7c67f56b420aff8d6cd8d9fdcdb668bb3a989bfd5e186c06",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -858,11 +858,11 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "2bc85a4842872065b012886796f68433cf2db6c5e1ff2b063713ee9f0743fc9c"
+      "after": "bd2ef6a1eddf65e1b987d136fd2603b6598c8ba60bd42d9634eb0756db700f55"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
-      "after": "788a7d75cc398d011c3c1c2f642c6ae56fe758c820d0aa77622de3cfb9ead75a"
+      "after": "9455a85dddd65ad9f96be1620c346d2e77bc3e3c2f1679be9609580041004252"
     },
     "src/brass_ai/recovery/training_revision_g6190.py": {
       "before": null,
@@ -870,7 +870,7 @@
     },
     "tests/Recovery/test_g6190_restart.py": {
       "before": null,
-      "after": "d36c9b109468b13b831008fcf54472465565ec24d7c2ec07b5c330f7c1512b17"
+      "after": "32af8c86157d86bfa077f8c4199f7771fc88256979c8d108379395dcfc30aa92"
     },
     "tests/Recovery/test_host_stage_g6969.py": {
       "before": null,
@@ -1307,6 +1307,11 @@
       "implementation": "c556ed7d621c7669fb81bbed859be4788f0c638e7f0a55f2efb03788f9da7529",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "28a02aca75ede72ef86398530520ed94c67c20da12016670f762a3cb922038d6"
+    },
+    {
+      "implementation": "5627dcae387296689fab14c649bf65c5205f0c52dfa640bd42135c51be6cdb7c",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "649bc84afcd744291f46c9228a5e95fcefd8fdeac9d98dcfe97ad471cf63ead8"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1772,6 +1777,10 @@
   },
   "g6190_restart": {
     "scope": "scripts/continue-rust-g6190.py prepares a separate run (artifacts/step5/joint7-v11-2-g6190-soft8-unmasked) from the g6190 rating snapshot of joint7-v11-2-g4970-rail025-soft8-beta0.02 (restart_g6190.prepare, like the g4970 restart): new PPO and PPG Adam with the recipe's one-time clip-rescale receipts in their groups (training_revision_g6190.fresh_adam_receipts); PPG replay, critic data, teacher labels, search-value games and label ages empty; teacher beta and its adaptive state, the soft head and its Adam, the era-head companion and the paused search-value head (cut at the first PPG boundary by g6670) from the snapshot; history and VP histories cut back. The source's current opponent pool is kept whole (members admitted after g6190 come in as fresh_selfplay imported members, admitted at the restart) and the g6630 rating snapshot is added with its probe computed (add_pool_member; the hot fix raises opponent_pool.max_scored_members 23 -> 24 and population anchors 22 -> 23, quality_config allows 24). The PL registry is kept whole: checkpoints rated after g6190 are renamed source-generation-NNNNNN (rating_coverage.imported: opponents and fit parameters, never the previous rated checkpoint, the alerts' candidate, a plot point or a policy-anchor candidate) and their games join the archive under the g6190 slot with source_slot; restart PL points from the windowed fit. After preparation the source's teacher-labels, search-values, .ppg-eight-cache and .ppg-value-cache are deleted where no other run pins them (clean_source_buffers; continue-rust-g4970.py then refuses the source). Recipe: the source's latest one with block g6190_restart: the g3423 soft block as at g6190 (weight 8) and the g6230 visited-only soft target, weight-0 rows and 1e-4 window off (g6230.masked_soft_targets, soft_rate), while the soft held-out check stays g6230's (masked_soft_heldout; teacher_phase.soft_check_masked). config.py validates the block; lab_shadow_config peels it (restoring the 23-member pool) and keeps it in transitions. rating_parent_cleanup backs up another run's state only when it retires names there.",
+    "qualified_implementation_unchanged": true
+  },
+  "g6190_restart_backend": {
+    "scope": "restart_g6190.prepare binds the new run's backend record to its recipe: the source's latest native_backend (the record its g6969 iteration ran under, with the teacher receipt rebound by g6670) with config_sha256 of the restart recipe, in state.json and in the generation checkpoint with the current native_backend_execution (bound_backend). It had carried the g6190 snapshot's record, bound to the g6190 recipe, which lab_backend.validate_state refuses ('Backend source/config binding changed'). A run prepared before this, not trained yet, is rebound once by scripts/continue-rust-g6190.py (rebind_backend: checkpoint rewritten, history and resume receipts updated).",
     "qualified_implementation_unchanged": true
   }
 }

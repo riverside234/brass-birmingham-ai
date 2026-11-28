@@ -274,11 +274,30 @@ The other 4 are already listed in `docs/KNOWN_TEST_FAILURES/KNOWN_TEST_FAILURES.
 - `test_quality_pool` and `test_policy_anchor` epsilon (the `latest_model_config` 0.02/0.05 difference);
 - `test_policy_anchor` g270 (the export is missing).
 
+## Backend record fix (after the first lab call)
+
+The first lab call prepared the run and removed the g4970 buffers (115,954 files, 77.55 GiB). The continuation then
+stopped in `lab_backend.validate_state` with "Backend source/config binding changed". The preparation had copied the
+g6190 snapshot's `native_backend` record. That record is bound to the g6190 recipe digest and carries the teacher
+receipt from before g6670 (PPG floor .25). The g4970 restart got away with this because it kept its recipe; this
+restart changes the recipe (soft head, pool cap). The g6969 memory and staging change did not touch the backend.
+
+- `restart_g6190.bound_backend`: the run takes the g4970 run's latest record (the one its g6969 iteration ran under)
+  with `config_sha256` of the restart recipe. It goes in `state.json` and in the generation checkpoint, with the
+  current `native_backend_execution`. On the g6969 export, the rebound record passes the binding and teacher-receipt
+  checks for the restart recipe. The old record fails the digest.
+- `restart_g6190.rebind_backend`: the run already prepared on the lab is repaired once by the next
+  `continue-rust-g6190.py` call. The repair rewrites the checkpoint's backend record and execution and updates the
+  history and resume receipts. It refuses a run that has trained. Nothing is prepared again and nothing is deleted.
+- Cost: one checkpoint load and save on the next call (seconds). No change to training.
+- Test: `Backend` in `tests/Recovery/test_g6190_restart.py` (10/10 pass).
+
 ## Execution identity
 
-`5627dcae387296689fab14c649bf65c5205f0c52dfa640bd42135c51be6cdb7c`, with predecessor `c556ed7d...` (the uncommitted
-g6969 memory rollback and pinned staging). The intermediate `76130bdc...` was never run. The entry is
-`g6190_restart` in `configs/learning/b07-replay-location-review.json`.
+`de70c6e4d7eb274c7c67f56b420aff8d6cd8d9fdcdb668bb3a989bfd5e186c06` (the backend record fix), with predecessor
+`5627dcae...` (committed g6190 restart, the code that prepared the lab run), entry `g6190_restart_backend`. Before
+that: `5627dcae...` with predecessor `c556ed7d...`. The intermediate `76130bdc...` was never run. Entries are in
+`configs/learning/b07-replay-location-review.json`.
 
 ## Command
 
@@ -287,5 +306,8 @@ Stop the g4970 run first. The preparation refuses while that run is active.
 ```
 python scripts/continue-rust-g6190.py --expected-generation 6190 --iterations 10 --share-target 0.065
 ```
+
+The same command continues the already-prepared run after the backend record fix. It prints
+"Rebound the backend record ..." once.
 
 Later continuations use the new run's committed generation in `--expected-generation`.
