@@ -91,9 +91,12 @@ def cleanup(root, run, state, *, generation):
                 entry.update(planned=planned, skipped=sorted(set(names) - set(planned)))
                 write_json(path, receipt)  # the plan first, so a resumed pass removes the same files
             planned = entry['planned']
-            backup = safe(parent, parent.joinpath(*BACKUP))
-            if not backup.exists(): write_json(backup, other, compact=True)
-            entry['backup'] = backup.relative_to(root).as_posix()
+            if planned:
+                # g6190: only a run that loses registry entries is backed up (a restart's pass over its source run,
+                # which retired the same names itself, writes nothing there).
+                backup = safe(parent, parent.joinpath(*BACKUP))
+                if not backup.exists(): write_json(backup, other, compact=True)
+                entry['backup'] = backup.relative_to(root).as_posix()
             now = retire_named(other['ratings'], list(planned), retired_by=receipt['run'], retired_generation=generation)
             if now: write_json(state_path, other, compact=True)
             entry['retired_from_registry'] = len(now) + entry.get('retired_from_registry', 0)

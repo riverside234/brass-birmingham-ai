@@ -408,6 +408,9 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g6230.tag(config)+'-share');stages.append(prefix)
         if g6670.applied(config):
             prefix=prefix.replace('-share', '-'+g6670.tag(config)+'-share');stages.append(prefix)
+        from brass_ai.recovery import training_revision_g6190 as g6190
+        if g6190.applied(config):
+            prefix=prefix.replace('-share', '-'+g6190.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -763,6 +766,14 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"x{s['first_moment']:.4f}, exp_avg_sq x{s['second_moment']:.4f}, from {s['steps']} logged steps of "
                   f"{len(s['norms'])} iterations; fit clip rate {s['predicted_clipped_percent']:.1f}% vs logged "
                   f"{s['logged_clipped_percent']:.1f}%). PPO clip unchanged.",flush=True)
+        from brass_ai.recovery import training_revision_g6190 as g6190
+        if g6190.applied(options):
+            report['g6190_restart']=g6190.summary(options)
+            r=report['g6190_restart'];src=r['source']
+            print(f"g6190 restart (from g{r['from_generation']} of {src['run']}, model {src['model_id'][:12]}): new PPO "
+                  f"and PPG Adam, so the revisions' one-time Adam rescales above do not run; buffers rebuilt from this "
+                  f"run; teacher beta kept; soft head weight {r['soft_policy']['weight']:g} x beta over all legal actions "
+                  f"(g6230's visited-only mask and weight-0 rows off), at the PPO step rate.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

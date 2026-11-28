@@ -46,12 +46,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g5685 import previous as before_clip_revision
     from brass_ai.recovery.training_revision_g6230 import previous as before_soft_head_revision
     from brass_ai.recovery.training_revision_g6670 import previous as before_g6670_revision
+    from brass_ai.recovery.training_revision_g6190 import previous as before_g6190_restart
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(recipe(config)))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(recipe(config))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -202,6 +203,10 @@ def signature_transition(before,after):
     # floor .25 and PPG clip 3.0 with a one-time Adam rescale; adopted once, then kept; trainer-only.
     from brass_ai.recovery import training_revision_g6670 as g6670
     old=g6670.project(old,new)
+    if old is None:return False
+    # g6190 restart: the new run's soft head back at weight 8 over all legal actions; carried from its first commit.
+    from brass_ai.recovery import training_revision_g6190 as g6190
+    old=g6190.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False

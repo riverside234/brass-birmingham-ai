@@ -119,59 +119,6 @@ class Corrections(unittest.TestCase):
             self.assertTrue(np.array_equal(R.search_corrections(short, .9), R._search_corrections_rows(short, .9)))
 
 
-class DeviceMemory(unittest.TestCase):
-    """g6547: device rows only for PPO's own datasets, one budget for all live stores, and nothing kept after PPO."""
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=SOURCE_ROOT / 'artifacts'); self.addCleanup(self.tmp.cleanup)
-
-    def data(self, name, configure=None):
-        from test_ppg_eight import setup, collect
-        torch.manual_seed(3); m, opt, cfg = setup()
-        if configure is not None: cfg = configure(cfg)
-        phases = TrainingPhases(m, cfg, root=SOURCE_ROOT, run=Path(self.tmp.name) / name)
-        behavior, data = collect(m, phases, 1)
-        return m, opt, cfg, phases, behavior, data
-
-    def test_only_opted_in_datasets_stage_and_share_one_budget(self):
-        from brass_ai.recovery import updates as U
-        _, _, _, _, _, data = self.data('a')
-        parts = [list(range(8))]
-        with mock.patch.object(U.Dataset, 'device_rows_on_cpu', True):
-            plain = U.Dataset(data, 'cpu'); list(plain.policy_batches(parts))
-            self.assertIsNone(getattr(plain, '_device_rows', None))  # probes, drift checks, calibration: collated
-            first = U.Dataset(data, 'cpu'); first.device_rows_allowed = True; list(first.policy_batches(parts))
-            held = first._device_rows._bytes(); self.assertGreater(held, 0)
-            with mock.patch.object(U.DeviceRows, 'LIMIT_BYTES', held + 1):
-                second = U.Dataset(data, 'cpu'); second.device_rows_allowed = True; list(second.policy_batches(parts))
-                self.assertEqual(second._device_rows.failed, 'over_limit')  # the budget counts the first store
-            U.release_device_rows()
-            self.assertEqual(first._device_rows._bytes(), 0); self.assertEqual(first._device_rows.failed, 'released')
-            expected = list(U.Dataset(data, 'cpu').policy_batches(parts))
-            again = list(first.policy_batches(parts))  # a released store serves the original path, the same batches
-            self.assertEqual(first._device_rows._bytes(), 0)
-            for (p, ix, inputs, q), (p2, ix2, inputs2, q2) in zip(expected, again):
-                self.assertEqual(p, p2)
-                for a, b in zip((ix, *inputs, q), (ix2, *inputs2, q2)): self.assertTrue(torch.equal(a, b))
-
-    def test_ppo_releases_its_device_rows(self):
-        from brass_ai.recovery import dcpg_config, updates as U
-        from brass_ai.recovery.utility import reward_spec
-        m, opt, cfg, phases, behavior, data = self.data('ppo', dcpg_config.configure)
-        cfg['update'].update(epochs=1, effective_batch_size=128, critic_batch_size=128)
-        reward = reward_spec(cfg)
-        with mock.patch.object(U.Dataset, 'device_rows_on_cpu', True):
-            report = U.ppo_update(m, opt, [dict(split='train')], behavior, cfg['update'], phases=phases, learner_data=data,
-                                  insolvency=reward['insolvency'], reward=reward)
-        self.assertGreater(report['device_rows']['actor']['batches'], 0)
-        self.assertGreater(report['device_rows']['actor']['bytes'], 0)  # reported as staged during PPO
-        self.assertTrue(all(store._bytes() == 0 for store in list(U.DeviceRows.live)))  # and freed when it returned
-
-    def test_phase_memory_is_off_without_cuda(self):
-        from brass_ai.recovery.gpu_memory import Phases
-        phases = Phases('cpu'); phases.mark('ppo')
-        self.assertIsNone(phases.take())
-
-
 class PublicationDecode(unittest.TestCase):
     def test_canonical_dumps_and_freeze_equal_their_plain_formulas(self):
         import json

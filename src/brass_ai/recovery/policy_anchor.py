@@ -111,7 +111,8 @@ def select(root, state, controller):
     if not len(samples):return None,fit,'no_bootstrap_intervals'
     current=controller['active'];reference=current['agent'] if current else IL
     generation=current['checkpoint']['generation'] if current else 0
-    candidates=sorted((a for a in names if a not in (IL,V4) and a in rating['agents'] and
+    from .rating_coverage import imported  # g6190: never a restart source's later checkpoint
+    candidates=sorted((a for a in names if a not in (IL,V4) and a in rating['agents'] and not imported(a) and
         rating['agents'][a]['checkpoint']['generation']>generation),
         key=lambda a:(-report['ratings'][a]['points'],-rating['agents'][a]['checkpoint']['generation'],a))
     for agent in candidates:

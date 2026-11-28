@@ -14,7 +14,7 @@ from brass_ai.learning.replay import terminal_targets
 from brass_ai.step5.league import seeds_for,write_json,implementation_id
 from .plackett_luce import IL,V4,estimate,check_dependencies
 from .quality_config import validate_rating
-from .rating_coverage import SEED,zero_agent
+from .rating_coverage import SEED,zero_agent,imported
 
 HISTORY_ITERATIONS=100
 ARCHIVE_FORMAT='plackett-luce-history/1.0.0'
@@ -232,7 +232,8 @@ def slot_spec(root,run,rating,entry,config,*,anchor_agent=None):
         nearest=coverage['nearest'];estimate_theta=coverage['estimated_theta']
     else:
         checkpoints=[a for a in agents if a not in (IL,V4,SEED,agent) and a in scores]
-        last=max(checkpoints,key=lambda a:agents[a]['checkpoint']['generation']) if checkpoints else None
+        own=[a for a in checkpoints if not imported(a)]  # g6190: this run's own previous rated checkpoint
+        last=max(own,key=lambda a:agents[a]['checkpoint']['generation']) if own else None
         estimate_theta=scores[last]['theta'] if last else 0.
         nearest=sorted(checkpoints,key=lambda a:(abs(scores[a]['theta']-estimate_theta),a))[:c['nearest_opponents']]
         available=nearest or [IL,V4];lineups=[]
@@ -408,7 +409,8 @@ def rating_replay_checks():
 
 def alerts(report,state,panels,previous_panels):
     checkpoints=[a for a in report['ratings'] if a not in (IL,V4,SEED)]
-    latest=max(checkpoints,key=lambda a:state['agents'][a]['checkpoint']['generation'])
+    # g6190: the candidate is this run's latest; checkpoints imported from a restart's source run are opponents only.
+    latest=max((a for a in checkpoints if not imported(a)),key=lambda a:state['agents'][a]['checkpoint']['generation'])
     best=max(checkpoints,key=lambda a:report['ratings'][a]['points'])
     current=report['ratings'][latest];best_rating=report['ratings'][best]['points']
     series=[p['panels']['v4-panel']['learner_win_share'] for p in previous_panels+[panels]

@@ -144,9 +144,11 @@ def render(report, output, *, preview=None, agents=None, max_points=DEFAULT_MAX_
             for name in ratings if name.startswith('generation-') and
             name.removeprefix('generation-').isdigit() and int(name.removeprefix('generation-')) > 0)
     else:
+        from .rating_coverage import imported
+        # g6190: the restart source's later checkpoints are opponents, not points on this run's curve.
         points = sorted((entry['checkpoint']['generation'], name)
             for name, entry in agents.items() if name in ratings and entry['kind'] == 'model'
-            and entry['checkpoint']['generation'] > 0)
+            and entry['checkpoint']['generation'] > 0 and not imported(name))
     if not points:
         raise ValueError('The report has no rated training checkpoints')
     if len({g for g, _ in points}) != len(points):
@@ -358,8 +360,9 @@ def render_progress(report, output, *, run=None, state=None, persist_vp=False, h
     generation = report.get('generation')
     if generation is None:
         if agents is not None:
+            from .rating_coverage import imported
             generation = max(e['checkpoint']['generation'] for name, e in agents.items()
-                if name in report['ratings'] and e['kind'] == 'model')
+                if name in report['ratings'] and e['kind'] == 'model' and not imported(name))
         else:
             generation = max(int(name.removeprefix('generation-')) for name in report['ratings']
                 if name.startswith('generation-') and name.removeprefix('generation-').isdigit())

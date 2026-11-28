@@ -120,17 +120,23 @@ class StagedRows:
         # immutable), so only other inputs take the audit, without a per-iteration content hash.
         for r in rows:
             if not checked_encoded(r.encoded): audit.check(r.encoded)
+        from .host_stage import fill
         self.widths = [len(r.encoded.choice_ids) for r in rows]
         offsets = np.cumsum([1] + self.widths[:-1])
-        actions = np.concatenate([np.zeros((1, rows[0].encoded.actions.shape[-1]), np.float32)] + [r.encoded.actions for r in rows])
         vectors = [r.label['target'] for r in rows] if values is None else values
-        targets = np.concatenate([np.zeros(1, np.float32)] + [np.asarray(v, np.float32) for v in vectors])
-        self.states = torch.as_tensor(np.stack([r.encoded.state for r in rows]), device=device)
-        self.actions = torch.as_tensor(np.ascontiguousarray(actions, dtype=np.float32), device=device)
-        self.targets = torch.as_tensor(targets, device=device)
+        # g6969: copied through the process's pinned host buffers (host_stage) instead of fresh pageable arrays;
+        # the same tensors: the stacked states, then a zero row/entry before the concatenated actions and vectors.
+        states = [r.encoded.state for r in rows]
+        state_dtype = torch.from_numpy(np.empty(0, np.result_type(*{s.dtype for s in states}))).dtype
+        self.states = fill((s[None] for s in states), len(states), states[0].shape, state_dtype, device)
+        self.actions = fill((r.encoded.actions for r in rows), sum(len(r.encoded.actions) for r in rows),
+                            (rows[0].encoded.actions.shape[-1],), torch.float32, device, lead=1)
+        def flat(vectors):
+            pieces = [np.asarray(v, np.float32) for v in vectors]
+            return fill(pieces, sum(len(p) for p in pieces), (), torch.float32, device, lead=1)
+        self.targets = flat(vectors)
         # g6230: further per-action vectors (the soft head's visited actions), staged the same way.
-        self.extras = {name: torch.as_tensor(np.concatenate([np.zeros(1, np.float32)] + [np.asarray(v, np.float32) for v in vectors]),
-                                             device=device) for name, vectors in (extras or {}).items()}
+        self.extras = {name: flat(vectors) for name, vectors in (extras or {}).items()}
         self.offsets = torch.as_tensor(offsets, dtype=torch.int64, device=device)
         self.lengths = torch.as_tensor(self.widths, dtype=torch.int64, device=device)
         self.bytes = sum(t.numel() * t.element_size() for t in (self.states, self.actions, self.targets, *self.extras.values()))

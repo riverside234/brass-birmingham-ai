@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Start a separate lab run at g6190 of the g4970 run, or continue it from its last commit.
+
+The first call (--expected-generation 6190, no run yet) prepares the run from the g6190 rating snapshot
+(brass_ai.recovery.restart_g6190): new PPO and PPG Adam, every buffer empty and rebuilt, the teacher beta as committed
+at g6190, the g4970 run's current opponent pool plus g6630 and its rated checkpoints, and its current recipe with the soft head rolled
+back to weight 8 over all legal actions (training_revision_g6190). Then the g4970 run's own replay buffers (teacher
+labels, search-value games, PPG replay and value caches) are deleted; it will not be continued. Later calls continue
+the new run like scripts/continue-rust-g4970.py.
+"""
+
+import argparse
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = Path('artifacts/step5/joint7-v11-2-g4970-rail025-soft8-beta0.02')
+RUN = Path('artifacts/step5/joint7-v11-2-g6190-soft8-unmasked')
+GENERATION = 6190
+CHECKPOINT = (SOURCE / 'population' / 'weights-aa7c4d33aa9c7ad788b021a6d5dddb9340b38d207a8ace37150981805eafc589'
+              '-aux-e811f852274b1d85.pt').as_posix()
+sys.path.insert(0, str(ROOT / 'src'))
+
+
+def main():
+    from brass_ai.bank import read
+    from brass_ai.recovery.restart_g6190 import clean_source_buffers, prepare, repair_panel_progress
+
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--expected-generation', type=int, default=GENERATION)
+    parser.add_argument('--iterations', type=int, default=10)
+    parser.add_argument('--share-target', type=float, help='Defaults to the current share target in this run')
+    parser.add_argument('--workers', type=int, default=64)
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 4., 6., 8., 10., 12., 16.),
+                        help="The soft head's weight x beta from this committed generation; defaults to the weight in "
+                             'force in this run (8 from the restart)')
+    args = parser.parse_args()
+
+    run = ROOT / RUN
+    state_path = run / 'state.json'
+    if args.expected_generation == GENERATION and not state_path.is_file():
+        state, summary = prepare(ROOT, ROOT / SOURCE, run, GENERATION, CHECKPOINT)
+        rated = summary['ratings']
+        print(f"Prepared {summary['run']} from the g{GENERATION} rating snapshot of {summary['source']} "
+              f"(model {summary['model_id'][:12]}): new PPO/PPG Adam, empty buffers, teacher beta "
+              f"{summary['beta']:.4g}, soft weight {summary['soft_weight']:g} over all legal actions; pool of "
+              f"{summary['pool']} models ({summary['imported_pool_members']} imported from after g{GENERATION}, and "
+              f"g{summary['pool_added']['generation']} added, minimum KL {summary['pool_added']['minimum_kl']:.4f}); "
+              f"{summary['rated_checkpoints']} rated checkpoints kept ({rated['imported_checkpoints']} imported, with "
+              f"{rated['imported_games']} games), {summary['retired_checkpoints']} retired.", flush=True)
+    else:
+        state = repair_panel_progress(ROOT, run, read(state_path))
+    # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
+    cleaned = clean_source_buffers(ROOT, ROOT / SOURCE, run)
+    if cleaned is not None:
+        folders = ', '.join('%s %d' % (name, item['files']) for name, item in cleaned['folders'].items())
+        print(f"Removed the replay buffers of {SOURCE.as_posix()}: {cleaned['removed_files']} files, "
+              f"{cleaned['removed_bytes'] / 2**30:.2f} GiB ({folders}); {cleaned['kept_pinned']} kept (pinned by "
+              f"another run). Receipt: {cleaned['receipt']}", flush=True)
+    config = state['signature']['config']
+    share = args.share_target if args.share_target is not None else config['teacher_phase']['term']['share_target']
+    weight = args.soft_policy_weight if args.soft_policy_weight is not None else config['soft_policy']['weight']
+    # g6547: not subprocess.call, which SIGKILLs the child a quarter second after Ctrl-C and orphans its trainer.
+    from brass_ai.step5.exit_guard import call
+    return call([
+        sys.executable, str(ROOT / 'scripts' / 'continue-rust-g1190-restart-2.py'),
+        '--run', RUN.as_posix(), '--expected-generation', str(args.expected_generation),
+        '--iterations', str(args.iterations), '--share-target', str(share), '--workers', str(args.workers),
+        '--rail-end-weight', '0.25', '--soft-policy-weight', f'{weight:g}',
+    ], cwd=ROOT)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

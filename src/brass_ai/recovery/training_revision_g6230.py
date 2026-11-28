@@ -141,14 +141,24 @@ def ppg_grad_clip(config):
 
 
 def masked_soft_targets(config):
-    """True when the soft head trains and is measured on visited-only targets."""
+    """True when the soft head trains and is measured on visited-only targets (not after the g6190 restart, which
+    rolls the mask back)."""
+    from .training_revision_g6190 import unmasked_soft_head
+    return applied(config) and not unmasked_soft_head(config)
+
+
+def masked_soft_heldout(config):
+    """True when the soft head's held-out check uses visited-only targets, before and after PPO. The g6190 restart
+    keeps this check (the user's choice: the same measure as g6230-g6969) while its training targets are unmasked."""
     return applied(config)
 
 
 def soft_rate(config, generation):
     """The soft head's own fixed rate at `generation`: 1e-4 for SOFT_RATE_ITERATIONS iterations from adoption, else
-    None (it follows the PPO step rate, or its settings' rate without the g5402 link)."""
-    if not applied(config): return None
+    None (it follows the PPO step rate, or its settings' rate without the g5402 link; always after the g6190
+    restart)."""
+    from .training_revision_g6190 import unmasked_soft_head
+    if not applied(config) or unmasked_soft_head(config): return None
     start = config[KEY]['from_generation']
     return SOFT_RATE if start <= generation < start + SOFT_RATE_ITERATIONS else None
 

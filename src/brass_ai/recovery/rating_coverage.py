@@ -15,6 +15,15 @@ G1290_BASELINE=dict(WITH_SEED,contract='competitive-rating-coverage/3.0.0',refer
     seed_reference=dict(WITH_SEED['seed_reference'],setups=8))
 
 
+IMPORTED='source-'  # g6190: the restart source's rated checkpoints from after the restart generation
+
+
+def imported(name):
+    """g6190: a rated checkpoint carried over from the restart's source run, rated there after the restart generation
+    (named 'source-generation-NNNNNN'). An opponent and a fit parameter, never this run's previous rated checkpoint."""
+    return name.startswith(IMPORTED)
+
+
 def zero_agent(config):
     return SEED if config.get('rating_coverage')==G1290_BASELINE else IL
 
@@ -66,7 +75,8 @@ def lineups(rating, agents, candidate, scores, generation, anchor=None,coverage_
     require(not seeded or SEED in agents,'Missing trained-start PL reference')
     checkpoints=[a for a,e in agents.items() if a not in (IL,V4,SEED,candidate) and
         e['kind']=='model' and a in scores]
-    last=max(checkpoints,key=lambda a:(agents[a]['checkpoint']['generation'],a)) if checkpoints else None
+    own=[a for a in checkpoints if not imported(a)]  # g6190: the previous rated checkpoint is this run's own
+    last=max(own,key=lambda a:(agents[a]['checkpoint']['generation'],a)) if own else None
     theta=scores[last]['theta'] if last else 0.
     ordered=sorted(checkpoints,key=lambda a:(abs(scores[a]['theta']-theta),a))
     # Checkpoint generations can share weights. A model identity gets one slot.
