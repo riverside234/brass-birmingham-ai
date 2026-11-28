@@ -759,6 +759,17 @@ def validate_config(config):
         require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==block['ppg_beta_floor'],
                 'The g6670 revision needs the g6230 soft-head revision and holds the PPG floor it adopted')
         fields.add(G6670_REVISION)
+    from .training_revision_g6190 import KEY as G6190_RESTART,validate as validate_g6190_restart,soft_block_at
+    if G6190_RESTART in config:
+        # g6190 restart: the soft head at weight 8 over all legal actions again (g6230's mask and g6547's weight off);
+        # a later reviewed weight change is recorded in the soft block as usual.
+        block=validate_g6190_restart(config[G6190_RESTART])
+        require(G6670_REVISION in config and 'soft_policy' in config
+                and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_policy']['weight'],
+                'The g6190 restart needs the g6670 revision and the soft weight 8 at its restart generation')
+        require(config['opponent_pool']['max_scored_members'][-1]['max']==block['pool_hotfix']['max_scored_members'],
+                'The g6190 restart holds the 24-member PFSP pool of its g6630 hot fix')
+        fields.add(G6190_RESTART)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

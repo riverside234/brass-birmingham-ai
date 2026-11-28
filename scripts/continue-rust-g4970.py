@@ -210,6 +210,11 @@ def main():
 
     run = ROOT / RUN
     state_path = run / 'state.json'
+    from brass_ai.recovery.restart_g6190 import source_buffers_removed
+    if source_buffers_removed(run):
+        # The g6190 restart deleted this run's replay buffers (the user will not continue it).
+        raise SystemExit(f'{RUN.as_posix()} was restarted at g6190 (scripts/continue-rust-g6190.py) and its replay '
+                         'buffers were removed; it is not continued')
     if args.expected_generation == GENERATION and not state_path.is_file():
         state = prepare(ROOT / SOURCE, run)
     else:

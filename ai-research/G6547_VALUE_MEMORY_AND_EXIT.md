@@ -79,6 +79,9 @@ Not changed: the search-row loading (8 µs per row) and the stop's target precom
 
 ## 3. GPU memory
 
+Rolled back at g6969 (device rows for every plain dataset at 12 GiB each, not released after PPO, no `empty_cache`);
+the per-phase peaks stay. See [G6969_MEMORY_ROLLBACK_AND_PINNED_STAGING.md](G6969_MEMORY_ROLLBACK_AND_PINNED_STAGING.md).
+
 ### What the reports show
 
 | export | allocated after PPO | peak allocated | reserved | device rows |

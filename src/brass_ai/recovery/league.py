@@ -521,7 +521,7 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
             from .collection_gc import Window as CollectionWindow
             collection_window=CollectionWindow()
             from .gpu_memory import Phases as GpuPhases
-            gpu_phases=GpuPhases(device)  # g6547: GPU peaks per phase; free cached blocks released after each
+            gpu_phases=GpuPhases(device)  # g6547: GPU peaks per phase (g6969: measured only, cached blocks kept)
             for _ in range(iterations):
                 iteration=state['iteration'];began=time.monotonic();directory=run/f'iteration-{iteration:04d}'
                 from . import v4_share

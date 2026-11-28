@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "12294b942491b953219a6fb9b4114113ce5fefb5b3bc2acf9caefb38cb751f1a",
+  "execution_implementation": "5627dcae387296689fab14c649bf65c5205f0c52dfa640bd42135c51be6cdb7c",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "0204f7c46f5a1e894b4015f83a03b591ce022402bf585571518e85410a896e0f"
+      "after": "b8358d01fab3013aaa5cf9b06e962c9b4b83703cfbb9623eec4f0be6b1c427c4"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "a4c78259da4b37937a4af767927522e2d33cb032806d8224e9c972794d9ac1d4"
+      "after": "59231e4749f5e5740db54c0fa5f628e1eeec61778967bbe891309e231979dc4a"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -190,7 +190,7 @@
     },
     "src/brass_ai/recovery/teacher_phase.py": {
       "before": "39c0af06ae0b59fede563760cd0b0b239f15bf79ed4cdfd3d6172be17043f328",
-      "after": "1d37a471692915faaa3f416c5a463a5827d6319757681ed96978d09403206202"
+      "after": "9da85bb0323154da0fe514be0a9dae106231737ecf1929418fabad7221d874b7"
     },
     "src/brass_ai/recovery/teacher_phase_config.py": {
       "before": "739bab126c983d42bac73b6c14a7c80288c2e9972d6e01c442f65c9b8e30366f",
@@ -198,7 +198,7 @@
     },
     "src/brass_ai/recovery/teacher_term.py": {
       "before": "750f69097b19f230db5ee7f68de342ce96919953e288ace145eb57e8e8de8da8",
-      "after": "b65c220736c342c45b3c63b98aacc0da46072a684722560376196833c8b1d9c7"
+      "after": "13285b30849c338b4bdbfc3d692c351ba1d837b12141775440c896f2dc096317"
     },
     "src/brass_ai/recovery/teacher_value.py": {
       "before": "b77180209a7f14bc3df6e49e119f524a7b339f8212558c572fb04dd3bf6aadff",
@@ -214,7 +214,7 @@
     },
     "src/brass_ai/recovery/updates.py": {
       "before": "74c4a7c3a92a2b8a7cb0de2eef5ebd8f58feb1d0c6798f1f86a281c4f6872628",
-      "after": "be5d463bfeac7cc441c582ee2f7f15a0c17bf6e96e91639b9187957363aabe6c"
+      "after": "a10f392d3ce2e33fdcb880edd9a54da0709fe990ef05763e98a8cfa06544d20e"
     },
     "src/brass_ai/recovery/utility.py": {
       "before": "27a29ef4cf15ddadf03bf393c88c37f941f81bae926d35bed72acb50a67e257c",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "06ab182b1759289c467c139de2e72de3034263de86e7b377d9ea425dfd10aa91"
+      "after": "4736b03eeee43653f7f218b1831cbdab1ca372009412a195887d6dbcc36ae5e5"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "65773a99ec9ed6ae4c1773886a61a13c5570b40a34e2c6cbd342e2a028b319d8"
+      "after": "d6476d4b8a744851ed53874bf459ac4ac9c3d56482688c531cff36f6fc9ee6ab"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -442,19 +442,19 @@
     },
     "src/brass_ai/recovery/policy_anchor.py": {
       "before": "a5c7e7cfef36a37a30b98f52565d0d6b2c7fe565ac14dc6be066c7c087cf55af",
-      "after": "3200518dd0427418e3cc535accc1f92f3685a552162c40c40b12c7b84b667cae"
+      "after": "5e691e7740166bd1af7ebabb42e6b800bbc366caeaedb358e81fbe26aadad91c"
     },
     "src/brass_ai/recovery/rating_coverage.py": {
       "before": "7bc31d21ebf17e69a3db8ffa6699e64f0e271188030e6f1917f37505743a39c0",
-      "after": "6eda624d61cbe4475087abf5ec9e5e717394c84ea353514499f68f0e77bc1a7a"
+      "after": "00ddb4803811646b809a99fbc59a9ab7ff5776289d5410ae01d3c854a8231ee2"
     },
     "src/brass_ai/recovery/rating_plot.py": {
       "before": "4fc9dd1a86c9d24c735cc04089bd5dbf03211a6bf98dfa5665aaa008f03f446e",
-      "after": "e1065631527aa0905c32ef6f7730d546c3932ad13f8cfd77438c6c90e4a5e542"
+      "after": "63def01b473b5dc68acb55b51060694d90194dccd73f903f312eaf1ad42bbc89"
     },
     "src/brass_ai/recovery/ratings.py": {
       "before": "aa3a2b635bea1b3bf5418215994e02df155a2863724a95e28bdd2fa6f293435f",
-      "after": "1465f7b51e80e7d92aae6088e14fac2ed94404a6aafc28ee48259f9d30534dbf"
+      "after": "eda2e37247a3ba6fa938864b1aeb0418547f88ec7fb41bb810a0cd84027122cb"
     },
     "tests/Recovery/test_rating_plot.py": {
       "before": "74e8e07077139d647095ab00fc3c4bc9b7d7d41805ba8617b2d1f3ff5c1367ee",
@@ -742,7 +742,7 @@
     },
     "scripts/continue-rust-g4970.py": {
       "before": null,
-      "after": "9556afc756859268fba8e5cfddc5a845be6b8b2554b8090e9c5904b8c5d9b246"
+      "after": "5670c5cacce3735ce1db4e781da436ae97841e6fcb4853d48069c4f06bcdf6bc"
     },
     "scripts/reports/export-training-reports.py": {
       "before": "abd0c78e87cce84d01659b590d5664e8062418b4e790ff2a735263ac35abdcc6",
@@ -818,7 +818,7 @@
     },
     "src/brass_ai/recovery/training_revision_g6230.py": {
       "before": null,
-      "after": "6f7153df4016a1e077c0139cce817808c030c48e897341192b9e205416829844"
+      "after": "41b9624f8542ac64bbf5bc27747edf20048faa6f13df8ee3871722ebe9badb3a"
     },
     "tests/Recovery/test_soft_head_revision_g6230.py": {
       "before": null,
@@ -826,7 +826,7 @@
     },
     "src/brass_ai/recovery/gpu_memory.py": {
       "before": null,
-      "after": "d2b9860054d3837c48621fcbe86b27ba6c1bf1bcb8f2792f5c0885af67379f05"
+      "after": "a0bacac92db6cec9c32881dd404a743794c4e28f82b95611bd0d903b5621ec98"
     },
     "src/brass_ai/recovery/canonical_inputs.py": {
       "before": "75575fe275cc8e2178f8b574bf43384d6863cfbee0862b9444f11aea43b8531f",
@@ -842,7 +842,7 @@
     },
     "src/brass_ai/recovery/rating_parent_cleanup.py": {
       "before": null,
-      "after": "0e75eea5a6106386f04e797d6575b92fa97875ef2410170317ab841039aac204"
+      "after": "537b75a3b504080caf8359d9e51e6d8fea0109bd7359227401d9ca6b694def4d"
     },
     "src/brass_ai/recovery/training_revision_g6670.py": {
       "before": null,
@@ -851,6 +851,42 @@
     "tests/Recovery/test_g6670_revision.py": {
       "before": null,
       "after": "a1b65c31a6e1e830c0304502b561f06412dccb413166a44ebb836d886dab4cb1"
+    },
+    "src/brass_ai/recovery/host_stage.py": {
+      "before": null,
+      "after": "cf680fc1b735a6132576ec145a3b541ce24ddbfb154a94c993ece10aafbb218e"
+    },
+    "scripts/continue-rust-g6190.py": {
+      "before": null,
+      "after": "2bc85a4842872065b012886796f68433cf2db6c5e1ff2b063713ee9f0743fc9c"
+    },
+    "src/brass_ai/recovery/restart_g6190.py": {
+      "before": null,
+      "after": "788a7d75cc398d011c3c1c2f642c6ae56fe758c820d0aa77622de3cfb9ead75a"
+    },
+    "src/brass_ai/recovery/training_revision_g6190.py": {
+      "before": null,
+      "after": "1b8ce86d887cd24df20b0e3fd2db758f0bbe43a7a42801302a802744e40fe7c8"
+    },
+    "tests/Recovery/test_g6190_restart.py": {
+      "before": null,
+      "after": "d36c9b109468b13b831008fcf54472465565ec24d7c2ec07b5c330f7c1512b17"
+    },
+    "tests/Recovery/test_host_stage_g6969.py": {
+      "before": null,
+      "after": "9b2f285f0d69ae49f3921e374b94803e60335fc0bc26e43c28819b66ba2f2e17"
+    },
+    "tests/Recovery/test_ppo_speed_g6120.py": {
+      "before": "5314fc7d078a3293944b6652a3c505d17a2d2c9ac69419b2e976be1a5d2638ce",
+      "after": "7e819e67961af64c2e5edf86648b0857cf2b7a47c9c04fb7637b4f51ba426399"
+    },
+    "tests/Recovery/test_value_speed_g6547.py": {
+      "before": "d33b7333c8b723d104a27c86eb04082e02d620975babb90de1b67642c9bf4fb4",
+      "after": "b2d2a35b5bff5e5b068dc42c3c287c3344c49710c7649d28f16acfa24776c4d0"
+    },
+    "src/brass_ai/recovery/quality_config.py": {
+      "before": "2f466ff5bde15f56ee06e57b719c648b8a4f0cfe7be76ba7daec6a0ecde2b3b4",
+      "after": "2df0ca71ad800db1157443247993ac3770ae5f89fc4708be7f8ca6b455330750"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1261,6 +1297,16 @@
       "implementation": "6e2152b136a7f94bb4aa75c68e66970f6513c6031df0321bd75360fe4f058006",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "38ea7d72369d4f9d5f7a970912b1d5e87d6939b9013f951f8f220d0a4f9aa084"
+    },
+    {
+      "implementation": "12294b942491b953219a6fb9b4114113ce5fefb5b3bc2acf9caefb38cb751f1a",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "565a8c28dd581acf43f1676c48bb171cd8a3fe055efa19f6affae5bbc80ae269"
+    },
+    {
+      "implementation": "c556ed7d621c7669fb81bbed859be4788f0c638e7f0a55f2efb03788f9da7529",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "28a02aca75ede72ef86398530520ed94c67c20da12016670f762a3cb922038d6"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1718,6 +1764,14 @@
   },
   "g6670_revision": {
     "scope": "--g6670-revision (training_revision_g6670) at a committed boundary, after g6230: (1) the paused search-value head and its own Adam are removed at the adoption iteration's PPG boundary (SearchValueIteration.finish_ppg -> cut_head; the teacher tables already bind w = 0, plan_jobs requires it), so the next checkpoint has neither; the stage record, value shards, their retirement and the era heads' search rows stay; (2) the PL rating keeps and uses only the latest 64 rated checkpoints (ratings.retire_checkpoints moves older ones to ratings.retired_agents without weights paths, at each schedule pass and slot commit, so retention deletes this run's unpinned weights at its next scheduled cleanup) and fits only the latest 40,960 rated games (ratings.latest_games; agents in them stay fit parameters, known_agents for the plot and alerts); (3) value_phase.beta_clone_min .125 -> .25 with beta raised to .25 once (ppg_g210.initialize, FLOOR_MIGRATION; g3658.applied stays true for the lineage); (4) PPG clip 2.5 -> 3.0 with a one-time PPG Adam rescale from g5466's mean/P98 fit of the last 30 committed PPG phases. PPO clip unchanged (6.5). (5) Retired rating checkpoints stored in another run (the parent g1190-restart-3) are removed there once, after the first committed iteration (league.py -> rating_parent_cleanup.cleanup): planned into this run's .retention receipt, retired from that run's registry under its lock with a state.json backup, then deleted where retention.references finds no pin in any run; ratings fit retired agents by name when a registry has them (known_agents).",
+    "qualified_implementation_unchanged": true
+  },
+  "g6969_memory_rollback_and_pinned_staging": {
+    "scope": "Code-only; no recipe or config change. (1) Rollback of g6547's GPU memory scoping: any plain CUDA Dataset stages device rows again with its own 12 GiB limit (not one shared budget, not PPO-only), PPO no longer releases them when it returns, and the phase boundaries no longer return the allocator's cached blocks (no empty_cache); gpu_memory.Phases still records each phase's peaks. The exit guard stays: a stopped trainer frees the GPU by exiting. (2) Pinned staging: DeviceRows and the teacher term's StagedRows copy their rows to the device through two page-locked 128 MiB host buffers kept for the process (host_stage.fill, double-buffered asynchronous copies) instead of fresh pageable arrays; the device tensors hold the same bytes.",
+    "qualified_implementation_unchanged": true
+  },
+  "g6190_restart": {
+    "scope": "scripts/continue-rust-g6190.py prepares a separate run (artifacts/step5/joint7-v11-2-g6190-soft8-unmasked) from the g6190 rating snapshot of joint7-v11-2-g4970-rail025-soft8-beta0.02 (restart_g6190.prepare, like the g4970 restart): new PPO and PPG Adam with the recipe's one-time clip-rescale receipts in their groups (training_revision_g6190.fresh_adam_receipts); PPG replay, critic data, teacher labels, search-value games and label ages empty; teacher beta and its adaptive state, the soft head and its Adam, the era-head companion and the paused search-value head (cut at the first PPG boundary by g6670) from the snapshot; history and VP histories cut back. The source's current opponent pool is kept whole (members admitted after g6190 come in as fresh_selfplay imported members, admitted at the restart) and the g6630 rating snapshot is added with its probe computed (add_pool_member; the hot fix raises opponent_pool.max_scored_members 23 -> 24 and population anchors 22 -> 23, quality_config allows 24). The PL registry is kept whole: checkpoints rated after g6190 are renamed source-generation-NNNNNN (rating_coverage.imported: opponents and fit parameters, never the previous rated checkpoint, the alerts' candidate, a plot point or a policy-anchor candidate) and their games join the archive under the g6190 slot with source_slot; restart PL points from the windowed fit. After preparation the source's teacher-labels, search-values, .ppg-eight-cache and .ppg-value-cache are deleted where no other run pins them (clean_source_buffers; continue-rust-g4970.py then refuses the source). Recipe: the source's latest one with block g6190_restart: the g3423 soft block as at g6190 (weight 8) and the g6230 visited-only soft target, weight-0 rows and 1e-4 window off (g6230.masked_soft_targets, soft_rate), while the soft held-out check stays g6230's (masked_soft_heldout; teacher_phase.soft_check_masked). config.py validates the block; lab_shadow_config peels it (restoring the 23-member pool) and keeps it in transitions. rating_parent_cleanup backs up another run's state only when it retires names there.",
     "qualified_implementation_unchanged": true
   }
 }

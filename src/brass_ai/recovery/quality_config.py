@@ -70,7 +70,7 @@ def validate_pfsp(c):
     require(type(caps) is list and len(caps)==2 and all(type(r) is dict and set(r)=={'until_games','max'} for r in caps),
             'Invalid PFSP capacity schedule')
     require(type(caps[0]['until_games']) is int and caps[0]['until_games']==100000 and caps[1]['until_games'] is None
-        and all(type(r['max']) is int and 2<=r['max']<=23 for r in caps) and caps[0]['max']<=caps[1]['max'],
+        and all(type(r['max']) is int and 2<=r['max']<=24 for r in caps) and caps[0]['max']<=caps[1]['max'],  # 24: g6190 hot fix
         'Invalid PFSP capacity bounds')
     rate=fields('outrank_rate')
     for key,value in rate.items():positive(value,key)
