@@ -290,7 +290,9 @@ def execution():
 def rebind_backend(root, source, run):
     """Repair a run prepared before bound_backend: rebind its backend record and checkpoint, before its first iteration.
 
-    Returns None when the record is already bound."""
+    Returns None when the record is already bound, or once the run has trained: its later reviewed transitions (g6370
+    onwards) rebind the record to their own recipe (lab_shadow_config.rebind_backend), so it no longer equals the
+    source's and needs no repair."""
     import torch
     from .ratings import receipt
     from .retention import run_lock
@@ -298,6 +300,8 @@ def rebind_backend(root, source, run):
     with run_lock(run):
         state = read(path)
         config = state['signature']['config']
+        if state['recent_training'] or state['iteration'] != config['g6190_restart']['from_generation']:
+            return None
         backend = bound_backend(read(source / 'state.json'), config)
         if state.get('native_backend') == backend:
             return None

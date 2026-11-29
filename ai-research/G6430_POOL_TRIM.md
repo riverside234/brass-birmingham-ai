@@ -137,3 +137,9 @@ Use `--pool-trim` once, at g6430 (an admission boundary). Later continuations le
   - Trim with synthetic probabilities (the real ones are on the lab): 18 members, v4 gone, protected = imported g6630, g6070, imported g6890; the pool validates; console `PFSP=members:18 effective:17.8 KL-threshold:0.0502 alarms:0 v4=removed`.
 
 Execution identity `3d87a394a1896a01a5d5a3f95a421c39937a7074b2494bd697b27b47dc3f3654` (predecessor `da3970a8…`).
+
+## Fix after the first attempt (2026-11-29)
+
+The first `--pool-trim` call failed before training: `restart_g6190.rebind_backend` raised "Only a restart run that has not trained yet can rebind its backend record". `continue-rust-g6190.py` calls that one-time repair on every continue. It treated any difference from the source run's backend record as needing repair, but the g6370 transition had rebound the record to its own recipe (its shadow and teacher generation became 6370), so every continue after g6370 would have failed the same way, flag or not. The repair now returns None once the run has trained. Nothing on the lab changed: the call failed before writing anything.
+
+Execution identity `2f9a61240567dfa197fb7cee6090b26e6c9c32971aed04ddddeda5fd4fc82aa5` (predecessor `3d87a394…`).
