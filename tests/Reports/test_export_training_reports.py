@@ -298,6 +298,38 @@ class ExportTests(unittest.TestCase):
     def test_the_default_run_is_the_branch_restart(self):
         self.assertEqual(reports.DEFAULT_RUN,'artifacts/step5/joint7-v11-2-g1190-restart-3')
 
+    def test_continue_cli_prefers_g6190_over_the_source_runs_higher_generation(self):
+        restart = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
+        for run, generation in ((restart, 6210), (reports.G4970_RUN, 6969)):
+            self.put(f'{run}/state.json', dict(self.state, iteration=generation, evaluations=[]))
+            for iteration in range(generation - 2, generation + 1):
+                self.put(f'{run}/iteration-{iteration:04d}/report.json', dict(iteration=iteration))
+
+        command = [sys.executable, '-B', str(ROOT/'scripts/reports/export-training-reports.py'),
+                   '--root', str(self.root), '--continue', '--no-push']
+        for name, options, expected_run, generation in (
+            ('restart', [], restart, 6210),
+            ('explicit-source', ['--run', reports.G4970_RUN], reports.G4970_RUN, 6969),
+            ('fallback', [], reports.G4970_RUN, 6969),
+        ):
+            if name == 'fallback':
+                (self.root / restart / 'state.json').unlink()
+            output = f'results/{name}'
+            completed = subprocess.run([*command, '--output', output, *options], capture_output=True, text=True)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            bundle = self.root / output
+            manifest = reports.load_json(bundle / 'export-manifest.json')
+            self.assertEqual(manifest['run'], expected_run)
+            self.assertEqual(manifest['committed_generation'], generation)
+            self.assertEqual(manifest['latest_iterations'], [generation - 2, generation - 1])
+            latest = f'iteration-{generation - 1:04d}/report.json'
+            if name == 'fallback':
+                reused = next(entry for entry in manifest['reused_files'] if entry['path'] == latest)
+                self.assertEqual(reused['previous_export'], 'results/explicit-source')
+            else:
+                self.assertTrue((bundle / latest).is_file())
+            self.assertFalse((bundle / f'iteration-{generation:04d}').exists())
+
     def test_g4970_continue_uses_seed_receipt_without_ancestor_directories(self):
         seed_path='artifacts/step5/joint7-v11-2-g1290-trained-restart/seed/manifest.json'
         raw=reports.encode(dict(seed_generation=1290))
