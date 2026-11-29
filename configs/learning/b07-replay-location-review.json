@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "3d87a394a1896a01a5d5a3f95a421c39937a7074b2494bd697b27b47dc3f3654",
+  "execution_implementation": "2f9a61240567dfa197fb7cee6090b26e6c9c32971aed04ddddeda5fd4fc82aa5",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -862,7 +862,7 @@
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
-      "after": "9455a85dddd65ad9f96be1620c346d2e77bc3e3c2f1679be9609580041004252"
+      "after": "10683f338e49ccf45aeb047fd7a0f36634d8783643d2f3f38b16b96e620078f8"
     },
     "src/brass_ai/recovery/training_revision_g6190.py": {
       "before": null,
@@ -870,7 +870,7 @@
     },
     "tests/Recovery/test_g6190_restart.py": {
       "before": null,
-      "after": "32af8c86157d86bfa077f8c4199f7771fc88256979c8d108379395dcfc30aa92"
+      "after": "edb81ce5f5912c0ab333b1a6d92b8409c44b9a445ffb8c138af1eee05aa6e512"
     },
     "tests/Recovery/test_host_stage_g6969.py": {
       "before": null,
@@ -1354,6 +1354,11 @@
       "implementation": "da3970a89e76f29363621d2d08974f1b97625838af6a6d82ffcecd44bd53cb8f",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "756ad899ae5f4c5b6aebc29d9f1a8a7244a215202b3ebf79d4b599ded74d1c1e"
+    },
+    {
+      "implementation": "3d87a394a1896a01a5d5a3f95a421c39937a7074b2494bd697b27b47dc3f3654",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "eb8450fb781558425b64011e0e8320381de6f0b32b2d6421bdf7357f1fb2bb24"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1831,6 +1836,10 @@
   },
   "g6430_pool_revision": {
     "scope": "--pool-trim (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6430 once at a committed admission boundary on a g6370 pool: opponent_pool.max_scored_members 25 -> 18, opponent_pool.evict.protect_top_rated 3 (quality_config allows it only on a distinctness pool), population anchors 23 -> 16. The pool moves by a reviewed source transition (resume.prepare_opponent_pool -> pool_distinctness.trim, contract self-play-pool-trim/1.0.0, replayed from the backup before the first commit): the v4 rule-bot member leaves (v4_history keeps its activation, so its ordinary tables stay retired, plus a 'removed' record, v4-history-removed/1.0.0, which v4_history.validate_state accepts with no member), then the unchanged eviction rule runs one member at a time on the committed probe's stored probabilities until 18 scored members remain; each removal is an event (kind g6430_trim), so the strength route never re-admits it. pool_distinctness._evict skips members among the latest PL fit's top protect_top_rated checkpoints (protected_members) at the trim and at every later admission, distinct or strength route. pfsp_pool.console prints v4=removed; quality_pool.sampling_description says v4 left the pool. config.py validates the block (the g6190 and g6370 cap checks accept 18 with it); lab_shadow_config peels it (outermost; restoring the 25-member pool, anchors 23) and projects it once.",
+    "qualified_implementation_unchanged": true
+  },
+  "g6430_restart_rebind_fix": {
+    "scope": "restart_g6190.rebind_backend (called by scripts/continue-rust-g6190.py on every continue) returns None once the restart run has trained (recent_training non-empty or iteration past the restart generation): the g6370 and g6430 reviewed transitions rebind native_backend to their own recipe (lab_shadow_config.rebind_backend), so the record no longer equals the source's and the one-time repair wrongly refused the g6430 --pool-trim continue ('Only a restart run that has not trained yet can rebind its backend record').",
     "qualified_implementation_unchanged": true
   }
 }

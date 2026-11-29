@@ -287,7 +287,13 @@ class Backend(unittest.TestCase):
                 self.assertEqual(after['history'][-1]['sha256'], sha(output)); self.assertEqual(after['resume'], after['history'][-1:])
                 self.assertEqual(after['history'][0], state['history'][0])
                 self.assertIsNone(S.rebind_backend(root, source, run))  # once
-                write_json(run / 'state.json', dict(after, native_backend=snapshot, recent_training=[dict(generation=6191)]))
+                # A trained run's later transitions (g6370 onwards) rebind the record to their own recipe: no repair.
+                for trained in (dict(recent_training=[dict(generation=6191)]), dict(iteration=6430)):
+                    changed = dict(after, native_backend=snapshot, **trained)
+                    write_json(run / 'state.json', changed)
+                    self.assertIsNone(S.rebind_backend(root, source, run))
+                    self.assertEqual(read(run / 'state.json'), changed)
+                write_json(run / 'state.json', dict(after, native_backend=snapshot, resume=[]))
                 with self.assertRaisesRegex(ValueError, 'not trained yet'):
                     S.rebind_backend(root, source, run)
 
