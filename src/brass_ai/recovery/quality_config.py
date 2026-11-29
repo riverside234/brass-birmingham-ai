@@ -27,7 +27,8 @@ def pfsp(c):return c.get('contract')==OPPONENT_POOL['contract']
 
 
 def maximum_members(c):
-    return 1+max(row['max'] for row in c['max_scored_members']) if pfsp(c) else c['max_members']
+    # g6370: a pool without the pinned IL member holds only its scored members.
+    return (1 if c['pinned'] else 0)+max(row['max'] for row in c['max_scored_members']) if pfsp(c) else c['max_members']
 
 
 def sampling_config(config):
@@ -56,7 +57,16 @@ def validate_pool(c):
 
 
 def validate_pfsp(c):
-    require(set(c)==set(OPPONENT_POOL) and c['pinned']==['generation-0'],'Invalid PFSP contract/fields/pinned anchor')
+    # g6370 (pool_distinctness): no pinned IL member, admission by self-play distinctness or PL strength, up to 25
+    # scored members; admit_min_kl (the fixed IL-probe threshold) retires with it.
+    distinct='distinctness' in c
+    fields=set(OPPONENT_POOL)-{'admit_min_kl'}|{'distinctness'} if distinct else set(OPPONENT_POOL)
+    require(set(c)==fields and c['pinned']==([] if distinct else ['generation-0']),'Invalid PFSP contract/fields/pinned anchor')
+    if distinct:
+        from .pool_distinctness import validate_settings
+        validate_settings(c['distinctness'])
+        require(c['distinctness']['refresh_every_iterations']%c['admit_every_iterations']==0,
+                'Distinctness refreshes fall on admission boundaries')
     def fields(name):
         require(type(c[name]) is dict and set(c[name])==set(OPPONENT_POOL[name]),'Invalid PFSP '+name+' fields')
         return c[name]
@@ -70,15 +80,15 @@ def validate_pfsp(c):
     require(type(caps) is list and len(caps)==2 and all(type(r) is dict and set(r)=={'until_games','max'} for r in caps),
             'Invalid PFSP capacity schedule')
     require(type(caps[0]['until_games']) is int and caps[0]['until_games']==100000 and caps[1]['until_games'] is None
-        and all(type(r['max']) is int and 2<=r['max']<=24 for r in caps) and caps[0]['max']<=caps[1]['max'],  # 24: g6190 hot fix
-        'Invalid PFSP capacity bounds')
+        and all(type(r['max']) is int and 2<=r['max']<=(25 if distinct else 24) for r in caps) and caps[0]['max']<=caps[1]['max'],
+        'Invalid PFSP capacity bounds')  # 24: g6190 hot fix; 25: g6370, the IL member's place
     rate=fields('outrank_rate')
     for key,value in rate.items():positive(value,key)
     require(rate['prior_rate']<1,'Invalid PFSP prior rate')
     w=fields('weighting');positive(w['power'],'weighting power')
     require(w['function'] in ('hard','variance'),'PFSP weighting must be hard or variance (x*(1-x))')
     require(w['function']!='variance' or w['power']==1,'Variance weighting is exactly x*(1-x); use power=1')
-    for key in ('uniform_floor','admit_min_kl'):positive(c[key],key)
+    for key in ('uniform_floor',)+(() if distinct else ('admit_min_kl',)):positive(c[key],key)
     require(c['uniform_floor']<=1,'Invalid PFSP uniform floor')
     for key in ('admit_every_iterations','admit_health_iterations'):
         require(type(c[key]) is int and c[key]>0,'Invalid PFSP '+key)

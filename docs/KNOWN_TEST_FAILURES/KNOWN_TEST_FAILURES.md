@@ -252,3 +252,11 @@ Found while unlinking the IL replay dataset ([G5685_IL_REPLAY_UNLINKED.md](../..
 | `test_training_performance_resume.TrainingPerformanceResumeTests.test_uncommitted_collection_and_checkpoint_are_not_reused_or_modified` | `AssertionError: "Uncommitted iteration" does not match "This self-play source transition has not been reviewed"` | Old source transition not reviewed |
 | `test_v11_selector_resume.V11SelectorResumeTests.test_completed_current_il_retains_weights_origin_and_source_files` | `ValueError: 16 bootstrap workers require at least 16 available reader/CPU slots` | Needs more CPU slots than the laptop has |
 | `test_v11_selector_resume.V11SelectorResumeTests.test_completed_previous_source_not_admitted_as_v11_1` | `ValueError: 16 bootstrap workers require at least 16 available reader/CPU slots` | Needs more CPU slots than the laptop has |
+
+## Interrupted-iteration resume failure on unmodified HEAD (found 2026-11-29, still in the tree)
+
+Found while testing the g6370 pool revision; it fails the same way in a clean worktree of HEAD (42850771).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_interrupted_iteration.InterruptedIterationTests.test_reviewed_upgrade_can_resume_after_archive_with_exact_optimizer_and_rng` | `AssertionError: "Uncommitted iteration" does not match "This self-play source transition has not been reviewed"` | Old source transition not reviewed (as the `test_training_performance_resume` rows above) |

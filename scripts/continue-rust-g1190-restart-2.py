@@ -269,6 +269,17 @@ revision (ai-research/G6230_SOFT_HEAD_REVISION.md); set once, then kept:
   PPG floor    .25 (was .125); beta raised to .25 once if below.
   PPG clip     3.0 (was 2.5), with the PPG Adam moments rescaled once (mean and P98 fit).
   PPO clip     unchanged (6.5).
+
+--pool-revision (at a committed admission boundary, after --g6670-revision) adopts the g6370 pool
+revision (ai-research/G6370_POOL_DISTINCTNESS.md); set once, then kept:
+  admission    a new checkpoint enters the history pool by its symmetric KL to its nearest member on
+               a rolling probe of about 2048 of the run's own learner decisions (a quarter replaced every
+               25 iterations by draws from 5 iterations; no cotton-exploration tables), not on the fixed
+               IL positions; threshold 10 x the pool's own median KL per iteration (half after 30
+               iterations without a new member).
+  strength     when nothing enters, a top-3 checkpoint of the latest PL fit (not in the pool, never
+               evicted) may enter at half the threshold.
+  IL           the IL member leaves the history pool; 25 scored members.
 """
 import importlib.util
 from pathlib import Path

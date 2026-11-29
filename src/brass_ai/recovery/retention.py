@@ -217,6 +217,8 @@ def _references(root,run):
             anchor=d.get('policy_anchor') or {}
             selected['policy_anchor']=anchor.get('active')
             selected['quality_members']=d.get('quality_pool',{}).get('members')
+            distinct=d.get('quality_pool',{}).get('distinctness') or {}  # g6370: the probe's draws and pending draws
+            selected['quality_distinctness']=dict(probe=distinct.get('probe'),pending=distinct.get('pending'))
             selected['ratings']=d.get('ratings')
             selected['temperature_ratings']=d.get('temperature_ratings')
             selected['context_evaluation']=d.get('context_evaluation',{}).get('pending')
@@ -441,6 +443,14 @@ def plan(root,run,config=RETENTION,*,_hash_entries=True,_observed=None):
                 for derived in feature_sidecars(p):candidate(derived,'derived strength-rating features')
         for p in (run/'opponent-pool'/'probes').glob('*.npz'):
             candidate(p,'evicted or uncommitted quality-pool probabilities')
+        # g6370: self-play distinctness draws and chunk probabilities the committed probe no longer uses.
+        distinct=(state.get('quality_pool') or {}).get('distinctness') or {}
+        chunks=(distinct.get('probe') or {}).get('chunks',[])
+        used={Path(d['path']).parent.name for c in chunks for d in c['draws']}|{Path(d['path']).parent.name
+            for d in distinct.get('pending',[])}|{'chunk-'+c['probe_hash'][:16] for c in chunks}
+        for directory in (run/'opponent-pool'/'self-play-probe').glob('*'):
+            if directory.is_dir() and directory.name not in used:
+                for p in directory.rglob('*'):candidate(p,'superseded self-play distinctness probe')
         for e in state['history'][-config['resume_checkpoints']:]:
             path=project_path(root,e['path'])
             if path.is_relative_to(run): keep.add(path);reasons[path]='recent resume checkpoint'

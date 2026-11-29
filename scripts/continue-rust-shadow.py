@@ -105,7 +105,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_revision=False,soft_policy=False,soft_policy_weight=None,ppg_beta_floor=None,teacher_search_revision=False,
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
-            g6670_revision=False):
+            g6670_revision=False,pool_revision=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -270,6 +270,11 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             adopted=g6670.applied(config)
             config=g6670.configure(config,state['iteration'],
                 gradient_norms=None if adopted else g6670.committed_ppg_norms(run,state))
+        from brass_ai.recovery import training_revision_g6370 as g6370
+        if pool_revision:
+            # History-pool admission by self-play distinctness (refreshed probe, self-calibrated threshold) and PL
+            # strength; the IL member leaves the pool; 25 scored members.
+            config=g6370.configure(config,state['iteration'])
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -411,6 +416,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         from brass_ai.recovery import training_revision_g6190 as g6190
         if g6190.applied(config):
             prefix=prefix.replace('-share', '-'+g6190.tag(config)+'-share');stages.append(prefix)
+        if g6370.applied(config):
+            prefix=prefix.replace('-share', '-'+g6370.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -574,6 +581,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'clip_revision',False):kwargs['clip_revision']=True
         if getattr(args,'soft_head_revision',False):kwargs['soft_head_revision']=True
         if getattr(args,'g6670_revision',False):kwargs['g6670_revision']=True
+        if getattr(args,'pool_revision',False):kwargs['pool_revision']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -774,6 +782,17 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"and PPG Adam, so the revisions' one-time Adam rescales above do not run; buffers rebuilt from this "
                   f"run; teacher beta kept; soft head weight {r['soft_policy']['weight']:g} x beta over all legal actions "
                   f"(g6230's visited-only mask and weight-0 rows off), at the PPO step rate.",flush=True)
+        from brass_ai.recovery import training_revision_g6370 as g6370
+        if g6370.applied(options):
+            report['g6370_pool_revision']=g6370.summary(options)
+            r=report['g6370_pool_revision'];d=r['distinctness'];s=d['strength']
+            print(f"g6370 pool revision (from g{r['from_generation']}): history-pool admission by symmetric KL on a "
+                  f"rolling probe of about {d['positions']} of the run's own learner decisions in {d['chunks']} chunks "
+                  f"(one replaced every {d['refresh_every_iterations']} iterations by {d['draw_positions']}-decision draws "
+                  f"from each admission boundary; no cotton-exploration tables), threshold {d['target_interval_iterations']} x the pool's own median KL per iteration, "
+                  f"x{d['relaxed_factor']:g} after {d['max_wait_iterations']} iterations without a new member; or a top-"
+                  f"{s['top_k']} PL checkpoint at x{s['min_distinctness_factor']:g} of it; IL member removed, "
+                  f"{r['max_scored_members']} scored members.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

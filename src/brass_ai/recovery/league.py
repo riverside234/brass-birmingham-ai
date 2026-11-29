@@ -773,6 +773,13 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                     exploration_state,entropy_report=exploration.advance(exploration_state,config,final_measurement,
                         generation=iteration+1,warmup_done=update['controller_warmup_done'],healthy=healthy,
                         policy_anchor=state.get('policy_anchor'))
+                pool_positions=None
+                if quality:
+                    from . import pool_distinctness
+                    if pool_distinctness.draw_due(next_quality,iteration+1):
+                        # g6370: every admission boundary draws learner decisions for the rolling distinctness probe.
+                        pool_positions=pool_distinctness.sample_positions(learner_data,
+                            next_quality['config']['distinctness'],iteration+1,pool_distinctness.draw_size(next_quality))
                 del learner_data
                 output=run/f'generation-{iteration+1:04d}.pt'
                 pool_admission_began=time.monotonic()
@@ -782,7 +789,8 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                         model_id=model_id(model),generation=iteration+1)
                     next_quality,pool_admission=quality_pool.finish(root,run,next_quality,model,pending_entry,
                         fixed_probe,config['update'],limit_report,probabilities=final_probabilities,
-                        compute_fingerprints=not observations_off)
+                        compute_fingerprints=not observations_off,positions=pool_positions,ratings=state.get('ratings'))
+                    del pool_positions
                     quality_pool.finish_report(quality_report,next_quality,pool_admission)
                 diagnostics_finished=time.monotonic()
                 teacher_report=teacher_phase.finish(model,update) if teacher_phase is not None else None
