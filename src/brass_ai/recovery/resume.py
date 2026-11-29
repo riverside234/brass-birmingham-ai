@@ -564,7 +564,7 @@ def evidence_directory(root,run,state,directory):
 
 def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
     """Bind either the generation's pool or its exact atomic migration receipt."""
-    from . import quality_pool,pfsp_pool
+    from . import quality_pool,pfsp_pool,pool_distinctness
     pool=state['quality_pool'];quality_pool.validate_state(pool,pool['config'],state['iteration'])
     actual=quality_pool.state_digest(pool);bound=raw['training'].get('quality_pool_digest')
     if actual!=bound:
@@ -585,6 +585,8 @@ def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
                 from .v4_history import migrate as migrate_v4
                 transition=t['opponent_pool_migration']
                 migrated,receipt=migrate_v4(backup['quality_pool'],dict(v4_history=transition['config']),transition['policies'])
+            elif t['opponent_pool_migration'].get('contract')==pool_distinctness.MIGRATION:
+                migrated,receipt=pool_distinctness.migrate(backup['quality_pool'],pool['config'],state['iteration'],state['games_done'])
             else:migrated,receipt=pfsp_pool.migrate(backup['quality_pool'],pool['config'],state['iteration'],state['games_done'])
             require(receipt==t['opponent_pool_migration'] and quality_pool.state_digest(migrated)==actual,
                 'PFSP source transition cannot be reproduced')
@@ -601,6 +603,9 @@ def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
             return migrate_v4(pool,config,policies(root,config))
         return pool,None
     require(source_changed,'Opponent sampling changes require a reviewed source/config transition')
+    if pool_distinctness.configured(config['opponent_pool']):
+        # g6370: the IL member leaves; admission by self-play distinctness and PL strength.
+        return pool_distinctness.migrate(pool,config['opponent_pool'],state['iteration'],state['games_done'])
     return pfsp_pool.migrate(pool,config['opponent_pool'],state['iteration'],state['games_done'])
 
 

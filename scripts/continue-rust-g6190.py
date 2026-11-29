@@ -7,6 +7,10 @@ at g6190, the g4970 run's current opponent pool plus g6630 and its rated checkpo
 back to weight 8 over all legal actions (training_revision_g6190). Then the g4970 run's own replay buffers (teacher
 labels, search-value games, PPG replay and value caches) are deleted; it will not be continued. Later calls continue
 the new run like scripts/continue-rust-g4970.py.
+
+--pool-revision (once, at a committed admission boundary; the user's request at g6370) adopts the g6370 pool
+revision (ai-research/G6370_POOL_DISTINCTNESS.md): history-pool admission by self-play distinctness and PL strength
+instead of the KL on the fixed IL positions, and no IL member in the pool. It is kept afterwards without the flag.
 """
 
 import argparse
@@ -34,6 +38,8 @@ def main():
     parser.add_argument('--soft-policy-weight', type=float, choices=(2., 4., 6., 8., 10., 12., 16.),
                         help="The soft head's weight x beta from this committed generation; defaults to the weight in "
                              'force in this run (8 from the restart)')
+    parser.add_argument('--pool-revision', action='store_true',
+                        help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -72,6 +78,7 @@ def main():
         '--run', RUN.as_posix(), '--expected-generation', str(args.expected_generation),
         '--iterations', str(args.iterations), '--share-target', str(share), '--workers', str(args.workers),
         '--rail-end-weight', '0.25', '--soft-policy-weight', f'{weight:g}',
+        *(['--pool-revision'] if args.pool_revision else []),
     ], cwd=ROOT)
 
 

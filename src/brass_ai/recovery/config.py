@@ -767,9 +767,19 @@ def validate_config(config):
         require(G6670_REVISION in config and 'soft_policy' in config
                 and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_policy']['weight'],
                 'The g6190 restart needs the g6670 revision and the soft weight 8 at its restart generation')
-        require(config['opponent_pool']['max_scored_members'][-1]['max']==block['pool_hotfix']['max_scored_members'],
-                'The g6190 restart holds the 24-member PFSP pool of its g6630 hot fix')
+        from .training_revision_g6370 import KEY as G6370_POOL,POOL_SCORED as G6370_SCORED
+        require(config['opponent_pool']['max_scored_members'][-1]['max']==(
+                    G6370_SCORED if G6370_POOL in config else block['pool_hotfix']['max_scored_members']),
+                'The g6190 restart holds the 24-member PFSP pool of its g6630 hot fix (25 without IL from g6370)')
         fields.add(G6190_RESTART)
+    from .training_revision_g6370 import KEY as G6370_POOL,validate as validate_g6370_pool
+    if G6370_POOL in config:
+        # g6370: history-pool admission by self-play distinctness and PL strength; no IL member; 25 scored members.
+        block=validate_g6370_pool(config[G6370_POOL]);pool=config.get('opponent_pool') or {}
+        require(G6670_REVISION in config and pool.get('distinctness')==block['distinctness'] and pool['pinned']==[]
+                and pool['max_scored_members'][-1]['max']==block['max_scored_members'],
+                'The g6370 pool revision needs the g6670 revision and holds the pool settings it adopted')
+        fields.add(G6370_POOL)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

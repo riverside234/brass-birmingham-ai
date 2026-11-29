@@ -25,8 +25,15 @@ def weight(member,config):
     return (1-x)**c['power'] if c['function']=='hard' else (x*(1-x))**c['power']
 
 
+def pinned(pool):
+    """False for a g6370 pool (pool_distinctness): no IL member, no IL share, and the retired-panel IL gate has
+    nothing to sample."""
+    return bool(pool['config']['pinned'])
+
+
 def _distribution(pool,il_gate=None):
     previous=(pool.get('planning') or {}).get('il_gate')
+    if not pinned(pool):il_gate=previous=None
     if previous is not None:
         require(il_gate is None or il_gate==previous,'IL PFSP gate cannot be replaced or reversed')
         il_gate=previous
@@ -41,7 +48,7 @@ def _distribution(pool,il_gate=None):
             il_gate['generation']<=pool['generation'],'IL PFSP gate reference/progress differs')
     members=[m for m in pool['members'] if m['generation']!=0 or il_gate is not None];n=len(members)
     k=len(pool['members']);c=pool['config']
-    rule=c['pinned_seat_share'];share=(0. if il_gate is not None else
+    rule=c['pinned_seat_share'];share=(0. if il_gate is not None or not pinned(pool) else
         1. if n==0 else min(1/(k+rule['offset']),rule['max'] or 1.))
     weights=[weight(m,c) for m in members];total=math.fsum(weights);floor=c['uniform_floor']
     rows=[dict(model_id=m['model_id'],generation=m['generation'],x_hat=rate(m),C=m['C'],w=w,
@@ -74,14 +81,15 @@ def initial(anchor,config,probe):
 
 def validate_state(pool,config,generation=None):
     validate_pool(config)
+    il=bool(config['pinned'])
     require(type(pool) is dict and set(pool)-{'v4_history'}=={'contract','config','generation','games_done','members',
-        'health_window','planning','next_planning','events'},'Invalid PFSP state fields')
+        'health_window','planning','next_planning','events',*(() if il else ('distinctness',))},'Invalid PFSP state fields')
     require(pool['contract']==config['contract'] and pool['config']==config,'PFSP pool config differs')
     g=pool['generation'];require(type(g) is int and g>=0 and (generation is None or generation==g),'PFSP generation differs')
     members=pool['members'];cap=capacity(config,pool['games_done'])
-    require(type(members) is list and 1<=len([m for m in members if not bot(m)])<=1+cap,'PFSP pool exceeds its committed-game capacity')
-    require(len({m['model_id'] for m in members})==len(members) and sum(m['generation']==0 and not bot(m) for m in members)==1,
-        'PFSP membership duplicate or missing pinned IL')
+    require(type(members) is list and 1<=len([m for m in members if not bot(m)])<=int(il)+cap,'PFSP pool exceeds its committed-game capacity')
+    require(len({m['model_id'] for m in members})==len(members) and sum(m['generation']==0 and not bot(m) for m in members)==int(il),
+        'PFSP membership duplicate or missing pinned IL' if il else 'A g6370 PFSP pool holds no IL member')
     for m in members:
         if 'imported_from' in m:
             from .fresh_selfplay import validate_import
@@ -99,6 +107,9 @@ def validate_state(pool,config,generation=None):
     require(type(pool['events']) is list and pool['next_planning']==_distribution(pool),'PFSP stored next plan differs')
     from .v4_history import validate_state as validate_v4
     validate_v4(pool)
+    if not il:
+        from .pool_distinctness import validate_state as validate_distinctness
+        validate_distinctness(pool)
     return pool
 
 
@@ -107,7 +118,8 @@ def distribution(pool,il_gate=None):
 
 
 def draw(pool,planned,rng):
-    anchor=next(m for m in pool['members'] if m['generation']==0);share=planned['il_share']
+    anchor=next((m for m in pool['members'] if m['generation']==0 and not bot(m)),None);share=planned['il_share']
+    require(anchor is not None or planned['N'],'A PFSP pool without IL needs scored members')
     if not planned['N'] or rng.random()<share:
         return anchor,dict(model_id=anchor['model_id'],source='IL',N=planned['N'],p=None,il_share=share,seat_probability=share)
     ticket=rng.random();cumulative=0.;selected=planned['members'][-1]
@@ -125,7 +137,7 @@ def comparisons(pool,games,tables,planned):
     lookup={g['setup_group']:g for g in games}
     require(len(lookup)==len(games) and set(tables)<=set(lookup),'Missing/duplicate PFSP history games')
     expected={r['model_id']:r['p'] for r in planned['members']}
-    anchor=next(m['model_id'] for m in pool['members'] if m['generation']==0)
+    anchor=next((m['model_id'] for m in pool['members'] if m['generation']==0 and not bot(m)),None)
     for setup,table in sorted(tables.items(),key=lambda item:item[1]['index']):
         game=lookup[setup];require(game['opponents']==table['policy_ids'],'PFSP seat identities differ from plan')
         learner=table['learner_seats'];opponents=table['opponents'];seats=[o['seat'] for o in opponents]
@@ -190,7 +202,7 @@ def update_counts(pool,rows,planned,*,generation,games_done):
         if m['alarm_streak']==alarm['iterations']:
             alarms.append(dict(model_id=m['model_id'],generation=m['generation'],x_hat=rate(m),C=m['C'],
                 iterations=m['alarm_streak'],reason='pool_regression',action='review_only'))
-        used=old.get(m['model_id']);is_il=m['generation']==0 and 'il_gate' not in planned
+        used=old.get(m['model_id']);is_il=m['generation']==0 and not bot(m) and 'il_gate' not in planned and pinned(pool)
         report.append(dict(model_id=m['model_id'],generation=m['generation'],age=generation-m['admitted_iteration'],
             **(dict(imported_from=copy.deepcopy(m['imported_from'])) if 'imported_from' in m else {}),
             before=before,S=m['S'],C=m['C'],x_hat=rate(m),w=weight(m,c),
@@ -199,9 +211,10 @@ def update_counts(pool,rows,planned,*,generation,games_done):
             seats_played=row['seats'],comparisons=n,outrank_rate=wins/n if n else None,alarm_streak=m['alarm_streak']))
     pool.update(generation=generation,games_done=games_done,planning=copy.deepcopy(planned));seal(pool)
     validate_state(pool,c,generation)
-    il=next(r for r in report if r['generation']==0)
+    il=next((r for r in report if r['generation']==0 and r['model_id']==next((m['model_id'] for m in pool['members']
+        if m['generation']==0 and not bot(m)),None)),None)
     return pool,dict(contract=c['contract'],planning=copy.deepcopy(planned),members=report,alarms=alarms,
-        il=dict(share=planned.get('il_probability',planned['il_share']),seats=il['seats_played'],comparisons=il['comparisons'],x_hat=il['x_hat'],C=il['C'],
+        il=None if il is None else dict(share=planned.get('il_probability',planned['il_share']),seats=il['seats_played'],comparisons=il['comparisons'],x_hat=il['x_hat'],C=il['C'],
             sampling='pfsp' if 'il_gate' in planned else 'reserved'),
         decay=decay,scope='Unweighted learner/opponent pairs in completed history tables only; p/IL share used are frozen before collection. Decayed rates are training diagnostics, not PL strength.')
 
@@ -276,13 +289,16 @@ def report_finish(report,pool,event):
     plan=distribution(pool)
     bots=sum(bot(m) for m in pool['members'])
     report.update(admission=event,next_distribution=plan,size=len(pool['members']),
-        max_members=1+capacity(pool['config'],pool['games_done'])+bots,neural_members=len(pool['members'])-bots,
+        max_members=int(pinned(pool))+capacity(pool['config'],pool['games_done'])+bots,neural_members=len(pool['members'])-bots,
         rule_bot_members=bots,uniform_floor=pool['config']['uniform_floor'],
         pinned_seat_share=plan['il_share'],summary={k:plan[k] for k in
             ('k','effective_members','largest_share','recent_share','weighted_outrank_rate')})
     if 'v4_history' in pool:
         from .v4_history import report as v4_report
         report['v4_history']=v4_report(pool)
+    if not pinned(pool):
+        from .pool_distinctness import summary
+        report['distinctness']=summary(pool)
     return report
 
 
@@ -291,4 +307,9 @@ def console(report):
     p=report['next_distribution']
     v4=report.get('v4_history') or {}
     suffix=f' v4=PFSP:{v4["probability"]:.3f}' if v4.get('activated') else ''
+    if report.get('distinctness') is not None:
+        d=report['distinctness'];a=report.get('admission') or {}
+        threshold='none' if d['threshold'] is None else f'{d["threshold"]:.4f}'
+        route=f' admitted:{a["route"]}' if a.get('admitted') else ''
+        return f' PFSP=members:{report.get("neural_members")} effective:{p["effective_members"]:.1f} KL-threshold:{threshold}{route} alarms:{len(report["alarms"])}'+suffix
     return f' PFSP=IL:{p.get("il_probability",p["il_share"]):.3f} effective:{p["effective_members"]:.1f} alarms:{len(report["alarms"])}'+suffix

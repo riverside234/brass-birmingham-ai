@@ -206,7 +206,12 @@ def admission(pool,entry,health,distances,pair_distance):
     return pool,outcome
 
 
-def finish(root,run,pool,model,entry,probe,update,limit_report,*,probabilities=None,compute_fingerprints=True):
+def finish(root,run,pool,model,entry,probe,update,limit_report,*,probabilities=None,compute_fingerprints=True,
+           positions=None,ratings=None):
+    from . import pool_distinctness
+    if pool_distinctness.configured(pool['config']):
+        # g6370: self-play distinctness and PL strength; the fixed IL probe and its probabilities are not used.
+        return pool_distinctness.finish(root,run,pool,model,entry,update,limit_report,positions=positions,ratings=ratings)
     pool=copy.deepcopy(pool);c=pool['config'];health=limit_report['health']
     pool['health_window']=(pool['health_window']+[health['ok'] is True])[-c['admit_health_iterations']:]
     distances=None;values=None;cache={}

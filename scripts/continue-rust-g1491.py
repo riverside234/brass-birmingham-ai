@@ -207,6 +207,13 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              'checkpoints and fits only the latest 40,960 rated games; the PPG beta floor goes back to .25; PPG '
              'clips at 3.0 (was 2.5) with its Adam rescaled once. PPO clip unchanged. Trainer-only; set once '
              '(training_revision_g6670).')
+    parser.add_argument('--pool-revision', action='store_true',
+        help="Adopt the g6370 pool revision at this committed admission boundary (after --g6670-revision): the "
+             "history pool admits a new checkpoint by its symmetric KL to its nearest member on a rolling probe of "
+             "about 2048 of the run's own learner decisions (a quarter replaced every 25 iterations by draws from 5 "
+             "iterations; no cotton-exploration tables), against 10 x the pool's own median KL per iteration; when "
+             "nothing enters, a top-3 PL checkpoint may enter at half that; the IL member leaves the pool and its "
+             "place goes to a 25th scored member. Trainer-only; set once (training_revision_g6370).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -285,6 +292,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.clip_revision = False
         recovery.soft_head_revision = False
         recovery.g6670_revision = False
+        recovery.pool_revision = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)
