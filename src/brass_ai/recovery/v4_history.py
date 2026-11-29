@@ -11,6 +11,8 @@ from brass_ai.learning.contracts import digest,require
 KEY='v4_history'
 CONTRACT='v4-history-gate/1.0.0'
 MIGRATION='v4-history-pool-adoption/1.0.0'
+# g6430: the member left the history pool at the user's request; its ordinary tables stay retired.
+REMOVED='v4-history-removed/1.0.0'
 DEFAULT=dict(contract=CONTRACT,window_iterations=10,win_share=1.,
     source='ordinary-two-learner-v4-tables',released_tables='selfplay',
     initial_sampling='match-il',manual_generation=None)
@@ -27,6 +29,9 @@ def bot(member):return member.get('kind')=='v4-history'
 
 
 def active(pool):return bool(pool and pool.get(KEY,{}).get('activated'))
+
+
+def removed(pool):return bool(pool and pool.get(KEY,{}).get('removed'))
 
 
 def policies(root,config):
@@ -49,7 +54,7 @@ def validate_state(pool):
     gate=pool.get(KEY);members=[m for m in pool['members'] if bot(m)]
     if gate is None:
         require(not members,'V4 PFSP member without admission receipt');return
-    require(set(gate)=={'config','origin','window','activated','policies'},'Invalid v4 history state')
+    require(set(gate)-{'removed'}=={'config','origin','window','activated','policies'},'Invalid v4 history state')
     c=validate(gate['config']);validate_policies(gate['policies'])
     require(type(gate['origin']) is int and 0<=gate['origin']<=pool['generation'],'Invalid v4 gate origin')
     window=gate['window'];require(isinstance(window,list) and len(window)<=c['window_iterations'],'Invalid v4 gate window')
@@ -62,7 +67,14 @@ def validate_state(pool):
             'Invalid committed ordinary v4 evidence')
         previous=row['generation']
     activation=gate['activated']
-    require(len(members)==int(activation is not None),'V4 activation/member mismatch')
+    if 'removed' in gate:
+        r=gate['removed']
+        require(activation is not None and type(r) is dict and set(r)=={'contract','generation','games_done','authority',
+            'model_id','S','C','profile_seats','reason'} and r['contract']==REMOVED and r['authority']=='user'
+            and type(r['generation']) is int and activation['generation']<=r['generation']<=pool['generation']
+            and r['games_done']<=pool['games_done'] and r['model_id']=='v4-history-'+digest(gate['policies']),
+            'Invalid v4 history-pool removal')
+    require(len(members)==int(activation is not None and 'removed' not in gate),'V4 activation/member mismatch')
     if activation is None:return
     require(activation['source'] in ('manual_override','measured_ordinary_tables') and
         gate['origin']<=activation['generation']<=pool['generation'] and activation['games_done']<=pool['games_done'],
@@ -73,6 +85,7 @@ def validate_state(pool):
     else:
         require(len(window)==10 and all(r['win_share_sum']==r['games'] for r in window) and
             window[-1]['generation']==activation['generation'],'V4 automatic gate needs ten perfect committed iterations')
+    if not members:return
     member=members[0]
     require(member['model_id']=='v4-history-'+digest(gate['policies']) and member['generation']==activation['generation']
         and member['admitted_iteration']==activation['generation'] and member['policies']==gate['policies']
@@ -148,5 +161,6 @@ def report(pool):
         next_table_counts=dict(selfplay=166,historical=154,legacy=0) if active(pool) else None,
         probability=next((r['p'] for r in plan['members'] if member and r['model_id']==member['model_id']),None),
         profile_seats=member['profile_seats'] if member else 0,
+        removed=copy.deepcopy(gate.get('removed')),
         legacy_checks='retired' if active(pool) else 'active',
         scope='Combined first-place win share of two learners on ordinary v4 tables. One-way scheduling gate; no evidence for LR/GAE/critic health. Rule-bot member uses PFSP; neural pool capacity unchanged.')

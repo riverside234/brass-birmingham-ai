@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "da3970a89e76f29363621d2d08974f1b97625838af6a6d82ffcecd44bd53cb8f",
+  "execution_implementation": "3d87a394a1896a01a5d5a3f95a421c39937a7074b2494bd697b27b47dc3f3654",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "95f0a1be599321a53ad2f38be994e7b80dc1ea4285abc9d39848badf384b36f0"
+      "after": "04a909e53db0ca88a72cea92b1232327b8a16cf43edcf897f1f2752c7440c1c9"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -146,7 +146,7 @@
     },
     "src/brass_ai/recovery/resume.py": {
       "before": "a65a697cb14ac1678be458c8d72f84227cba6d545041adfc27baec517a5fbdae",
-      "after": "71636f4f50976b634876d9c66a78cf8f1e9a4526a6e2a479777fbc1deb184a90"
+      "after": "086584c3f274da6dca9c8f56ed4312d91343b5a629d0e4c545843195109ae96c"
     },
     "src/brass_ai/recovery/retention.py": {
       "before": "793f94de15f8fa10a57cd6fd8db33e9a1798a098e8abd5d476f8e043a3de3536",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "9fc1ae6f37079471b1e5c6fecc4dde3f593624d3792ef46a21f84314013c29b7"
+      "after": "23f5f41dc22f0906319406ed78378ea1f6bf1c6480b477c5a6ece1131c78f0a6"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "c6e890077e7942f6b69fadd3625bb69d70cf6a145e9a3a0a773ffd5d2cbffc5b"
+      "after": "02a17cfdcb7996a6879b9b2bff5269097203f48a1998ec57be35daeb1b13f279"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "4386e10d1c337f883751550d31d73f8ed1073c6c50006f71b09945ff36769bf6"
+      "after": "d51adf2cd270ab18bbf5d4d2b8a746af452e4ba2b85ce773f496a2dc8809c844"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "20acd05e9121008bd3a603b99307831d586d3160f245ee4ec208a19e5bd10204"
+      "after": "50018fba97ba56283ed250400708b8fcf5e87d3629aac3cfb75f8501d0e73389"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "71f59ff71788d3cbe7380364575b89838ff3b36262effcab691b813680ee8510"
+      "after": "963f3f21a45bf0680ca9c03b76f79377bcc86348d452bb4c64af66f7b1317d41"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -886,19 +886,19 @@
     },
     "src/brass_ai/recovery/quality_config.py": {
       "before": "2f466ff5bde15f56ee06e57b719c648b8a4f0cfe7be76ba7daec6a0ecde2b3b4",
-      "after": "8ceb35789265d4c910b591d3ee8a2b5409b9805f9460d1779f5c14b1eb998a8c"
+      "after": "f4de55e00c2b6a3775858c24576e755930690567a3175f225296475cc84a1edb"
     },
     "src/brass_ai/recovery/pfsp_pool.py": {
       "before": "0530311a5d4213f77caac051a876cfac03f3e630bf88cb4d196c4bd0febf0414",
-      "after": "9a32ebaa4e2ada7722f5037057cda052cecef31bad945bfd3618bbbb042eec00"
+      "after": "add045fa509e4073d3eee3ec146008f6ff10023629c05c3436c0a5d732cf2747"
     },
     "src/brass_ai/recovery/pool_distinctness.py": {
       "before": null,
-      "after": "4e327daaa1d5a9c06f8723670bae0b6ed257cca4ecfb91e14a2c3b800c02df39"
+      "after": "97069784ecc2c8b90f19b8de2129bb67a93f6f2e9089570c7f1a021ac0f5551b"
     },
     "src/brass_ai/recovery/quality_pool.py": {
       "before": "50a4e2ebe5d814b5f1ac2ea8ac9d8747c6c65ec6e777e100c3bdc1e60c5ecda3",
-      "after": "4c2013a709d9f272c38568b3d7df43818d5d1c51715a41198b02535e31a970d9"
+      "after": "769b84f972657994cbbf07e0386453e599cef666a9e29268abddb566c1f4a857"
     },
     "src/brass_ai/recovery/training_revision_g6370.py": {
       "before": null,
@@ -907,6 +907,18 @@
     "tests/Recovery/test_g6370_pool_revision.py": {
       "before": null,
       "after": "c8f8b1e6262368222f480915e56e002844b4ec9e230941de7b3514be74eac380"
+    },
+    "src/brass_ai/recovery/training_revision_g6430.py": {
+      "before": null,
+      "after": "8a9cb9946c42a2c7ec4ca1020bce5cebd30858d707c646f0c93c7b9ec76298a1"
+    },
+    "src/brass_ai/recovery/v4_history.py": {
+      "before": "f9f383dea0e9d13cdba941d9d6aa977b7e160f10cc93d535a02084864ab785e0",
+      "after": "a08627bd78cc410029c88f10ee9cf4df908b69f638f062b9b76d4c8864c5244d"
+    },
+    "tests/Recovery/test_g6430_pool_trim.py": {
+      "before": null,
+      "after": "377c629790bca758def95b55814338bf556242e40590d2dfbab56738a364a342"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1337,6 +1349,11 @@
       "implementation": "de70c6e4d7eb274c7c67f56b420aff8d6cd8d9fdcdb668bb3a989bfd5e186c06",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "bb6b73b229f11ab0d202297dc2a4d42da7aea345d54f5e9b2f2ec5aeb34d30dd"
+    },
+    {
+      "implementation": "da3970a89e76f29363621d2d08974f1b97625838af6a6d82ffcecd44bd53cb8f",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "756ad899ae5f4c5b6aebc29d9f1a8a7244a215202b3ebf79d4b599ded74d1c1e"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1810,6 +1827,10 @@
   },
   "g6370_pool_revision": {
     "scope": "--pool-revision (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6370 once at a committed admission boundary: opponent_pool.pinned [] (the IL member leaves the PFSP pool; quality_config.maximum_members has no IL slot), admit_min_kl removed, opponent_pool.distinctness (pool_distinctness.SETTINGS), max_scored_members 24 -> 25 (population unchanged at 25). The pool moves by a reviewed source transition (resume.prepare_opponent_pool -> pool_distinctness.migrate, contract self-play-distinctness-adoption/1.0.0, replayed from the backup before the first commit). Admission (quality_pool.finish -> pool_distinctness.finish, every 5 iterations): the symmetric KL to the nearest member on a rolling probe of ~2048 non-forced learner decisions of the run's own games in 4 chunks: league samples a draw before learner_data is freed at every admission boundary (2048 for the first probe, then 103; table kind x era x phase proportional, hash ranks, no RNG; no cotton-exploration table, no branch row); every 25 iterations the pending draws become a chunk that replaces the oldest, with each member evaluated on it only (one load_checkpoint under fork_rng); each refresh reports the threshold and the candidate's KL on the old and new probe (shift); files content-addressed; threshold 10 x the median KL per iteration over same-line member pairs 5-40 iterations apart, recalibrated at each refresh; a calibration below 1e-4, non-finite or with too few pairs keeps the previous threshold (the zero-threshold fix); x.5 after 30 iterations without a distinct admission; when nothing is admitted, a top-3 checkpoint of the latest PL fit (not a member, never evicted, weights kept) at x.5 of the threshold, imported 'source-' ones as fresh_selfplay imported members. Eviction unchanged with the new divergence. pfsp_pool plans, draws, compares and reports without IL when the pool is unpinned (the retired-panel IL gate is ignored). retention pins the probe's draws and the pending ones and cleans unreferenced draw and chunk folders. config.py validates the block (the g6190 cap check accepts 25 with it); lab_shadow_config peels it (restoring the IL-pinned 24-member pool) and projects it once.",
+    "qualified_implementation_unchanged": true
+  },
+  "g6430_pool_revision": {
+    "scope": "--pool-trim (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6430 once at a committed admission boundary on a g6370 pool: opponent_pool.max_scored_members 25 -> 18, opponent_pool.evict.protect_top_rated 3 (quality_config allows it only on a distinctness pool), population anchors 23 -> 16. The pool moves by a reviewed source transition (resume.prepare_opponent_pool -> pool_distinctness.trim, contract self-play-pool-trim/1.0.0, replayed from the backup before the first commit): the v4 rule-bot member leaves (v4_history keeps its activation, so its ordinary tables stay retired, plus a 'removed' record, v4-history-removed/1.0.0, which v4_history.validate_state accepts with no member), then the unchanged eviction rule runs one member at a time on the committed probe's stored probabilities until 18 scored members remain; each removal is an event (kind g6430_trim), so the strength route never re-admits it. pool_distinctness._evict skips members among the latest PL fit's top protect_top_rated checkpoints (protected_members) at the trim and at every later admission, distinct or strength route. pfsp_pool.console prints v4=removed; quality_pool.sampling_description says v4 left the pool. config.py validates the block (the g6190 and g6370 cap checks accept 18 with it); lab_shadow_config peels it (outermost; restoring the 25-member pool, anchors 23) and projects it once.",
     "qualified_implementation_unchanged": true
   }
 }

@@ -11,6 +11,11 @@ the new run like scripts/continue-rust-g4970.py.
 --pool-revision (once, at a committed admission boundary; the user's request at g6370) adopts the g6370 pool
 revision (ai-research/G6370_POOL_DISTINCTNESS.md): history-pool admission by self-play distinctness and PL strength
 instead of the KL on the fixed IL positions, and no IL member in the pool. It is kept afterwards without the flag.
+
+--pool-trim (once, at a committed admission boundary after --pool-revision; the user's request at g6430) adopts the
+g6430 pool revision (ai-research/G6430_POOL_TRIM.md): v4 leaves the history pool, the pool holds 18 scored members
+(the extra ones removed once by the pool's eviction rule) and its PL top-3 members are never evicted. Kept afterwards
+without the flag.
 """
 
 import argparse
@@ -40,6 +45,8 @@ def main():
                              'force in this run (8 from the restart)')
     parser.add_argument('--pool-revision', action='store_true',
                         help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
+    parser.add_argument('--pool-trim', action='store_true',
+                        help='Adopt the g6430 pool revision at this committed admission boundary (set once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -79,6 +86,7 @@ def main():
         '--iterations', str(args.iterations), '--share-target', str(share), '--workers', str(args.workers),
         '--rail-end-weight', '0.25', '--soft-policy-weight', f'{weight:g}',
         *(['--pool-revision'] if args.pool_revision else []),
+        *(['--pool-trim'] if args.pool_trim else []),
     ], cwd=ROOT)
 
 

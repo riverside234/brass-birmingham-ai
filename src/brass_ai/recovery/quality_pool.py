@@ -244,7 +244,8 @@ def finish_report(report,pool,event):
 
 
 def sampling_description(pool):
-    from .v4_history import active
+    from .v4_history import active,removed
+    if removed(pool):return 'Independent PFSP seats: frozen neural models only (g6430: v4 left the pool; its tables stay retired); only eligible learner/snapshot trajectories train'
     if active(pool):return 'Independent PFSP seats: frozen neural models, IL and the five-variant v4 rule-bot member; only eligible learner/snapshot trajectories train'
     if pfsp(pool) and (pool.get('planning') or {}).get('il_gate'):
         return 'Independent PFSP snapshot seats including IL, with the same uniform floor; IL checkpoint retained as evaluation/calibration anchor'
