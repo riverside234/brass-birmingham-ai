@@ -23,8 +23,9 @@ ratings/vp-history.json and latest progress_vp.svg are rebuilt from both and
 marked as derived in the manifest. The run's own files are never edited.
 The latest VP chart is redrawn from valid cumulative VP history using the current renderer.
 Teacher VP history and progress_teacher_vp.svg are included when present.
-With --continue, the g4970 beta restart is the default when its state exists.
-Otherwise the default is the g1190 restart. Use --run to choose a run explicitly.
+With --continue, prefer the g6190 restart when its committed state exists,
+then the g4970 beta restart. Otherwise the default is the g1190 restart.
+Use --run to choose a run explicitly.
 Fresh-start provenance comes from the seed receipt in committed state. A
 previous report can supply the exact SHA-256-matched seed manifest when the
 original file is unavailable. Incremental reuse of reports is scoped to this run.
@@ -57,6 +58,7 @@ import results_git
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RUN = 'artifacts/step5/joint7-v11-2-g1190-restart-3'
 G4970_RUN = 'artifacts/step5/joint7-v11-2-g4970-rail025-soft8-beta0.02'
+G6190_RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
 FORMAT = 'selfplay-report-export/1.4.0'
 PREVIOUS_FORMATS = {'selfplay-report-export/1.0.0', 'selfplay-report-export/1.1.0',
                     'selfplay-report-export/1.2.0', 'selfplay-report-export/1.3.0', FORMAT}
@@ -892,8 +894,8 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT, help='Project root; defaults to this script\'s project')
-    parser.add_argument('--run', help=f'Self-play run under artifacts/ (--continue prefers {G4970_RUN} when present; '
-                        f'otherwise defaults to {DEFAULT_RUN})')
+    parser.add_argument('--run', help=f'Self-play run under artifacts/ (--continue prefers {G6190_RUN}, '
+                        f'then {G4970_RUN} when committed state exists; otherwise defaults to {DEFAULT_RUN})')
     parser.add_argument('--output', help='New results/ folder; default includes run, generation and UTC timestamp')
     parser.add_argument('--latest', type=int, default=2, help='Number of latest detailed committed iterations (default: 2)')
     parser.add_argument('--continue', dest='continue_export', action='store_true',
@@ -912,8 +914,10 @@ def main():
             return
         run = args.run
         if run is None:
-            run = (G4970_RUN if args.continue_export and (args.root / G4970_RUN / 'state.json').is_file()
-                   else DEFAULT_RUN)
+            run = DEFAULT_RUN
+            if args.continue_export:
+                run = next((candidate for candidate in (G6190_RUN, G4970_RUN)
+                            if (args.root / candidate / 'state.json').is_file()), DEFAULT_RUN)
         def collect():
             return export(args.root, run, args.output, latest=args.latest, extras=args.extra,
                           continue_export=args.continue_export)

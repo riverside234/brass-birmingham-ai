@@ -6,21 +6,24 @@ models or launch training.
 ```sh
 conda activate ai-training
 cd /data/not_backed_up/yxu209/ai-training/
-python scripts/reports/export-training-reports.py
+python scripts/reports/export-training-reports.py --continue
 ```
 
-The default source is **`artifacts/step5/joint7-v11-2-g1290-trained-restart`**, matching the
-[current g1290 restart command](../ai-research/NEUTRAL_SELFPLAY_G1290_RESTART.md#start-on-the-lab-machine).
+With `--continue` and no `--run`, the exporter prefers the
+[`joint7-v11-2-g6190-soft8-unmasked` restart](../ai-research/G6190_RESTART.md)
+as soon as its committed `state.json` exists. The fallback is the g4970 beta
+restart, then `joint7-v11-2-g1190-restart-3`. Without `--continue`, the default
+is `joint7-v11-2-g1190-restart-3`. Use `--run` to select a source explicitly.
 The destination is automatically named with the run, committed generation, and
-UTC timestamp, for example `results/joint7-v11-2-g1290-trained-restart-g0021-<timestamp>/`.
+UTC timestamp, for example `results/joint7-v11-2-g6190-soft8-unmasked-g6210-<timestamp>/`.
 Choose another new folder under `results/` with `--output`; existing output
 folders are never overwritten:
 
 ```sh
-python scripts/reports/export-training-reports.py --output results/joint7-v11-2-g1290-trained-restart-review
+python scripts/reports/export-training-reports.py --continue --output results/g6190-restart-review
 ```
 
-For the current g1290 restart, export with incremental reuse:
+To export the earlier g1290 restart with incremental reuse:
 
 ```sh
 python scripts/reports/export-training-reports.py \
