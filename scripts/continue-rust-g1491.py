@@ -214,6 +214,11 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              "iterations; no cotton-exploration tables), against 10 x the pool's own median KL per iteration; when "
              "nothing enters, a top-3 PL checkpoint may enter at half that; the IL member leaves the pool and its "
              "place goes to a 25th scored member. Trainer-only; set once (training_revision_g6370).")
+    parser.add_argument('--pool-trim', action='store_true',
+        help="Adopt the g6430 pool revision at this committed admission boundary (after --pool-revision): the v4 "
+             "rule-bot member leaves the history pool (its tables stay retired); the pool holds 18 scored members "
+             "(was 25; the pool's own eviction rule removes the extra ones once, on the current probe); members in "
+             "the top 3 of the latest PL fit are never evicted. Trainer-only; set once (training_revision_g6430).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -293,6 +298,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.soft_head_revision = False
         recovery.g6670_revision = False
         recovery.pool_revision = False
+        recovery.pool_trim = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

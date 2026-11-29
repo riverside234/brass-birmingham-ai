@@ -380,8 +380,9 @@ def calibrate(members, cache, probe, settings, previous):
 
 # ---- admission ----------------------------------------------------------------------------------
 
-def _evict(pool, cap, pair, event):
-    """Room for one: unchanged PFSP eviction (easy and redundant among the eligible), or False."""
+def _evict(pool, cap, pair, event, protected=()):
+    """Room for one: unchanged PFSP eviction (easy and redundant among the eligible), or False. g6430: members in
+    `protected` (the latest PL fit's top-rated members) are not eligible."""
     from .pfsp_pool import rate
     from .quality_pool import reference
     from .v4_history import bot
@@ -391,8 +392,9 @@ def _evict(pool, cap, pair, event):
     newest = {m['model_id'] for m in sorted(scored, key=lambda m: (m['admitted_iteration'],
         m['generation'] if 'imported_from' in m else 0, m['model_id']))[-e['protect_newest']:]}
     eligible = [m for m in scored if m['model_id'] not in newest and g - m['admitted_iteration'] >= e['min_age_iterations']
-                and m['C'] >= e['min_decayed_comparisons']]
+                and m['C'] >= e['min_decayed_comparisons'] and m['model_id'] not in protected]
     event['eligible_members'] = [m['model_id'] for m in eligible]
+    if 'protect_top_rated' in e: event['protected_top_rated'] = sorted(m['model_id'] for m in scored if m['model_id'] in protected)
     if not eligible: return False
     high = max(rate(m) for m in eligible); shortlist = [m for m in eligible if rate(m) >= high - e['redundancy_band']]
     nearest = {m['model_id']: min(pair(m, o) for o in scored if o['model_id'] != m['model_id']) for m in shortlist}
@@ -403,15 +405,34 @@ def _evict(pool, cap, pair, event):
     return True
 
 
-def strength_candidates(root, pool, ratings, top_k):
-    """The latest PL fit's top `top_k` rated model checkpoints (by points; not IL or the trained-start baseline)
-    that are not pool members, each with its status. Returns (rows, fit)."""
+def _rated(root, ratings):
+    """The latest PL fit's rated model checkpoints (not IL or the trained-start baseline), best first, as
+    (points, name), with the fit's receipt; ([], None) before the first fit."""
     if not ratings or not ratings.get('latest_report'): return [], None
     report = read(project_path(root, ratings['latest_report']['path']))
     agents = ratings['agents']; points = report.get('ratings') or {}
     rated = sorted(((v['points'], name) for name, v in points.items() if name in agents and agents[name]['kind'] == 'model'
                     and agents[name]['checkpoint']['generation'] != 0 and type(v.get('points')) in (int, float)
                     and math.isfinite(v['points'])), reverse=True)
+    return rated, dict(slot=report.get('generation'), rated=len(rated), path=ratings['latest_report']['path'])
+
+
+def protected_members(root, pool, ratings):
+    """g6430: the pool members among the latest PL fit's top `evict.protect_top_rated` checkpoints (none without
+    the setting or a fit)."""
+    k = pool['config']['evict'].get('protect_top_rated')
+    if not k: return frozenset()
+    rated, _ = _rated(root, ratings)
+    top = {ratings['agents'][name]['checkpoint']['model_id'] for _, name in rated[:k]}
+    return frozenset(m['model_id'] for m in pool['members'] if m['model_id'] in top)
+
+
+def strength_candidates(root, pool, ratings, top_k):
+    """The latest PL fit's top `top_k` rated model checkpoints (by points; not IL or the trained-start baseline)
+    that are not pool members, each with its status. Returns (rows, fit)."""
+    rated, fit = _rated(root, ratings)
+    if fit is None: return [], None
+    agents = ratings['agents']
     present = {m['model_id'] for m in pool['members']}
     evicted = {e['evicted']['model_id'] for e in pool['events'] if e.get('evicted')}
     rows = []
@@ -422,7 +443,7 @@ def strength_candidates(root, pool, ratings, top_k):
                   'weights_removed' if not project_path(root, checkpoint['path']).is_file() else 'eligible')
         rows.append(dict(name=name, generation=checkpoint['generation'], model_id=checkpoint['model_id'], points=value,
                          rank=rank, status=status))
-    return rows, dict(slot=report.get('generation'), rated=len(rated), path=ratings['latest_report']['path'])
+    return rows, fit
 
 
 def strength_member(root, run, ratings, row, generation, config, fit):
@@ -526,6 +547,7 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
     chunks, probe, cache, candidate = _probe_step(root, run, pool, model, positions, update, event)
     offsets = probe.arrays['offsets']; floor = probe.config['probability_floor']
     pair = lambda a, b: divergence(cache[a['model_id']], cache[b['model_id']], offsets, floor)
+    protected = protected_members(root, pool, ratings)
     distances = {mid: divergence(values, candidate, offsets, floor) for mid, values in cache.items()}
     threshold = state['threshold']; wait = g - state['last_distinct_admission']
     relaxed = wait >= s['max_wait_iterations']
@@ -543,7 +565,7 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
     elif not (wait >= s['target_interval_iterations'] if effective is None or not distances
               else distances[nearest] >= effective):
         event['reason'] = 'insufficient_distinctness'
-    elif not _evict(pool, cap, pair, event): event['reason'] = 'no_eligible_eviction'
+    elif not _evict(pool, cap, pair, event, protected): event['reason'] = 'no_eligible_eviction'
     else:
         member = dict(entry, admitted_iteration=g, admission_health=copy.deepcopy(health), **prior(c))
         member['probe'] = save_values(root, chunks, probe, entry['model_id'], candidate)
@@ -560,7 +582,7 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
                 save_values(root, chunks, probe, row['model_id'], values)
             row['minimum_kl'] = _nearest(cache, values, offsets, floor)
             if row['minimum_kl'] < floor_kl: row['status'] = 'insufficient_distinctness'; continue
-            if not _evict(pool, cap, pair, event): row['status'] = 'no_eligible_eviction'; break
+            if not _evict(pool, cap, pair, event, protected): row['status'] = 'no_eligible_eviction'; break
             member = strength_member(root, run, ratings, row, g, c, fit)
             member['probe'] = save_values(root, chunks, probe, row['model_id'], values)
             pool['members'].append(member); row['status'] = 'admitted'
@@ -598,6 +620,58 @@ def migrate(pool, config, generation, games_done):
     receipt = dict(contract=MIGRATION, generation=generation, games_done=games_done, removed=reference(il[0]),
                    from_digest=state_digest(pool), to_digest=state_digest(result),
                    scope='IL member removed; IL-probe receipts retired; the first admission boundary draws a self-play probe')
+    return result, receipt
+
+
+TRIM = 'self-play-pool-trim/1.0.0'
+
+
+def trim(root, pool, config, generation, games_done, ratings):
+    """g6430 adoption at a committed admission boundary (publish with the reviewed source transition): the v4
+    rule-bot member leaves the pool (its ordinary tables stay retired), the pool takes `config` (its capacity and
+    the PL top-rated protection), and the pool's own eviction rule removes one member at a time, on the current
+    probe's stored probabilities, until the pool fits. Removed members are recorded as evicted. Reads files only."""
+    from . import pfsp_pool
+    from .quality_pool import reference, state_digest
+    from .v4_history import KEY as V4, REMOVED, active, bot
+    pfsp_pool.validate_state(pool, pool['config'], generation)
+    require(configured(pool['config']) and configured(config) and 'protect_top_rated' not in pool['config']['evict']
+            and 'protect_top_rated' in config['evict'], 'The pool trim needs a distinctness pool without PL protection')
+    require(pool['games_done'] == games_done and generation % config['admit_every_iterations'] == 0,
+            'Trim the pool at a committed admission boundary')
+    def unchanged(c):
+        c = copy.deepcopy(c); c['evict'].pop('protect_top_rated', None)
+        for row in c['max_scored_members']: row.pop('max')
+        return c
+    require(unchanged(config) == unchanged(pool['config']), 'The pool trim changes only the capacity and the PL protection')
+    state = pool['distinctness']
+    require(state['probe'] is not None, 'The pool trim needs the committed distinctness probe')
+    bots = [m for m in pool['members'] if bot(m)]
+    require(len(bots) == 1 and active(pool) and 'removed' not in pool[V4], 'The pool trim removes the one v4 member')
+    result = copy.deepcopy(pool); v4 = bots[0]
+    result['members'] = [m for m in result['members'] if not bot(m)]
+    result[V4]['removed'] = dict(contract=REMOVED, generation=generation, games_done=games_done, authority='user',
+        model_id=v4['model_id'], S=v4['S'], C=v4['C'], profile_seats=v4['profile_seats'],
+        reason='User request at g6430: v4 leaves the history pool; its ordinary tables stay retired')
+    result.update(config=copy.deepcopy(config), planning=None)
+    chunks = state['probe']['chunks']; probe = probe_for(root, chunks)
+    offsets = probe.arrays['offsets']; floor = probe.config['probability_floor']
+    cache = {m['model_id']: load_values(root, m, chunks, probe) for m in result['members']}
+    pair = lambda a, b: divergence(cache[a['model_id']], cache[b['model_id']], offsets, floor)
+    protected = protected_members(root, result, ratings)
+    cap = pfsp_pool.capacity(config, games_done); removed = []
+    while len(result['members']) > cap:
+        event = dict(generation=generation, kind='g6430_trim', candidate=None, admitted=False, evicted=None,
+                     reason='capacity_trim', max_scored_members=cap, route=None)
+        require(_evict(result, len(result['members']), pair, event, protected),
+                'Too few evictable members to trim the pool to its capacity')
+        result['events'].append(event); removed.append(event)
+    pfsp_pool.seal(result); pfsp_pool.validate_state(result, config, generation)
+    receipt = dict(contract=TRIM, generation=generation, games_done=games_done, v4_removed=v4['model_id'],
+        capacity=cap, protected=sorted(protected), trimmed=[dict(reference(e['evicted']), nearest_kl=e['eviction']['nearest_kl'],
+            x_hat=e['eviction']['x_hat']) for e in removed], from_digest=state_digest(pool), to_digest=state_digest(result),
+        scope='v4 member removed (tables stay retired); eviction rule repeated to the capacity; PL top-rated members protected')
+    _retain(state)
     return result, receipt
 
 

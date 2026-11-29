@@ -306,7 +306,8 @@ def console(report):
     if not report or not pfsp(report):return ''
     p=report['next_distribution']
     v4=report.get('v4_history') or {}
-    suffix=f' v4=PFSP:{v4["probability"]:.3f}' if v4.get('activated') else ''
+    # g6430: a removed v4 member has no probability (its tables stay retired).
+    suffix=' v4=removed' if v4.get('removed') else f' v4=PFSP:{v4["probability"]:.3f}' if v4.get('activated') else ''
     if report.get('distinctness') is not None:
         d=report['distinctness'];a=report.get('admission') or {}
         threshold='none' if d['threshold'] is None else f'{d["threshold"]:.4f}'

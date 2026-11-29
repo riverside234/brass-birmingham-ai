@@ -92,7 +92,12 @@ def validate_pfsp(c):
     require(c['uniform_floor']<=1,'Invalid PFSP uniform floor')
     for key in ('admit_every_iterations','admit_health_iterations'):
         require(type(c[key]) is int and c[key]>0,'Invalid PFSP '+key)
-    evict=fields('evict');alarm=fields('alarm')
+    # g6430: a distinctness pool may protect the latest PL fit's top-rated members from eviction.
+    evict=c['evict'];alarm=fields('alarm')
+    require(type(evict) is dict and set(evict)-{'protect_top_rated'}==set(OPPONENT_POOL['evict'])
+        and (distinct or 'protect_top_rated' not in evict),'Invalid PFSP evict fields')
+    if 'protect_top_rated' in evict:
+        require(type(evict['protect_top_rated']) is int and 1<=evict['protect_top_rated']<=10,'Invalid PFSP PL protection')
     for key in ('min_age_iterations','protect_newest'):
         require(type(evict[key]) is int and evict[key]>0,'Invalid PFSP eviction '+key)
     require(evict['protect_newest']<=caps[0]['max'],'PFSP protection exceeds capacity')

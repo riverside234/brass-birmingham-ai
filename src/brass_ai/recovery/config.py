@@ -768,18 +768,32 @@ def validate_config(config):
                 and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_policy']['weight'],
                 'The g6190 restart needs the g6670 revision and the soft weight 8 at its restart generation')
         from .training_revision_g6370 import KEY as G6370_POOL,POOL_SCORED as G6370_SCORED
+        from .training_revision_g6430 import KEY as G6430_POOL,POOL_SCORED as G6430_SCORED
         require(config['opponent_pool']['max_scored_members'][-1]['max']==(
+                    G6430_SCORED if G6430_POOL in config else
                     G6370_SCORED if G6370_POOL in config else block['pool_hotfix']['max_scored_members']),
-                'The g6190 restart holds the 24-member PFSP pool of its g6630 hot fix (25 without IL from g6370)')
+                'The g6190 restart holds the 24-member PFSP pool of its g6630 hot fix (25 without IL from g6370, 18 from g6430)')
         fields.add(G6190_RESTART)
     from .training_revision_g6370 import KEY as G6370_POOL,validate as validate_g6370_pool
     if G6370_POOL in config:
         # g6370: history-pool admission by self-play distinctness and PL strength; no IL member; 25 scored members.
         block=validate_g6370_pool(config[G6370_POOL]);pool=config.get('opponent_pool') or {}
+        from .training_revision_g6430 import KEY as G6430_POOL,validate as validate_g6430_pool
+        trim=validate_g6430_pool(config[G6430_POOL]) if G6430_POOL in config else None
         require(G6670_REVISION in config and pool.get('distinctness')==block['distinctness'] and pool['pinned']==[]
-                and pool['max_scored_members'][-1]['max']==block['max_scored_members'],
+                and pool['max_scored_members'][-1]['max']==(trim or block)['max_scored_members'],
                 'The g6370 pool revision needs the g6670 revision and holds the pool settings it adopted')
         fields.add(G6370_POOL)
+        if trim is not None:
+            # g6430: v4 out of the pool, 18 scored members (population 2 + 16), the PL top-3 members never evicted.
+            require(pool['max_scored_members'][-1]['max']==trim['max_scored_members']
+                    and pool['evict'].get('protect_top_rated')==trim['protect_top_rated']
+                    and config.get('population')==trim['population'] and 'v4_history' in config,
+                    'The g6430 pool revision holds the pool capacity, PL protection and population it adopted')
+            fields.add(G6430_POOL)
+    else:
+        from .training_revision_g6430 import KEY as G6430_POOL
+        require(G6430_POOL not in config,'The g6430 pool revision needs the g6370 pool revision')
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

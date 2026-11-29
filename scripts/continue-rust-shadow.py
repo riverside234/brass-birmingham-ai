@@ -105,7 +105,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_revision=False,soft_policy=False,soft_policy_weight=None,ppg_beta_floor=None,teacher_search_revision=False,
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
-            g6670_revision=False,pool_revision=False):
+            g6670_revision=False,pool_revision=False,pool_trim=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -275,6 +275,11 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             # History-pool admission by self-play distinctness (refreshed probe, self-calibrated threshold) and PL
             # strength; the IL member leaves the pool; 25 scored members.
             config=g6370.configure(config,state['iteration'])
+        from brass_ai.recovery import training_revision_g6430 as g6430
+        if pool_trim:
+            # v4 out of the history pool, 18 scored members (the eviction rule trims the pool once at the resume), PL
+            # top-3 members never evicted.
+            config=g6430.configure(config,state['iteration'])
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -418,6 +423,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g6190.tag(config)+'-share');stages.append(prefix)
         if g6370.applied(config):
             prefix=prefix.replace('-share', '-'+g6370.tag(config)+'-share');stages.append(prefix)
+        if g6430.applied(config):
+            prefix=prefix.replace('-share', '-'+g6430.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -582,6 +589,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'soft_head_revision',False):kwargs['soft_head_revision']=True
         if getattr(args,'g6670_revision',False):kwargs['g6670_revision']=True
         if getattr(args,'pool_revision',False):kwargs['pool_revision']=True
+        if getattr(args,'pool_trim',False):kwargs['pool_trim']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -793,6 +801,14 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"x{d['relaxed_factor']:g} after {d['max_wait_iterations']} iterations without a new member; or a top-"
                   f"{s['top_k']} PL checkpoint at x{s['min_distinctness_factor']:g} of it; IL member removed, "
                   f"{r['max_scored_members']} scored members.",flush=True)
+        from brass_ai.recovery import training_revision_g6430 as g6430
+        if g6430.applied(options):
+            report['g6430_pool_revision']=g6430.summary(options)
+            r=report['g6430_pool_revision']
+            print(f"g6430 pool revision (from g{r['from_generation']}): v4 out of the history pool (its tables stay "
+                  f"retired); {r['max_scored_members']} scored members (population {r['population']['recent']} recent + "
+                  f"{r['population']['anchors']}), the extra members removed once by the pool's eviction rule; the "
+                  f"latest PL fit's top-{r['protect_top_rated']} members are never evicted.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

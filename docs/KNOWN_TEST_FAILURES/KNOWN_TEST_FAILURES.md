@@ -260,3 +260,13 @@ Found while testing the g6370 pool revision; it fails the same way in a clean wo
 | Test | Message | Cause |
 |---|---|---|
 | `test_interrupted_iteration.InterruptedIterationTests.test_reviewed_upgrade_can_resume_after_archive_with_exact_optimizer_and_rng` | `AssertionError: "Uncommitted iteration" does not match "This self-play source transition has not been reviewed"` | Old source transition not reviewed (as the `test_training_performance_resume` rows above) |
+
+## Old-bundle v4 and g1041 reviews failing on unmodified HEAD (found 2026-11-29, still in the tree)
+
+Found while testing the g6430 pool trim; they fail the same way with the changes stashed (HEAD 14a24727).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_training_g570.Revision.test_config_helper_is_read_only_idempotent_and_rejects_stale_or_changed_artifacts` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g570 bundle's implementation) |
+| `test_training_g570.Revision.test_reviewed_pool_resume_before_first_commit_and_baseline_hash` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g570 bundle's implementation) |
+| `test_training_g1041.Revision.test_real_checkpoint_and_preparation_are_retry_safe` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g1041 bundle's implementation) |

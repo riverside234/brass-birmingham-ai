@@ -280,6 +280,13 @@ revision (ai-research/G6370_POOL_DISTINCTNESS.md); set once, then kept:
   strength     when nothing enters, a top-3 checkpoint of the latest PL fit (not in the pool, never
                evicted) may enter at half the threshold.
   IL           the IL member leaves the history pool; 25 scored members.
+
+--pool-trim (at a committed admission boundary, after --pool-revision) adopts the g6430 pool
+revision (ai-research/G6430_POOL_TRIM.md); set once, then kept:
+  v4           the v4 rule-bot member leaves the history pool; its ordinary tables stay retired.
+  capacity     18 scored members (population 2 recent + 16); the pool's own eviction rule removes
+               the extra members once, at the resume, on the current probe.
+  protection   members in the top 3 of the latest PL fit are never evicted.
 """
 import importlib.util
 from pathlib import Path
