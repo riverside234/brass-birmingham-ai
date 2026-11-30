@@ -759,13 +759,19 @@ def validate_config(config):
         from .training_revision_g6806 import KEY as G6806_FLOOR,validate as validate_g6806_floor
         # g6806: the PPG floor back down to .125 (beta set to .125 at the first resume).
         floor=validate_g6806_floor(config[G6806_FLOOR]) if G6806_FLOOR in config else None
-        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==(floor or block)['ppg_beta_floor'],
+        # g7010: the PPG floor back up to .25 (beta set to .25 at the first resume), after g6806.
+        from .training_revision_g7010 import KEY as G7010_FLOOR,validate as validate_g7010_floor
+        quarter=validate_g7010_floor(config[G7010_FLOOR]) if G7010_FLOOR in config else None
+        require(quarter is None or floor is not None,'The g7010 PPG floor revision needs the g6806 PPG floor revision')
+        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==(quarter or floor or block)['ppg_beta_floor'],
                 'The g6670 revision needs the g6230 soft-head revision and holds the PPG floor it adopted')
         fields.add(G6670_REVISION)
         if floor is not None:fields.add(G6806_FLOOR)
+        if quarter is not None:fields.add(G7010_FLOOR)
     else:
         from .training_revision_g6806 import KEY as G6806_FLOOR
-        require(G6806_FLOOR not in config,'The g6806 PPG floor revision needs the g6670 revision')
+        from .training_revision_g7010 import KEY as G7010_FLOOR
+        require(G6806_FLOOR not in config and G7010_FLOOR not in config,'The g6806 PPG floor revision needs the g6670 revision')
     from .training_revision_g6190 import KEY as G6190_RESTART,validate as validate_g6190_restart,soft_block_at
     if G6190_RESTART in config:
         # g6190 restart: the soft head at weight 8 over all legal actions again (g6230's mask and g6547's weight off);
