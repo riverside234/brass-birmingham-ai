@@ -20,6 +20,10 @@ without the flag.
 --pool-cap-24 (once, at a committed admission boundary after --pool-trim; the user's request at g6690) adopts the
 g6690 pool revision (ai-research/G6690_POOL_CAP_24.md): the history pool holds up to 24 scored members again and
 grows by its own admissions. Kept afterwards without the flag.
+
+--ppg-floor-125 (once; the user's request at g6806) adopts the g6806 PPG floor revision
+(ai-research/G6806_PPG_FLOOR_EIGHTH.md): PPG beta floor .25 -> .125 and beta set to .125 at that resume. Kept
+afterwards without the flag.
 """
 
 import argparse
@@ -53,6 +57,8 @@ def main():
                         help='Adopt the g6430 pool revision at this committed admission boundary (set once, then kept)')
     parser.add_argument('--pool-cap-24', action='store_true',
                         help='Adopt the g6690 pool revision (history-pool cap 24) at this committed admission boundary')
+    parser.add_argument('--ppg-floor-125', action='store_true',
+                        help='Adopt the g6806 PPG floor revision (floor .125, beta set to .125 once) at this generation')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -94,6 +100,7 @@ def main():
         *(['--pool-revision'] if args.pool_revision else []),
         *(['--pool-trim'] if args.pool_trim else []),
         *(['--pool-cap-24'] if args.pool_cap_24 else []),
+        *(['--ppg-floor-125'] if args.ppg_floor_125 else []),
     ], cwd=ROOT)
 
 

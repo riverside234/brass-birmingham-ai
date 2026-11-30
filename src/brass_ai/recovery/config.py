@@ -756,9 +756,16 @@ def validate_config(config):
     if G6670_REVISION in config:
         # g6670: search-value head cut, PL on the latest 64 checkpoints and 40,960 games, PPG floor .25, PPG clip 3.0.
         block=validate_g6670_revision(config[G6670_REVISION])
-        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==block['ppg_beta_floor'],
+        from .training_revision_g6806 import KEY as G6806_FLOOR,validate as validate_g6806_floor
+        # g6806: the PPG floor back down to .125 (beta set to .125 at the first resume).
+        floor=validate_g6806_floor(config[G6806_FLOOR]) if G6806_FLOOR in config else None
+        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==(floor or block)['ppg_beta_floor'],
                 'The g6670 revision needs the g6230 soft-head revision and holds the PPG floor it adopted')
         fields.add(G6670_REVISION)
+        if floor is not None:fields.add(G6806_FLOOR)
+    else:
+        from .training_revision_g6806 import KEY as G6806_FLOOR
+        require(G6806_FLOOR not in config,'The g6806 PPG floor revision needs the g6670 revision')
     from .training_revision_g6190 import KEY as G6190_RESTART,validate as validate_g6190_restart,soft_block_at
     if G6190_RESTART in config:
         # g6190 restart: the soft head at weight 8 over all legal actions again (g6230's mask and g6547's weight off);
