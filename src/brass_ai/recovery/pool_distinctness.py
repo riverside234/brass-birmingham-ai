@@ -675,6 +675,33 @@ def trim(root, pool, config, generation, games_done, ratings):
     return result, receipt
 
 
+RESIZE = 'self-play-pool-resize/1.0.0'
+
+
+def resize(pool, config, generation, games_done):
+    """g6690 adoption at a committed admission boundary (publish with the reviewed source transition): the pool takes
+    `config`, whose only change is a capacity at least its present size; no member is added or removed, and later
+    admissions evict nothing until the pool is full."""
+    from . import pfsp_pool
+    from .quality_pool import state_digest
+    pfsp_pool.validate_state(pool, pool['config'], generation)
+    require(configured(pool['config']) and 'protect_top_rated' in pool['config']['evict'],
+            'The pool resize needs a g6430 distinctness pool')
+    require(pool['games_done'] == games_done and generation % config['admit_every_iterations'] == 0,
+            'Resize the pool at a committed admission boundary')
+    def unchanged(c):
+        c = copy.deepcopy(c)
+        for row in c['max_scored_members']: row.pop('max')
+        return c
+    old, new = (pfsp_pool.capacity(c, games_done) for c in (pool['config'], config))
+    require(unchanged(config) == unchanged(pool['config']) and new >= old, 'The pool resize only raises the capacity')
+    result = copy.deepcopy(pool); result['config'] = copy.deepcopy(config)
+    pfsp_pool.seal(result); pfsp_pool.validate_state(result, config, generation)
+    return result, dict(contract=RESIZE, generation=generation, games_done=games_done, capacity=dict(before=old, after=new),
+        members=len(result['members']), from_digest=state_digest(pool), to_digest=state_digest(result),
+        scope='Capacity raised; membership unchanged; admissions evict nothing until the pool is full')
+
+
 def summary(pool):
     state = pool.get('distinctness')
     if state is None: return None

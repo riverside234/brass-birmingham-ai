@@ -16,6 +16,10 @@ instead of the KL on the fixed IL positions, and no IL member in the pool. It is
 g6430 pool revision (ai-research/G6430_POOL_TRIM.md): v4 leaves the history pool, the pool holds 18 scored members
 (the extra ones removed once by the pool's eviction rule) and its PL top-3 members are never evicted. Kept afterwards
 without the flag.
+
+--pool-cap-24 (once, at a committed admission boundary after --pool-trim; the user's request at g6690) adopts the
+g6690 pool revision (ai-research/G6690_POOL_CAP_24.md): the history pool holds up to 24 scored members again and
+grows by its own admissions. Kept afterwards without the flag.
 """
 
 import argparse
@@ -47,6 +51,8 @@ def main():
                         help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
     parser.add_argument('--pool-trim', action='store_true',
                         help='Adopt the g6430 pool revision at this committed admission boundary (set once, then kept)')
+    parser.add_argument('--pool-cap-24', action='store_true',
+                        help='Adopt the g6690 pool revision (history-pool cap 24) at this committed admission boundary')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -87,6 +93,7 @@ def main():
         '--rail-end-weight', '0.25', '--soft-policy-weight', f'{weight:g}',
         *(['--pool-revision'] if args.pool_revision else []),
         *(['--pool-trim'] if args.pool_trim else []),
+        *(['--pool-cap-24'] if args.pool_cap_24 else []),
     ], cwd=ROOT)
 
 

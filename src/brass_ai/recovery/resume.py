@@ -587,6 +587,8 @@ def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
                 migrated,receipt=migrate_v4(backup['quality_pool'],dict(v4_history=transition['config']),transition['policies'])
             elif t['opponent_pool_migration'].get('contract')==pool_distinctness.MIGRATION:
                 migrated,receipt=pool_distinctness.migrate(backup['quality_pool'],pool['config'],state['iteration'],state['games_done'])
+            elif t['opponent_pool_migration'].get('contract')==pool_distinctness.RESIZE:
+                migrated,receipt=pool_distinctness.resize(backup['quality_pool'],pool['config'],state['iteration'],state['games_done'])
             elif t['opponent_pool_migration'].get('contract')==pool_distinctness.TRIM:
                 migrated,receipt=pool_distinctness.trim(root,backup['quality_pool'],pool['config'],state['iteration'],
                     state['games_done'],backup.get('ratings'))
@@ -606,6 +608,9 @@ def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
             return migrate_v4(pool,config,policies(root,config))
         return pool,None
     require(source_changed,'Opponent sampling changes require a reviewed source/config transition')
+    if pool_distinctness.configured(pool['config']) and 'protect_top_rated' in pool['config']['evict']:
+        # g6690: the capacity goes up; membership unchanged, the pool grows by admission.
+        return pool_distinctness.resize(pool,config['opponent_pool'],state['iteration'],state['games_done'])
     if pool_distinctness.configured(config['opponent_pool']) and pool_distinctness.configured(pool['config']):
         # g6430: v4 leaves the pool and the eviction rule trims it to the new capacity; PL top-3 members protected.
         return pool_distinctness.trim(root,pool,config['opponent_pool'],state['iteration'],state['games_done'],
