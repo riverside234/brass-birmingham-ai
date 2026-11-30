@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "425a02576bfef62d0d6a52ffb4bb9d5cfbe27e0f3d36b3694edd7b213c896d71",
+  "execution_implementation": "4720c017d64fd3c3f218d066d4a52516fc1158c5b88a2187c28622ba712b54a5",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "854526b0bc55aadc4cfdc6ee3ef6851133cd9a06d7ca737206d19c673c7a0aa5"
+      "after": "0548d91c5bb31daf877722810c24383673b349c6f03463242c5b53bee3a9fcd9"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -126,7 +126,7 @@
     },
     "src/brass_ai/recovery/ppg_g210.py": {
       "before": "7b7a8d391a56f56ea36d2b97c79af8b5c45fc3c1bfb7494b93886280674e5940",
-      "after": "47d60d786e36f429ec13baef26dd5fcc0f2e29f8736eae79dc39c71ae8cde7dd"
+      "after": "f44996073f27177c7ebacbc923f3cf1b3cef818c1a7ff2b385a9059edd4bd393"
     },
     "src/brass_ai/recovery/ppg_policy_cache.py": {
       "before": "1724b71a097795cd34961dd81fd99cf25f4c94cf1860b1269b7327203f0684b4",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "feb57631582e76f26c2c172a02619135cf547c704177f72d1a2741b4a312e630"
+      "after": "a27ec9fb4a5a95758f87f832db64fb8e51677d5daaff5b3e84c535a753be92a4"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "8e9702e2bad0747931b1b646d0317ff869bcdd269bea98e565118d97cf87a6ac"
+      "after": "a1431740de91c92ab9f6097062031c764742b5912b6efc80812b909f9afafb89"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "601517b281ae4cc530a1c85c25cf39a4bce688a733ebb4f4a15561b9abfdec97"
+      "after": "c8214897ed886776200059ddaa46ac219aaea6fbe7419379e8a7e1fb5b8ad626"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "7bb3e3207525724d156b01e0aac6da04f03a7da61ce0994ee451c432247d6902"
+      "after": "25eca4b22d3dc3e964e93da959cbee5f2686ca68f82ff7e567c9905b97c3d9e9"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "f33df05455c2710d2079e8970acf3461ec12454ad83b14160f089ac8a33cd944"
+      "after": "08aa7e31be0486929b1d60ad2a5531158f4f95548c2d24b4d228a5ede45fc6be"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -927,6 +927,14 @@
     "tests/Recovery/test_g6690_pool_cap.py": {
       "before": null,
       "after": "b899e384d5cdd669c53f543fd27658efd1986884a4f07928f6cbed791b21eefb"
+    },
+    "src/brass_ai/recovery/training_revision_g6806.py": {
+      "before": null,
+      "after": "7f7a820c3232a6fb70b1a4b18304f8c6e475ee5058587009cb9e854e52f61686"
+    },
+    "tests/Recovery/test_g6806_ppg_floor.py": {
+      "before": null,
+      "after": "7ee5015635d632b764b98519fa6f025267d165b0e49192bbab47db184cb36ec0"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1372,6 +1380,11 @@
       "implementation": "2f9a61240567dfa197fb7cee6090b26e6c9c32971aed04ddddeda5fd4fc82aa5",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "80d237fdefb8aa3542f822a0e321875c6a0f4f96062972230882090de3ee918d"
+    },
+    {
+      "implementation": "425a02576bfef62d0d6a52ffb4bb9d5cfbe27e0f3d36b3694edd7b213c896d71",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "f62432a162b3c2c7d9edcde817f7c23fce1c3ca475c82510fe5116a471df2b35"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1857,6 +1870,10 @@
   },
   "g6690_pool_revision": {
     "scope": "--pool-cap-24 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6690 once at a committed admission boundary on a g6430 pool: opponent_pool.max_scored_members last row 18 -> 24, population anchors 16 -> 22. The pool takes the config by a reviewed source transition (resume.prepare_opponent_pool -> pool_distinctness.resize, contract self-play-pool-resize/1.0.0, replayed from the backup before the first commit): membership, probe and threshold unchanged; admissions evict nothing until 24 members. config.py validates the block (the g6190, g6370 and g6430 checks take its cap and population); lab_shadow_config peels it (outermost) and projects it once.",
+    "qualified_implementation_unchanged": true
+  },
+  "g6806_ppg_floor_revision": {
+    "scope": "--ppg-floor-125 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6806 once at a committed generation on top of g6670: value_phase.beta_clone_min .25 -> .125. At the first resume ppg_g210.initialize recognizes the saved .25 options against the .125 config (lowering_eighth, which takes precedence over g3658's lowering_floor) and sets beta to .125 once, recording migration ppg-beta-floor-eighth-g6806/1.0.0; KL trips, Adams/RNG, replay and cadence kept. config.py validates the block (the g6670 floor check takes .125 with it); lab_shadow_config peels it (outermost) and projects it once.",
     "qualified_implementation_unchanged": true
   }
 }

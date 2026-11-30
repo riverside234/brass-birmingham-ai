@@ -105,7 +105,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_revision=False,soft_policy=False,soft_policy_weight=None,ppg_beta_floor=None,teacher_search_revision=False,
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
-            g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False):
+            g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -284,6 +284,10 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         if pool_cap_24:
             # The history pool's cap back up to 24 (population 2 + 22); it grows by admission.
             config=g6690.configure(config,state['iteration'])
+        from brass_ai.recovery import training_revision_g6806 as g6806
+        if ppg_floor_125:
+            # PPG beta floor .25 -> .125; the first resume sets beta to .125 once.
+            config=g6806.configure(config,state['iteration'])
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -431,6 +435,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g6430.tag(config)+'-share');stages.append(prefix)
         if g6690.applied(config):
             prefix=prefix.replace('-share', '-'+g6690.tag(config)+'-share');stages.append(prefix)
+        if g6806.applied(config):
+            prefix=prefix.replace('-share', '-'+g6806.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -597,6 +603,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'pool_revision',False):kwargs['pool_revision']=True
         if getattr(args,'pool_trim',False):kwargs['pool_trim']=True
         if getattr(args,'pool_cap_24',False):kwargs['pool_cap_24']=True
+        if getattr(args,'ppg_floor_125',False):kwargs['ppg_floor_125']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -823,6 +830,13 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             print(f"g6690 pool revision (from g{r['from_generation']}): up to {r['max_scored_members']} scored history-pool "
                   f"members (population {r['population']['recent']} recent + {r['population']['anchors']}); the pool "
                   f"grows by its own admissions, evicting nothing until it is full.",flush=True)
+        from brass_ai.recovery import training_revision_g6806 as g6806
+        if g6806.applied(options):
+            report['g6806_ppg_floor_revision']=g6806.summary(options)
+            r=report['g6806_ppg_floor_revision']
+            print(f"g6806 PPG floor revision (from g{r['from_generation']}): PPG beta floor {r['ppg_beta_floor']:g} (was .25); "
+                  f"the first resume sets beta to {r['beta_at_adoption']:g} once, keeping the KL trips, Adams, RNG, "
+                  f"replay and cadence.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),
