@@ -227,6 +227,10 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         help="Adopt the g6806 PPG floor revision at this committed generation (after --g6670-revision): the PPG "
              "beta floor goes from .25 to .125 and the restored beta is set to .125 once (KL trips, Adams, RNG, "
              "replay and cadence kept). Trainer-only; set once (training_revision_g6806).")
+    parser.add_argument('--ppg-floor-25', action='store_true',
+        help="Adopt the g7010 PPG floor revision at this committed generation (after --ppg-floor-125): the PPG "
+             "beta floor goes from .125 back to .25 and the restored beta is set to .25 once (KL trips, Adams, RNG, "
+             "replay and cadence kept). Trainer-only; set once (training_revision_g7010).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -309,6 +313,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.pool_trim = False
         recovery.pool_cap_24 = False
         recovery.ppg_floor_125 = False
+        recovery.ppg_floor_25 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

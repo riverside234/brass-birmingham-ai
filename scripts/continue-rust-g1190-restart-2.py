@@ -297,6 +297,11 @@ revision (ai-research/G6690_POOL_CAP_24.md); set once, then kept:
 revision (ai-research/G6806_PPG_FLOOR_EIGHTH.md); set once, then kept:
   PPG floor    value_phase.beta_clone_min .25 -> .125; the restored beta is set to .125 once (KL
                trips, Adams, RNG, replay and cadence kept).
+
+--ppg-floor-25 (at a committed generation, after --ppg-floor-125) adopts the g7010 PPG floor
+revision (ai-research/G7010_PPG_FLOOR_QUARTER.md); set once, then kept:
+  PPG floor    value_phase.beta_clone_min .125 -> .25; the restored beta is set to .25 once (KL
+               trips, Adams, RNG, replay and cadence kept).
 """
 import importlib.util
 from pathlib import Path

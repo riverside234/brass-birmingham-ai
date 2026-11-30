@@ -389,7 +389,13 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                 and saved_value['beta_clone_min'] == .25 and config['value_phase']['beta_clone_min'] == .125
                 and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.125)) == phases.options)
             lowering_floor = lowering_floor and not lowering_eighth
-            options_match = options_match or raising_floor or lowering_floor or raising_quarter or lowering_eighth
+            # g7010: the floor back up to .25 once, from g6806's .125, and beta to .25 (training_revision_g7010).
+            from .training_revision_g7010 import raises_ppg_floor as raises_again
+            raising_again = (raises_again(config) and saved_value['contract'] == config['value_phase']['contract'] == KL_STOP_CONTRACT
+                and saved_value['beta_clone_min'] == .125 and config['value_phase']['beta_clone_min'] == .25
+                and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.25)) == phases.options)
+            raising_quarter = raising_quarter and not raising_again
+            options_match = options_match or raising_floor or lowering_floor or raising_quarter or lowering_eighth or raising_again
             if two_iteration(saved['options']['value_phase']):fields.add('phase_origin')
             expected_contract=TWO_ITER_CHECKPOINT if two_iteration(saved['options']['value_phase']) else CHECKPOINT
             require(saved.get('contract')==expected_contract and set(saved)==fields and options_match,
@@ -418,6 +424,16 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                     scope='PPG beta floor .25 -> .125 and beta set to .125 once. Preserve the KL trip history, both '
                           'Adams/RNG, cached replay, cadence and gate evidence.')
                 phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.125
+            if raising_again:
+                # The user's g7010 hot fix: beta .25 at once. Trips, Adams/RNG, replay and cadence stay.
+                from .training_revision_g7010 import FLOOR_MIGRATION as QUARTER_G7010
+                require(type(phases.beta) in (int, float) and math.isfinite(phases.beta) and .125 <= phases.beta <= 32,
+                        'Invalid saved PPG beta before the .25 floor')
+                phases.ppg_schedule_migration=dict(contract=QUARTER_G7010,origin=generation,
+                    beta_before=phases.beta,beta_after=.25,previous_adoption=copy.deepcopy(phases.adoption),
+                    scope='PPG beta floor .125 -> .25 and beta set to .25 once. Preserve the KL trip history, both '
+                          'Adams/RNG, cached replay, cadence and gate evidence.')
+                phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.25
             if raising_quarter:
                 # The user's g6670 change: beta at least .25 at once. Trips, Adams/RNG, replay and cadence stay.
                 from .training_revision_g6670 import FLOOR_MIGRATION
