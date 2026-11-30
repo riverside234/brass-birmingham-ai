@@ -219,6 +219,10 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              "rule-bot member leaves the history pool (its tables stay retired); the pool holds 18 scored members "
              "(was 25; the pool's own eviction rule removes the extra ones once, on the current probe); members in "
              "the top 3 of the latest PL fit are never evicted. Trainer-only; set once (training_revision_g6430).")
+    parser.add_argument('--pool-cap-24', action='store_true',
+        help="Adopt the g6690 pool revision at this committed admission boundary (after --pool-trim): the history "
+             "pool holds up to 24 scored members (was 18); nothing is added or removed at adoption, the pool grows "
+             "by its own admissions. Trainer-only; set once (training_revision_g6690).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -299,6 +303,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.g6670_revision = False
         recovery.pool_revision = False
         recovery.pool_trim = False
+        recovery.pool_cap_24 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

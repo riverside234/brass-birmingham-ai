@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "2f9a61240567dfa197fb7cee6090b26e6c9c32971aed04ddddeda5fd4fc82aa5",
+  "execution_implementation": "425a02576bfef62d0d6a52ffb4bb9d5cfbe27e0f3d36b3694edd7b213c896d71",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "04a909e53db0ca88a72cea92b1232327b8a16cf43edcf897f1f2752c7440c1c9"
+      "after": "854526b0bc55aadc4cfdc6ee3ef6851133cd9a06d7ca737206d19c673c7a0aa5"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -146,7 +146,7 @@
     },
     "src/brass_ai/recovery/resume.py": {
       "before": "a65a697cb14ac1678be458c8d72f84227cba6d545041adfc27baec517a5fbdae",
-      "after": "086584c3f274da6dca9c8f56ed4312d91343b5a629d0e4c545843195109ae96c"
+      "after": "89d34910e9f634c60fd2beca7fbad36440c5c16cbb551e053810017cef98503d"
     },
     "src/brass_ai/recovery/retention.py": {
       "before": "793f94de15f8fa10a57cd6fd8db33e9a1798a098e8abd5d476f8e043a3de3536",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "23f5f41dc22f0906319406ed78378ea1f6bf1c6480b477c5a6ece1131c78f0a6"
+      "after": "feb57631582e76f26c2c172a02619135cf547c704177f72d1a2741b4a312e630"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "02a17cfdcb7996a6879b9b2bff5269097203f48a1998ec57be35daeb1b13f279"
+      "after": "8e9702e2bad0747931b1b646d0317ff869bcdd269bea98e565118d97cf87a6ac"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "d51adf2cd270ab18bbf5d4d2b8a746af452e4ba2b85ce773f496a2dc8809c844"
+      "after": "601517b281ae4cc530a1c85c25cf39a4bce688a733ebb4f4a15561b9abfdec97"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "50018fba97ba56283ed250400708b8fcf5e87d3629aac3cfb75f8501d0e73389"
+      "after": "7bb3e3207525724d156b01e0aac6da04f03a7da61ce0994ee451c432247d6902"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "963f3f21a45bf0680ca9c03b76f79377bcc86348d452bb4c64af66f7b1317d41"
+      "after": "f33df05455c2710d2079e8970acf3461ec12454ad83b14160f089ac8a33cd944"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -894,7 +894,7 @@
     },
     "src/brass_ai/recovery/pool_distinctness.py": {
       "before": null,
-      "after": "97069784ecc2c8b90f19b8de2129bb67a93f6f2e9089570c7f1a021ac0f5551b"
+      "after": "3a48d570a6e34e33f2cac50c8459c51ecd5d46af29b843b7640edd0117156566"
     },
     "src/brass_ai/recovery/quality_pool.py": {
       "before": "50a4e2ebe5d814b5f1ac2ea8ac9d8747c6c65ec6e777e100c3bdc1e60c5ecda3",
@@ -919,6 +919,14 @@
     "tests/Recovery/test_g6430_pool_trim.py": {
       "before": null,
       "after": "377c629790bca758def95b55814338bf556242e40590d2dfbab56738a364a342"
+    },
+    "src/brass_ai/recovery/training_revision_g6690.py": {
+      "before": null,
+      "after": "08b3f056070210c8aad0a077f58d5dcf02ac5dc568542b97a261389bc411c7d4"
+    },
+    "tests/Recovery/test_g6690_pool_cap.py": {
+      "before": null,
+      "after": "b899e384d5cdd669c53f543fd27658efd1986884a4f07928f6cbed791b21eefb"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1359,6 +1367,11 @@
       "implementation": "3d87a394a1896a01a5d5a3f95a421c39937a7074b2494bd697b27b47dc3f3654",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "eb8450fb781558425b64011e0e8320381de6f0b32b2d6421bdf7357f1fb2bb24"
+    },
+    {
+      "implementation": "2f9a61240567dfa197fb7cee6090b26e6c9c32971aed04ddddeda5fd4fc82aa5",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "80d237fdefb8aa3542f822a0e321875c6a0f4f96062972230882090de3ee918d"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1840,6 +1853,10 @@
   },
   "g6430_restart_rebind_fix": {
     "scope": "restart_g6190.rebind_backend (called by scripts/continue-rust-g6190.py on every continue) returns None once the restart run has trained (recent_training non-empty or iteration past the restart generation): the g6370 and g6430 reviewed transitions rebind native_backend to their own recipe (lab_shadow_config.rebind_backend), so the record no longer equals the source's and the one-time repair wrongly refused the g6430 --pool-trim continue ('Only a restart run that has not trained yet can rebind its backend record').",
+    "qualified_implementation_unchanged": true
+  },
+  "g6690_pool_revision": {
+    "scope": "--pool-cap-24 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.prepare) adopts training_revision_g6690 once at a committed admission boundary on a g6430 pool: opponent_pool.max_scored_members last row 18 -> 24, population anchors 16 -> 22. The pool takes the config by a reviewed source transition (resume.prepare_opponent_pool -> pool_distinctness.resize, contract self-play-pool-resize/1.0.0, replayed from the backup before the first commit): membership, probe and threshold unchanged; admissions evict nothing until 24 members. config.py validates the block (the g6190, g6370 and g6430 checks take its cap and population); lab_shadow_config peels it (outermost) and projects it once.",
     "qualified_implementation_unchanged": true
   }
 }

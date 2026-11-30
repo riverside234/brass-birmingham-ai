@@ -287,6 +287,11 @@ revision (ai-research/G6430_POOL_TRIM.md); set once, then kept:
   capacity     18 scored members (population 2 recent + 16); the pool's own eviction rule removes
                the extra members once, at the resume, on the current probe.
   protection   members in the top 3 of the latest PL fit are never evicted.
+
+--pool-cap-24 (at a committed admission boundary, after --pool-trim) adopts the g6690 pool
+revision (ai-research/G6690_POOL_CAP_24.md); set once, then kept:
+  capacity     up to 24 scored members (population 2 recent + 22); nothing added or removed at
+               adoption; the pool grows by its own admissions, evicting nothing until full.
 """
 import importlib.util
 from pathlib import Path

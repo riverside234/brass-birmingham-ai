@@ -49,12 +49,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g6190 import previous as before_g6190_restart
     from brass_ai.recovery.training_revision_g6370 import previous as before_g6370_pool
     from brass_ai.recovery.training_revision_g6430 import previous as before_g6430_pool
+    from brass_ai.recovery.training_revision_g6690 import previous as before_g6690_pool
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(recipe(config))))))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(recipe(config)))))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -219,6 +220,11 @@ def signature_transition(before,after):
     # top-3 members never evicted; adopted once at an admission boundary, then kept; trainer-only.
     from brass_ai.recovery import training_revision_g6430 as g6430
     old=g6430.project(old,new)
+    if old is None:return False
+    # g6690 pool revision: the cap back up to 24 (population 2 + 22); membership unchanged, the pool grows by
+    # admission; adopted once at an admission boundary, then kept; trainer-only.
+    from brass_ai.recovery import training_revision_g6690 as g6690
+    old=g6690.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False
