@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Play the four highest-rated g7110 checkpoints at mixed Rust CPU search tables."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from functools import partial
+from itertools import permutations
+import json
+import math
+import os
+from pathlib import Path
+from queue import SimpleQueue
+import shutil
+from statistics import mean
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+from time import monotonic
+
+from run import ArenaTurns, ROOT, load_model, replace_hooks
+
+from brass_ai.bank import sha
+from brass_ai.learning.contracts import digest, project_path, read_json, require
+
+
+RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
+FORMAT = 'brass-four-checkpoint-arena/1.0.0'
+SIMULATIONS, K, W = 128, 8, 0.0
+DEFAULT_C_SCALE = 0.6
+AGENTS = ('generation-006530', 'source-generation-006630',
+          'generation-006930', 'source-generation-006890')
+CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
+
+
+def locate_checkpoints(state):
+    ratings = state['ratings']
+    pool = {row['model_id']: row for row in state['quality_pool']['members']}
+    located = []
+    missing = []
+    for agent in AGENTS:
+        generation = int(agent.rsplit('-', 1)[1])
+        rated = ratings['agents'].get(agent, {}).get('checkpoint', {})
+        retired = ratings.get('retired_agents', {}).get(agent, {})
+        model_id = rated.get('model_id') or retired.get('model_id')
+        candidates = [rated, pool.get(model_id, {})]
+        for entry in candidates:
+            if not entry.get('path') or (rated and entry['sha256'] != rated['sha256']):
+                continue
+            path = project_path(ROOT, entry['path'])
+            if path.is_file():
+                # Imported pool entries have a synthetic negative generation.
+                located.append((path, dict(entry, generation=generation)))
+                break
+        else:
+            paths = ', '.join(dict.fromkeys(row['path'] for row in candidates if row.get('path')))
+            missing.append(f"{agent}: {paths or 'no checkpoint path registered'}")
+    if missing:
+        raise FileNotFoundError('Missing matching checkpoint weights:\n' + '\n'.join(missing))
+    return located
+
+
+def patch_worker(directory):
+    single_model = '''    check(
+        job["seats"]
+            .as_array()
+            .is_some_and(|a| a.len() == 4 && a.iter().all(|v| *v == expected["model_id"])),
+        "teacher models differ",
+    )?;
+'''
+    mixed_models = '''    let seat_models: [String; 4] = serde_json::from_value(job["seats"].clone())?;
+    let primary = expected["model_id"].as_str().ok_or("arena primary model")?;
+    check(
+        all_seat && h2h && request["op"] == "run" && job["teacher_revision"].is_null()
+            && request["inference"]["contract"] == crate::cpu_eval::CONTRACT
+            && job["search_value"]["w"].as_f64() == Some(0.)
+            && job["seat_values"].as_array().is_some_and(|values|
+                values.iter().all(|value| *value == job["search_value"]))
+            && seat_models.iter().any(|id| id.as_str() == primary)
+            && seat_models.iter().enumerate().all(|(i, id)| !seat_models[..i].contains(id)),
+        "expected one distinct model per seat with zero search blend",
+    )?;
+'''
+    replace_hooks(directory / 'teacher.rs', (
+        (single_model, mixed_models),
+        ('model_id: expected["model_id"].as_str().ok_or("model")?.into(),',
+         'model_id: seat_models[seat].clone(),'),
+        ('crate::cpu_eval::teacher_evaluate(tensors, self.search_value.as_ref())?',
+         'crate::cpu_eval::teacher_evaluate(tensors, self.search_value.as_ref(), &info.key.context.model_id)?'),
+        ('"model_id":expected["model_id"],"reward_id":expected["reward_id"],',
+         '"model_id":root.context.model_id,"reward_id":expected["reward_id"],'),
+        ('"c_scale":turn_work.c_scale}));',
+         '"c_scale":turn_work.c_scale,"model_id":root.context.model_id,\n'
+         '                    "w":peer.search_value.as_ref().map(|value| &value["w"])}));'),
+    ))
+    replace_hooks(directory / 'cpu_eval.rs', (
+        ('[DEFAULT_C_SCALE, 0.15, 0.20, 0.5, 0.6, 0.7, 1.0].contains(&c_scale)',
+         'c_scale.is_finite() && c_scale > 0.0'),
+        ('struct Teacher {\n    model: Model,',
+         'struct Teacher {\n    model: Model,\n    arena_models: Vec<(Model, u64)>,\n    primary_positions: u64,'),
+        ('    let budget = budget(&block["budget"])?;', '''    let bundles = block["arena_bundles"].as_array().ok_or("arena model bundles")?;
+    check(bundles.len() == 3, "expected three additional arena bundles")?;
+    let seats = request["job"]["seats"].as_array().ok_or("arena seats")?;
+    let mut arena_models = Vec::<(Model, u64)>::with_capacity(bundles.len());
+    for bundle in bundles {
+        let other = Model::load(bundle)?;
+        check(
+            other.model_id != model.model_id && other.reward_id == model.reward_id
+                && (other.max_cost - max_cost).abs() < 1e-12
+                && seats.iter().any(|id| id.as_str() == Some(other.model_id.as_str()))
+                && arena_models.iter().all(|(loaded, _)| loaded.model_id != other.model_id),
+            "CPU arena bundle model/reward differs from the frozen seats",
+        )?;
+        arena_models.push((other, 0));
+    }
+    let budget = budget(&block["budget"])?;'''),
+        ('Some(Teacher {\n            model,',
+         'Some(Teacher {\n            model,\n            arena_models,\n            primary_positions: 0,'),
+        ('    search_value: Option<&Value>,\n) -> Result<(Vec<f64>, [f64; 4])> {',
+         '    search_value: Option<&Value>,\n    model_id: &str,\n) -> Result<(Vec<f64>, [f64; 4])> {'),
+        ('        let raw = teacher.model.forward(t, &t.remaining)?;', '''        let raw = if teacher.model.model_id == model_id {
+            teacher.primary_positions += 1;
+            teacher.model.forward(t, &t.remaining)?
+        } else {
+            let (model, positions) = teacher.arena_models.iter_mut()
+                .find(|(model, _)| model.model_id == model_id).ok_or("unknown arena model")?;
+            *positions += 1;
+            model.forward(t, &t.remaining)?
+        };'''),
+        ('"model":t.model.receipt()}),', '''"model":t.model.receipt(),"primary_positions":t.primary_positions,
+            "arena_models":t.arena_models.iter().map(|(model, positions)|
+                json!({"model_id":model.model_id,"positions":positions})).collect::<Vec<_>>()}),'''),
+    ))
+
+
+def build_worker(build, scratch, toolchain):
+    from brass_ai.rust_backend.lab_contract import native_fingerprint
+    from brass_ai.rust_backend.lab_paths import runtime_path
+
+    sys.path.insert(0, str(ROOT / 'scripts/experiments/policy-c-scale'))
+    from _study import build_binary
+
+    checkout = runtime_path(build['teacher']['path']).parents[3] / 'checkout'
+    core = build['teacher_execution_core']
+    require((checkout / 'lab-native/src/cpu_eval.rs').is_file() and native_fingerprint(checkout / 'native') == core,
+            f'Missing or changed pinned CPU teacher checkout: {checkout}')
+    for name in ('native', 'lab-native'):
+        shutil.copytree(checkout / name, scratch / name,
+                        ignore=shutil.ignore_patterns('target', '.git', '__pycache__'))
+    patch_worker(scratch / 'lab-native/src')
+    return build_binary(scratch / 'lab-native/Cargo.toml', scratch / 'target',
+                        'brass-lab-teacher', toolchain, teacher=True)
+
+
+def plan_jobs(entries, reward, games, seed, budget):
+    from brass_ai.learning.search_value import binding
+    from brass_ai.recovery.search_value_config import fast_profile
+    from brass_ai.recovery.teacher_phase import readiness, reserved_rounds
+    from brass_ai.recovery.teacher_phase_config import defaults
+    from brass_ai.rust_backend.lab_teacher import source_fingerprint
+    from brass_ai.step5.league import seeds_for
+
+    primary = entries[0]
+    reward_id = digest(reward)
+    expected = dict(generation=primary['generation'], model_id=primary['model_id'], export_hash=primary['sha256'],
+                    reward_id=reward_id, source_fingerprint=source_fingerprint(), epoch=primary['generation'])
+    config = defaults(reward)
+    value = binding(W)
+    ready, _ = readiness(None, None, reward_id, skip=True)
+    template = dict(kind='teacher_phase', split='heldout', ordinary_training=False, h2h=True,
+                    seating='all-seat-search', search=config['search'], fast_search=fast_profile(config['search']),
+                    unsearched=config['unsearched'], schedule=config['schedule'], readiness=ready,
+                    search_value=value, seat_values=[value] * 4)
+    seeds, _ = seeds_for(seed, games // 4, partition='validation')
+    jobs = []
+    for i, setup in enumerate(seeds):
+        sampling_seed = int(digest([FORMAT, seed, setup])[:16], 16)
+        reservations = {str(seat): reserved_rounds(setup, sampling_seed, seat) for seat in range(4)}
+        order = CLOCKWISE_ORDERS[(i + seed) % len(CLOCKWISE_ORDERS)]
+        for rotation in range(4):
+            seats = order[rotation:] + order[:rotation]
+            lineup = [entries[side] for side in seats]
+            job_id = digest([FORMAT, setup, sampling_seed, [entry['sha256'] for entry in lineup], budget, W])
+            jobs.append(dict(template, expected=dict(expected, job_id=job_id, game_id=f'arena/{job_id}'),
+                             seed=setup, sampling_seed=sampling_seed, reservations=reservations,
+                             seats=[entry['model_id'] for entry in lineup]))
+    return jobs
+
+
+def score_game(job, result, budget):
+    metrics = result['metrics']
+    inference = metrics['cpu_inference']
+    positions = {row['model_id']: row['positions'] for row in inference['arena_models']}
+    positions[inference['model']['model_id']] = inference['primary_positions']
+    require(inference['budget'] == budget and inference['model']['model_id'] == job['expected']['model_id']
+            and set(positions) == set(job['seats']) and min(positions.values()) > 0
+            and sum(positions.values()) == inference['positions'], 'Mixed arena CPU model binding differs')
+    searches = metrics['searches']
+    require(searches and all(s['profile'] == 'full' and 1 <= s['effective_k'] <= K and not s['deadline_hit']
+                            and s['completed'] == s['frozen_n'] == SIMULATIONS
+                            and s['c_scale'] == budget['c_scale'] and s['w'] == W
+                            and s['model_id'] == job['seats'][s['seat']]
+                            for s in searches), f"Search settings or quota differ in game {job['expected']['job_id']}")
+    terminal = result['result']
+    seats = terminal['seats']
+    require(terminal['objective'] == 'win-share/1.0.0' and [s['seat'] for s in seats] == list(range(4))
+            and math.isclose(sum(s['utility'] for s in seats), 1.), 'Missing or invalid final scores')
+    return dict(job_id=job['expected']['job_id'], seed=job['seed'], sampling_seed=job['sampling_seed'],
+                model_ids=job['seats'], seats=seats, quota_searches=len(searches),
+                inference_positions=positions, seconds=metrics['elapsed_ns'] / 1e9)
+
+
+def play(job, *, binary, core, bootstrap, inference, timing, cancel):
+    from brass_ai.rust_backend import lab_teacher
+    from brass_ai.rust_backend.lab_transport import Pipe
+
+    require(not cancel.is_set(), 'Mixed checkpoint arena cancelled')
+    with Pipe(bootstrap, binary=False, timeout=30) as pipe:
+        origin = pipe.call('init', seed=job['seed'])
+    request = dict(contract=lab_teacher.CONTRACT, op='run', job=job, origin=origin, core_source=core,
+                   inference=inference, turn_handoff=lab_teacher.STREAM_TURNS, **timing)
+    worker = lab_teacher.Worker(binary, request, None, cancel)
+    return score_game(job, worker.collect(job['expected'], core, verifier=ArenaTurns(job)), inference['budget'])
+
+
+def summarize(games, entries, seed):
+    import numpy as np
+
+    ids = [entry['model_id'] for entry in entries]
+    groups = {}
+    for game in games:
+        groups.setdefault(game['seed'], []).append(game)
+    require(groups and all(len(group) == 4 and
+                           all(set(occupants) == set(ids) for occupants in zip(*(g['model_ids'] for g in group)))
+                           for group in groups.values()), 'Each setup needs four balanced seat rotations')
+
+    by_game = [{model: seat for model, seat in zip(game['model_ids'], game['seats'], strict=True)} for game in games]
+    wins = {model: [] for model in ids}
+    for _, group in sorted(groups.items()):
+        for model in ids:
+            wins[model].append(mean(game['seats'][game['model_ids'].index(model)]['utility'] for game in group))
+
+    bounds, draws = {}, None
+    if len(groups) > 1:
+        setup_wins = np.array([wins[model] for model in ids]).T
+        rng = np.random.default_rng(seed)
+        draws = np.empty((10_000, len(ids)))
+        for start in range(0, len(draws), 128):
+            batch = draws[start:start+128]
+            choices = rng.integers(len(groups), size=(len(batch), len(groups)))
+            batch[:] = setup_wins[choices].mean(axis=1)
+        bounds = dict(zip(ids, np.quantile(draws, (.025, .975), axis=0).T.tolist(), strict=True))
+
+    rows, outranks = [], {}
+    for entry in entries:
+        model = entry['model_id']
+        seats = [game[model] for game in by_game]
+        rows.append(dict(checkpoint=entry, win_share=mean(wins[model]), win_share_ci95=bounds.get(model),
+                         mean_vp=mean(seat['vp'] for seat in seats), mean_rank=mean(seat['rank'] for seat in seats)))
+        outranks[entry['agent']] = {
+            other['agent']: mean(.5 if seat['rank'] == game[other['model_id']]['rank']
+                                 else float(seat['rank'] < game[other['model_id']]['rank'])
+                                 for game, seat in zip(by_game, seats, strict=True))
+            for other in entries if other['model_id'] != model
+        }
+    rows.sort(key=lambda row: (-row['win_share'], row['mean_rank'], -row['mean_vp']))
+    leader = rows[0]['checkpoint']['agent']
+    lead_interval = None
+    if draws is not None:
+        first = ids.index(rows[0]['checkpoint']['model_id'])
+        gap = draws[:, first] - np.delete(draws, first, axis=1).max(axis=1)
+        lead_interval = np.quantile(gap, (.025, .975)).tolist()
+    return dict(games=len(games), setup_seeds=len(groups), standings=rows, pairwise_outrank=outranks,
+                point_leader=leader, leader_vs_best_other_win_share_ci95=lead_interval,
+                winner=leader if lead_interval is not None and lead_interval[0] > 0 else None,
+                interval_method='10,000 bootstrap resamples of four-seat setup groups' if draws is not None else None)
+
+
+def run_games(args, state, models, entries, reward):
+    from brass_ai.rust_backend import lab_cpu_models, lab_cpu_runtime, lab_teacher
+    from brass_ai.rust_backend.lab_paths import runtime_path
+    from brass_ai.rust_backend.lab_shadow import teacher_build
+    from brass_ai.step5.league import write_json
+
+    build = lab_cpu_runtime.resolve(ROOT)
+    core = build['teacher_execution_core']
+    bootstrap = [str(runtime_path(teacher_build(state)['bootstrap']['binary']['path']))]
+    if os.name != 'nt':
+        bootstrap.insert(0, args.mono)
+    budget = dict(mode='count', full=SIMULATIONS, full_k=K, fast=SIMULATIONS, fast_k=K, c_scale=args.c_scale)
+    jobs = plan_jobs(entries, reward, args.games, args.seed, budget)
+    workers = min(args.workers, len(jobs))
+    if hasattr(os, 'sched_getaffinity'):
+        workers = min(workers, len(os.sched_getaffinity(0)))
+    lab_cpu_runtime.raise_open_file_limit()
+    cores = lab_cpu_runtime.core_allocation(workers)
+    core_queue = SimpleQueue()
+    for cpu_id in cores:
+        core_queue.put(cpu_id)
+    pin = (lambda: lab_cpu_runtime.pin_process(core_queue.get_nowait())) if cores else None
+
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    output = ROOT / 'artifacts/experiments/checkpoint-head-to-head' / f'mixed-four-{stamp}'
+    output.mkdir(parents=True)
+    report = dict(format=FORMAT, checkpoints=entries, requested_games=args.games, workers=workers, seed=args.seed,
+                  training_generation=state['iteration'], search=dict(budget, w=W), reward=reward,
+                  core_sha256=core, status='incomplete')
+    write_json(output / 'plan.json', dict(report, jobs=[dict(job_id=j['expected']['job_id'], seed=j['seed'],
+               sampling_seed=j['sampling_seed'], model_ids=j['seats']) for j in jobs]))
+    print(f'{len(jobs)} games | {workers} workers | N={SIMULATIONS} C_scale={args.c_scale:g} K={K} w={W:g}', flush=True)
+    print(f'Results: {output}', flush=True)
+
+    games = []
+    cancel = Event()
+    began = monotonic()
+    try:
+        with TemporaryDirectory(prefix='mixed-arena-', dir=ROOT / 'artifacts',
+                                ignore_cleanup_errors=os.name == 'nt') as directory:
+            scratch = Path(directory)
+            binary = build_worker(build, scratch, args.toolchain)
+            report['worker_sha256'] = sha(binary)
+            bundles = []
+            reward_id = digest(reward)
+            for model, entry in zip(models, entries, strict=True):
+                destination = scratch / entry['agent']
+                manifest = lab_cpu_models.export_bundle(model, destination, search_delta=False)
+                require(manifest['model_id'] == entry['model_id'] and manifest['reward_id'] == reward_id,
+                        f"Exported checkpoint identity differs for {entry['agent']}")
+                path = destination / 'manifest.json'
+                bundles.append(dict(manifest=str(path), sha256=sha(path)))
+            inference = dict(contract=lab_cpu_runtime.CONTRACT,
+                             runtime=dict(path=str(runtime_path(build['runtime']['path'])), sha256=build['runtime']['sha256']),
+                             bundle=bundles[0], arena_bundles=bundles[1:], budget=budget)
+            calibration = lab_teacher.count_calibration(core, jobs[0])
+            timing = dict(estimate_ns=calibration['estimate_ns'], calibration_id=digest(calibration))
+            one = partial(play, binary=binary, core=core, bootstrap=bootstrap, inference=inference, timing=timing, cancel=cancel)
+            with (output / 'games.jsonl').open('w', encoding='utf-8') as log, \
+                    ThreadPoolExecutor(max_workers=workers, initializer=pin) as pool:
+                futures = [pool.submit(one, job) for job in jobs]
+                try:
+                    for task in as_completed(futures):
+                        game = task.result()
+                        games.append(game)
+                        log.write(json.dumps(game, allow_nan=False, separators=(',', ':')) + '\n')
+                        log.flush()
+                        if len(games) % 10 == 0 or len(games) == len(jobs):
+                            print(f'{len(games)}/{len(jobs)} games complete', flush=True)
+                except BaseException:
+                    cancel.set()
+                    for task in futures:
+                        task.cancel()
+                    raise
+        report.update(summarize(games, entries, args.seed), status='complete')
+    except BaseException as error:
+        report.update(error=str(error), games=len(games))
+        raise
+    finally:
+        write_json(output / 'report.json', dict(report, wall_seconds=monotonic() - began))
+
+    print('Checkpoint                     Win share (95% CI)   Mean VP   Mean rank')
+    for row in report['standings']:
+        interval = row['win_share_ci95']
+        confidence = f'[{interval[0]:.1%}, {interval[1]:.1%}]' if interval is not None else '-'
+        print(f"{row['checkpoint']['agent']:<26} {row['win_share']:>7.1%} {confidence:<16}"
+              f" {row['mean_vp']:>7.2f}   {row['mean_rank']:>9.3f}")
+    winner = report['winner'] or 'inconclusive'
+    print(f"Point leader: {report['point_leader']} | Win-share result: {winner}")
+    print(f'Report: {output / "report.json"}', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run', default=RUN, help='Current run with both branches in its rating registry')
+    parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
+    parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
+    parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
+    parser.add_argument('--seed', type=int, default=45_510_128)
+    parser.add_argument('--mono', default='mono')
+    parser.add_argument('--toolchain', default='1.99.1')
+    args = parser.parse_args()
+    if args.games <= 0 or args.games % 4 or args.workers <= 0:
+        parser.error('Use a positive multiple of four games and at least one worker.')
+    if not math.isfinite(args.c_scale) or args.c_scale <= 0:
+        parser.error('C_scale must be positive and finite.')
+    if not 0 <= args.seed < 2**31:
+        parser.error('Use a setup seed in [0, 2^31).')
+
+    os.environ.setdefault('OMP_NUM_THREADS', '1')
+    import torch
+
+    torch.set_num_threads(1)
+    try:
+        path = project_path(ROOT, args.run) / 'state.json'
+        state = read_json(path)
+        located = locate_checkpoints(state)
+        models, entries = zip(*(load_model(path, receipt) for path, receipt in located), strict=True)
+        require(len({entry['model_id'] for entry in entries}) == len(AGENTS), 'Expected four distinct checkpoints')
+        reward = models[0].config.utility
+        require(all(model.config.utility == reward for model in models),
+                'All checkpoints must use the same search utility reward contract')
+    except (FileNotFoundError, ValueError) as error:
+        parser.error(str(error))
+    run_games(args, state, models, [dict(entry, agent=agent) for entry, agent in zip(entries, AGENTS, strict=True)], reward)
+
+
+if __name__ == '__main__':
+    main()
