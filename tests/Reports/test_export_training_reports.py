@@ -330,6 +330,50 @@ class ExportTests(unittest.TestCase):
                 self.assertTrue((bundle / latest).is_file())
             self.assertFalse((bundle / f'iteration-{generation:04d}').exists())
 
+    def test_continue_cli_exports_committed_training_across_the_g7119_restart(self):
+        self.run = reports.G6190_RUN
+        source = dict(run=reports.G4970_RUN, name='source-generation-006890', generation=6890)
+        restart = dict(contract='restart-g7119-preparation/1.0.0', generation=7119, source=source)
+        self.put(f'{reports.G4970_RUN}/state.json', dict(self.state, iteration=6969, evaluations=[]))
+        self.state.update(evaluations=[], origin={}, g7119_restart=restart)
+        self.state['signature']['config']['update'] = dict(grad_clip=5.9)
+        for iteration in (7116, 7117, 7118, 7119, 7127, 7128, 7129):
+            self.put(f'{self.run}/iteration-{iteration}/report.json',
+                     dict(iteration=iteration, timings=dict(iteration_seconds=1)))
+        self.put(f'{self.run}/iteration-7128/teacher-shadow/collection.json', dict(tables=dict(train=50, heldout=4)))
+        self.put(f'{self.run}/retention-history.json', {})
+
+        command = [sys.executable, '-B', str(ROOT/'scripts/reports/export-training-reports.py'),
+                   '--root', str(self.root), '--continue', '--no-push']
+        for generation, latest in ((7119, [7116, 7117]), (7120, [7117, 7119]), (7129, [7127, 7128])):
+            with self.subTest(generation=generation):
+                self.put(f'{self.run}/state.json', dict(self.state, iteration=generation))
+                if generation == 7129:
+                    history = {f'iteration-{i}/report.json': dict(summary=dict(iteration=i))
+                               for i in range(7119, 7127)}
+                    self.put(f'{self.run}/retention-history.json', history)
+                output = f'results/g{generation}'
+                completed = subprocess.run([*command, '--output', output], capture_output=True, text=True)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                bundle = self.root / output
+                manifest = reports.load_json(bundle / 'export-manifest.json')
+                self.assertEqual(manifest['run'], self.run)
+                self.assertEqual(manifest['committed_generation'], generation)
+                self.assertEqual(manifest['latest_iterations'], latest)
+                self.assertEqual(manifest['training_restart'], dict(generation=7119, skipped_iteration=7118,
+                                                                    source=source))
+                self.assertFalse(manifest['missing'])
+                entries = manifest['files'] + manifest['reused_files']
+                paths = {entry['path'] for entry in entries}
+                for iteration in latest:
+                    self.assertIn(f'iteration-{iteration}/report.json', paths)
+                self.assertNotIn('iteration-7118/report.json', paths)
+                self.assertNotIn(f'iteration-{generation}/report.json', paths)
+                if generation == 7129:
+                    self.assertEqual(reports.load_json(bundle/'retention-history.json'), history)
+                    self.assertIn('iteration-7128/teacher-shadow/collection.json', paths)
+                    self.assertEqual(reports.load_json(bundle/'recorded-config.json')['update']['grad_clip'], 5.9)
+
     def test_g4970_continue_uses_seed_receipt_without_ancestor_directories(self):
         seed_path='artifacts/step5/joint7-v11-2-g1290-trained-restart/seed/manifest.json'
         raw=reports.encode(dict(seed_generation=1290))
