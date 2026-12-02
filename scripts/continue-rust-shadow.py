@@ -105,7 +105,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_revision=False,soft_policy=False,soft_policy_weight=None,ppg_beta_floor=None,teacher_search_revision=False,
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
-            g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False):
+            g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
+            teacher_cotton_off=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -292,6 +293,10 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         if ppg_floor_25:
             # PPG beta floor .125 -> .25; the first resume sets beta to .25 once.
             config=g7010.configure(config,state['iteration'])
+        from brass_ai.recovery import training_revision_g7272 as g7272
+        if teacher_cotton_off:
+            # No teacher cotton tables, training or held-out (the g7119 restart had 1 in 10 of each).
+            config=g7272.configure(config,state['iteration'])
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -446,6 +451,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         from brass_ai.recovery import training_revision_g7119 as g7119
         if g7119.applied(config):
             prefix=prefix.replace('-share', '-'+g7119.tag(config)+'-share');stages.append(prefix)
+        if g7272.applied(config):
+            prefix=prefix.replace('-share', '-'+g7272.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -614,6 +621,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'pool_cap_24',False):kwargs['pool_cap_24']=True
         if getattr(args,'ppg_floor_125',False):kwargs['ppg_floor_125']=True
         if getattr(args,'ppg_floor_25',False):kwargs['ppg_floor_25']=True
+        if getattr(args,'teacher_cotton_off',False):kwargs['teacher_cotton_off']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -863,6 +871,13 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"{c['contract'].rsplit('/',1)[-1]} at {c['probability']:g} on 1 in 10 training and held-out tables, PPO "
                   f"clip {r['ppo_grad_clip']:g}, history pool {p['max_scored_members']} with PFSP power "
                   f"{p['weighting_power']}.",flush=True)
+        from brass_ai.recovery import training_revision_g7272 as g7272
+        if g7272.applied(options):
+            report['g7272_teacher_cotton_off']=g7272.summary(options)
+            r=report['g7272_teacher_cotton_off'];t=r['teacher_cotton_tables']
+            print(f"g7272 teacher cotton revision (from g{r['from_generation']}): teacher cotton tables {t['train']} "
+                  f"training and {t['heldout']} held-out (was 1 in 10 of each); the teacher buffer and beta are kept.",
+                  flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),
