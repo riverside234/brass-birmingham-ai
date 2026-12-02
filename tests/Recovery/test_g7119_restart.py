@@ -238,6 +238,42 @@ class Restart(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'once'): self.restart(pool=result, generation=102, source='new')
 
 
+class EraHeads(unittest.TestCase):
+    """The source's era heads move to g7119 with both warm-up records (the lab's first call stopped on the Rail-end
+    one, which branch_restart.rollback_companion leaves at the source generation)."""
+
+    def test_both_warmup_stamps_move_and_nothing_else(self):
+        from brass_ai.recovery import local_scoring_warmup as warmup
+        from brass_ai.recovery.branch_restart import rollback_companion
+        from brass_ai.recovery.local_scoring_auxiliary import bundle_id
+        from brass_ai.recovery.restart_g7119 import move_companion
+        config = dict(head_only_iterations=2, minimum_fitting_steps=32, ramp_iterations=5)
+        stamp = lambda q, steps, released: dict(warmup.initial(), generation=6890, qualifying_iterations=q,
+                                                fitting_steps=steps, released_at=released, encoder_stage=5)
+        saved = dict(config=config, origin=dict(generation=0, model_id='o' * 64), seed=3, generation=6890, age=6890,
+                     heads=dict(w=[1.]), optimizers=dict(ppo={}, ppg={}), retained_steps=dict(ppo=4, ppg=9000),
+                     retained_samples=dict(rows=1), warmup=stamp(6000, 9000, 2), rail_end_warmup=stamp(2100, 4000, 2),
+                     replacement=dict(generation=3140))
+        saved['identity'] = bundle_id(saved)
+        moved = move_companion(saved, 7119, 6890)
+        self.assertEqual((moved['generation'], moved['age'], moved['warmup']['generation'],
+                          moved['rail_end_warmup']['generation']), (7119, 7119, 7119, 7119))
+        for key in R_WARMUPS:
+            warmup.validate(moved[key], config, 7119)
+            self.assertEqual({k: v for k, v in moved[key].items() if k != 'generation'},
+                             {k: v for k, v in saved[key].items() if k != 'generation'})
+        self.assertEqual({k: v for k, v in moved.items() if k not in ('generation', 'age', 'identity', *R_WARMUPS)},
+                         {k: v for k, v in saved.items() if k not in ('generation', 'age', 'identity', *R_WARMUPS)})
+        self.assertEqual(moved['identity'], bundle_id({k: v for k, v in moved.items() if k != 'identity'}))
+        old = rollback_companion(saved, 7119, learner=6890)  # what the first lab call built
+        with self.assertRaisesRegex(ValueError, 'Invalid auxiliary fitting counters'):
+            warmup.validate(old['rail_end_warmup'], config, 7119)
+        with self.assertRaisesRegex(ValueError, 'source generation'): move_companion(saved, 7119, 6889)
+
+
+R_WARMUPS = ('warmup', 'rail_end_warmup')
+
+
 class Buffers(unittest.TestCase):
     """The run's own replay buffers go once, before the first iteration after the restart; another run's pin stays."""
 

@@ -31,7 +31,7 @@ Training then continues from g7119: iteration 7119 commits g7120. History, games
 |---|---|
 | Weights | the source snapshot's (model `d6e42ff4…`), loaded from its rating receipt, or from this run's pool copy if that receipt's file is gone |
 | Soft head | the source's, with its small Adam, moved to g7119. Its settings stamp matches the new soft block (checked) |
-| Era heads | the source's local-scoring companion with its Adams, moved to g7119 (`branch_restart.rollback_companion`). Its config, origin and seed must equal the run's |
+| Era heads | the source's local-scoring companion with its Adams, moved to g7119 with both warm-up records (`restart_g7119.move_companion`). Its config, origin and seed must equal the run's |
 | Utility calibration | the source's |
 | PPO Adam | new. The 100-step warm-up from 0.1x restarts, and the LR controller starts at multiplier 1 (the 4.8e-6 base) |
 | PPG Adam | new; PPG beta at its .25 floor; the GAE table activations stay on (as at g6190) |
@@ -187,7 +187,7 @@ Later continuations leave out `--restart-g6890` and use the committed generation
 
 ## Checks
 
-`tests/Recovery/test_g7119_restart.py` (10 tests):
+`tests/Recovery/test_g7119_restart.py` (11 tests):
 - **Recipe**: the changes; `previous` is exact; a later soft weight change is allowed; refusals; the transitions keep the block and never adopt or drop it.
 - **Cotton**: 1 in 10 training and held-out tables; the 11.0.0 settings equal 10.0.0's with contract and probability changed; the jobs pass `validate_job`; the buffer identity changes.
 - **Teacher phase**: masked soft training again (with weight-0 rows), held-out checks before and after PPO, no g6230 rate.
@@ -198,6 +198,7 @@ Later continuations leave out `--restart-g6890` and use the committed generation
   - the next boundary runs;
   - the lineage break keeps calibration pairs on one line;
   - refusals.
+- **Era heads**: both warm-up stamps move to g7119 and nothing else changes; the old move reproduces the lab's error.
 - **Buffer cleanup**: once, pinned files kept, nothing removed after training.
 
 Other checks:
@@ -206,3 +207,12 @@ Other checks:
 - CPU teacher (`cargo test --lib cpu_`, `--features teacher`, on a copy of the current overlay build): 45 passed, including the new `g7119_retimed_recipe_at_fifteen_percent`.
 
 Execution identity `af916309b35dbbcf759f5b45ba4118201e7b8f67c2e6144b41c2c19022a5fae2` (predecessor `21e5e8bf…`), entry `g7119_restart`.
+
+## Fix after the first lab call (2026-12-01)
+
+The first `--restart-g6890` call stopped in `restart_g7119.verify` with "Invalid auxiliary fitting counters", before anything was written: the run stayed at g7118 and no buffer was deleted.
+- **Cause**: the source's era heads (the v3 local-scoring companion) carry two warm-up records: their own `warmup` and, from g4770, `rail_end_warmup` for the restored Rail-end heads. `branch_restart.rollback_companion`, which the preparation borrowed, moves only `warmup`. So `rail_end_warmup` kept generation 6890, and `CompanionV3` refused it at g7119.
+- **Fix**: `restart_g7119.move_companion` moves the generation, the age and both warm-up stamps, with no fitting in between. Heads, Adams, counters and the replacement record are unchanged. Test: `EraHeads` in `tests/Recovery/test_g7119_restart.py`, which also reproduces the lab error with the old move.
+- **Cost**: none beyond the first attempt; the same command runs the preparation again.
+
+Execution identity `7f3d8980a8379a715efa2b0702a6e1fe12b52c46549da2b547e833a3a4996df2` (predecessor `af916309…`, the committed version that made the first call), entry `g7119_restart_companion`.

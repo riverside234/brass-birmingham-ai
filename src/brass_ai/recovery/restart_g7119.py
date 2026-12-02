@@ -49,6 +49,27 @@ def _snapshot(root, state):
     return agent, path, raw
 
 
+WARMUPS = ('warmup', 'rail_end_warmup')  # the era heads' own warm-up and, from g4770, the restored Rail-end heads'
+
+
+def move_companion(saved, generation, learner):
+    """The source's era-head companion moved from its own generation `learner` to `generation` with no fitting in
+    between: its generation, age and every warm-up record's generation stamp move (branch_restart.rollback_companion
+    moves only `warmup`; the v3 heads also carry `rail_end_warmup`). Heads, Adams, counters and the replacement record
+    stay as they are."""
+    from . import local_scoring_warmup as warmup
+    from .local_scoring_auxiliary import bundle_id
+    result = {k: v for k, v in saved.items() if k != 'identity'}
+    require(saved['identity'] == bundle_id(result) and saved['generation'] == learner < generation,
+            "The era heads are not the source generation's own")
+    result.update(generation=generation, age=generation - saved['origin']['generation'])
+    for key in WARMUPS:
+        if key in result:
+            warmup.validate(saved[key], saved['config'], learner)
+            result[key] = warmup.validate(dict(saved[key], generation=generation), saved['config'], generation)
+    return dict(result, identity=bundle_id(result))
+
+
 def verify(root, state, raw, model):
     """The resume's own checks of the built checkpoint against the new state, before anything is written: the PFSP
     pool and its digest, exploration, the IL-KL limit, the teacher payload and soft head, the search-value stamp, the
@@ -89,7 +110,7 @@ def prepare(root, run, generation):
     from . import entropy_schedule as anneal
     from . import training_revision_g6190 as g6190
     from . import training_revision_g7119 as g7119
-    from .branch_restart import ppg_state, ppo_optimizer, rollback_companion
+    from .branch_restart import ppg_state, ppo_optimizer
     from .il_kl_limit import validate_state as validate_limit
     from .pool_distinctness import restart as restart_pool
     from .quality_pool import state_digest
@@ -182,7 +203,7 @@ def prepare(root, run, generation):
         require(all(saved['local_scoring_auxiliary'][k] == training['local_scoring_auxiliary'][k]
                     for k in ('config', 'origin', 'seed', 'contract', 'head_sha256')),
                 'The source era heads have another configuration, origin or seed')
-        companion = rollback_companion(saved['local_scoring_auxiliary'], target, learner=g7119.SOURCE_GENERATION)
+        companion = move_companion(saved['local_scoring_auxiliary'], target, learner=g7119.SOURCE_GENERATION)
 
         checkpoint = dict(current, model_config=snapshot['model_config'], model_id=snapshot['model_id'],
                           state_dict=snapshot['state_dict'], optimizer=optimizer, step=target)
