@@ -352,7 +352,12 @@ def job_block(config, *, split='train', cotton_table=False, stage='A', seats=Non
             weight = None
         seats = seats or []
         cotton_table = bool(seats)
-    result = _job_block(config['teacher_phase'][KEY]['exploration'], split=split,
+    exploration = config['teacher_phase'][KEY]['exploration']
+    # g7119: the restart's cotton settings (.15) in place of the marker's g3528 ones (.3).
+    from .training_revision_g7119 import teacher_cotton
+    restarted = teacher_cotton(config)
+    if restarted is not None: exploration = dict(exploration, cotton=restarted)
+    result = _job_block(exploration, split=split,
                         short_labels=settings(config)['short_labels'],
                         search_head_weight=weight, cotton_table=cotton_table, seats=seats)
     # g3471: the CPU teacher also records extra decision states (recovery/search_rows.py).

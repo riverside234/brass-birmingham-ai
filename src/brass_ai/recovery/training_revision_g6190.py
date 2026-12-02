@@ -118,8 +118,10 @@ def project(old, new):
 # ---- settings read by the training code --------------------------------------------------------
 
 def unmasked_soft_head(config):
-    """True when the g6230 visited-only soft target, its weight-0 rows and its soft rate window are rolled back."""
-    return applied(config)
+    """True when the g6230 visited-only soft target, its weight-0 rows and its soft rate window are rolled back
+    (not after the g7119 restart, which turns the visited-only target and weight-0 rows on again)."""
+    from .training_revision_g7119 import masked_soft_head
+    return applied(config) and not masked_soft_head(config)
 
 
 def fresh_adam_receipts(config, generation):

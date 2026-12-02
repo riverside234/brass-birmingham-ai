@@ -73,7 +73,9 @@ def plan_jobs(config, state, *, model_id, export_hash, epoch, ready, native_sour
     stage = progress.get('stage', c['search_value']['stage']) if c.get('seating') == 'all-seat-search' else None
     seated = seated_cotton(config)
     single = cotton_only(config)
-    cotton = cotton_settings(config)
+    # g7119: the restart's cotton tables (1 in 10 at .15) in place of the marker's g3528 ones (3 in 20 at .3).
+    from . import training_revision_g7119 as g7119
+    cotton = g7119.teacher_cotton(config) or cotton_settings(config)
     spacing = round(1 / cotton.get('table_fraction', .5))
     # g3270: 36 train and 4 validation tables every iteration; the qualified recipe keeps 32+4.
     from .training_revision_g3270 import tables as revised_tables
@@ -95,6 +97,9 @@ def plan_jobs(config, state, *, model_id, export_hash, epoch, ready, native_sour
                 ordinal = generation * table_counts['train'] + index
                 cotton_table = ((ordinal+1)*3//20 > ordinal*3//20 if split == 'train'
                                 else (index+generation)%4 == 0)
+                restarted = g7119.cotton_table(config, split, generation, index,
+                                               table_counts['train' if split == 'train' else 'held_out'])
+                if restarted is not None: cotton_table = restarted
             seats = None
             if seated and cotton_table:
                 count = 1 if single else 1 + (index//2 + generation) % 2
@@ -324,7 +329,7 @@ class TeacherPhase:
             from . import training_revision_g6230 as g6230
             from .training_revision_g5402 import soft_follows_ppo
             # g6230: visited-only targets, and 1e-4 for its first 100 iterations before the PPO link returns
-            # (neither after the g6190 restart: all legal actions, the PPO link).
+            # (neither after the g6190 restart: all legal actions, the PPO link; visited-only again from g7119).
             self.soft.masked = g6230.masked_soft_targets(self.config)
             # g6190: the held-out check stays the g6230 one (visited-only, before and after PPO) with unmasked training.
             self.soft_check_masked = g6230.masked_soft_heldout(self.config)

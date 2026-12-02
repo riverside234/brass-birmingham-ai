@@ -144,6 +144,9 @@ def buffer_identity(config):
     extra = (dict(seating=c['seating'], fast_search=c['fast_search']) if 'seating' in c else {})
     # Short-search labels are a new label set: older labels and their beta retire.
     if REVISION in c: extra['revision'] = label_revision(c[REVISION])
+    # g7119: labels from the restart's cotton tables (1 in 10 at .15) are a new label set.
+    from .training_revision_g7119 import teacher_cotton
+    if teacher_cotton(config) is not None: extra['cotton'] = teacher_cotton(config)
     return digest(dict(learning=compatibility(), architecture=config['architecture'],
         model_size=config['model_size'], backend=PROFILE, native_teacher=source_fingerprint(),
         search=c['search'], labels=c['labels'], schedule=c['schedule'], **extra))

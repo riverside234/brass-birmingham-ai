@@ -443,6 +443,9 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g6806.tag(config)+'-share');stages.append(prefix)
         if g7010.applied(config):
             prefix=prefix.replace('-share', '-'+g7010.tag(config)+'-share');stages.append(prefix)
+        from brass_ai.recovery import training_revision_g7119 as g7119
+        if g7119.applied(config):
+            prefix=prefix.replace('-share', '-'+g7119.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -851,6 +854,15 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             print(f"g7010 PPG floor revision (from g{r['from_generation']}): PPG beta floor {r['ppg_beta_floor']:g} (was .125); "
                   f"the first resume sets beta to {r['beta_at_adoption']:g} once, keeping the KL trips, Adams, RNG, "
                   f"replay and cadence.",flush=True)
+        from brass_ai.recovery import training_revision_g7119 as g7119
+        if g7119.applied(options):
+            report['g7119_restart']=g7119.summary(options)
+            r=report['g7119_restart'];c=r['teacher_cotton'];p=r['opponent_pool']
+            print(f"g7119 restart (from {r['source']['name']} at g{r['from_generation']}): soft weight "
+                  f"{r['soft_policy']['weight']:g} on visited actions (weight 0 with at most one), teacher cotton "
+                  f"{c['contract'].rsplit('/',1)[-1]} at {c['probability']:g} on 1 in 10 training and held-out tables, PPO "
+                  f"clip {r['ppo_grad_clip']:g}, history pool {p['max_scored_members']} with PFSP power "
+                  f"{p['weighting_power']}.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

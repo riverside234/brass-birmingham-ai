@@ -24,6 +24,8 @@ const RAIL_NETWORK_CONTRACT: &str = "teacher-cotton-exploration/8.0.0";
 const TIMED_NETWORK_CONTRACT: &str = "teacher-cotton-exploration/9.0.0";
 /// g3528: the g3471 rule retimed (`retiming`).
 const RETIMED_NETWORK_CONTRACT: &str = "teacher-cotton-exploration/10.0.0";
+/// g7119: the g3528 retimed recipe at half the rate (trigger and mixture .15 instead of .3).
+const RETIMED_15_NETWORK_CONTRACT: &str = "teacher-cotton-exploration/11.0.0";
 pub const CAP: u8 = 3;
 /// g3471: a seat's main actions in the era (Canal 1..=15, Rail 1..=16) with no cotton exploration,
 /// and those where only cotton builds are targeted (no cotton develop or cotton-city network).
@@ -77,6 +79,7 @@ pub enum Mode {
     RailNetwork,
     TimedNetwork,
     RetimedNetwork,
+    RetimedNetwork15,
 }
 
 impl Mode {
@@ -86,12 +89,18 @@ impl Mode {
 
     /// The one-network-per-era cotton recipes (g2400, and g2654 with the Rail-era build level).
     pub fn network(self) -> bool {
-        matches!(self, Self::Network | Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork)
+        matches!(self, Self::Network | Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork | Self::RetimedNetwork15)
     }
 
     /// The single-seat recipes, which keep the search's planned action as the base.
     fn single(self) -> bool {
-        matches!(self, Self::SingleSeat | Self::Network | Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork)
+        matches!(self, Self::SingleSeat | Self::Network | Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork
+                 | Self::RetimedNetwork15)
+    }
+
+    /// The g3528 retimed recipes (`retiming`): at .3 and, from g7119, at .15.
+    fn retimed(self) -> bool {
+        matches!(self, Self::RetimedNetwork | Self::RetimedNetwork15)
     }
 
     /// (any cotton target, develop targets, network targets) at a decision; only the timed recipes gate.
@@ -101,14 +110,14 @@ impl Mode {
                 let (timed, wide) = timing(c);
                 (timed, wide, wide)
             }
-            Self::RetimedNetwork => retiming(c),
+            Self::RetimedNetwork | Self::RetimedNetwork15 => retiming(c),
             _ => (true, true, true),
         }
     }
 
     /// Lowest targeted cotton build level; level one is never targeted, Rail-era level two only before g2654.
     fn minimum_build_level(self, era: usize) -> u8 {
-        if matches!(self, Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork) && era == 1 { 3 } else { 2 }
+        if (matches!(self, Self::RailNetwork | Self::TimedNetwork) || self.retimed()) && era == 1 { 3 } else { 2 }
     }
 
     fn contract(self) -> &'static str {
@@ -123,6 +132,7 @@ impl Mode {
             Self::RailNetwork => RAIL_NETWORK_CONTRACT,
             Self::TimedNetwork => TIMED_NETWORK_CONTRACT,
             Self::RetimedNetwork => RETIMED_NETWORK_CONTRACT,
+            Self::RetimedNetwork15 => RETIMED_15_NETWORK_CONTRACT,
         }
     }
 
@@ -132,6 +142,7 @@ impl Mode {
             Self::Develop | Self::Mixed25 => (1, 4),
             Self::Mixed | Self::Seated | Self::SingleSeat | Self::Network | Self::RailNetwork | Self::TimedNetwork
             | Self::RetimedNetwork => (3, 10),
+            Self::RetimedNetwork15 => (3, 20),
         }
     }
 
@@ -141,6 +152,7 @@ impl Mode {
             Self::Develop | Self::Mixed25 => 0.25,
             Self::Mixed | Self::Seated | Self::SingleSeat | Self::Network | Self::RailNetwork | Self::TimedNetwork
             | Self::RetimedNetwork => 0.3,
+            Self::RetimedNetwork15 => 0.15,
         }
     }
 
@@ -153,12 +165,12 @@ impl Mode {
             settings["short_window"] = json!("all-actions");
         }
         if self.network() { settings["network_max_per_seat_era"] = json!(1); }
-        if matches!(self, Self::RailNetwork | Self::TimedNetwork | Self::RetimedNetwork) { settings["rail_minimum_build_level"] = json!(3); }
+        if matches!(self, Self::RailNetwork | Self::TimedNetwork) || self.retimed() { settings["rail_minimum_build_level"] = json!(3); }
         if self == Self::TimedNetwork {
             settings["quiet_actions"] = json!({"CanalEra": QUIET_ACTIONS.0, "RailEra": QUIET_ACTIONS.1});
             settings["build_only_actions"] = json!({"CanalEra": BUILD_ONLY_ACTIONS.0, "RailEra": BUILD_ONLY_ACTIONS.1});
         }
-        if self == Self::RetimedNetwork {
+        if self.retimed() {
             settings["quiet_actions"] = json!({"CanalEra": RETIMED_QUIET_ACTIONS.0, "RailEra": RETIMED_QUIET_ACTIONS.1});
             settings["no_develop_actions"] = json!({"CanalEra": RETIMED_NO_DEVELOP_ACTIONS.0, "RailEra": RETIMED_NO_DEVELOP_ACTIONS.1});
             settings["no_network_actions"] = json!({"CanalEra": RETIMED_NO_NETWORK_ACTIONS.0, "RailEra": RETIMED_NO_NETWORK_ACTIONS.1});
@@ -973,5 +985,34 @@ mod tests {
         retimed["no_develop_actions"] = json!({"CanalEra": [15], "RailEra": [15, 16]});
         retimed["no_network_actions"] = json!({"CanalEra": [14, 15], "RailEra": [15, 16]});
         assert_eq!(Mode::RetimedNetwork.settings(), retimed);
+    }
+
+    #[test]
+    fn g7119_retimed_recipe_at_fifteen_percent() {
+        // The g3528 recipe with only its contract, trigger rate and mixture changed.
+        let mut expected = Mode::RetimedNetwork.settings();
+        expected["contract"] = json!(RETIMED_15_NETWORK_CONTRACT);
+        expected["probability"] = json!(0.15);
+        assert_eq!(Mode::RetimedNetwork15.settings(), expected);
+        let (half, full) = (Mode::RetimedNetwork15, Mode::RetimedNetwork);
+        assert!(half.network() && half.single() && half.develop());
+        assert_eq!((half.minimum_build_level(0), half.minimum_build_level(1)), (2, 3));
+        let mut v = view();
+        let choices = choices();
+        let seat = v.context.actor as usize;
+        for (era, round, left) in [(Era::CanalEra, 1, 1), (Era::CanalEra, 8, 2), (Era::CanalEra, 8, 1),
+                                   (Era::RailEra, 1, 2), (Era::RailEra, 2, 2), (Era::RailEra, 8, 2)] {
+            v.context.era = era;
+            v.context.round = round;
+            v.context.actions_remaining = left;
+            v.context.revision += 1;
+            assert_eq!(half.gate(&v.context), full.gate(&v.context), "{era:?} {round} {left}");
+        }
+        let s = State { mode: half, seats: Some(1 << seat), ..State::default() };
+        let triggers = (0..20_000).filter(|d| s.trigger(7, *d)).count();
+        assert!((2_700..3_300).contains(&triggers), "{triggers}");
+        let base = State { mode: full, seats: Some(1 << seat), ..State::default() };
+        // The same keyed stream: every .15 trigger is also a .3 trigger.
+        assert!((0..20_000).all(|d| !s.trigger(7, d) || base.trigger(7, d)));
     }
 }

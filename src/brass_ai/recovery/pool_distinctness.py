@@ -66,6 +66,8 @@ SETTINGS = dict(
     strength=dict(top_k=3, min_distinctness_factor=.5),
 )
 STATE_FIELDS = ('contract', 'probe', 'pending', 'threshold', 'calibration', 'last_distinct_admission')
+# g7119: the generation at which the run's own learner restarted from another line (pool_distinctness.restart).
+LINEAGE_BREAK = 'lineage_break'
 DRAW_FIELDS = ('generation', 'index', 'path', 'cache', 'probe_hash', 'positions')
 CHUNK_FIELDS = ('id', 'generation', 'draws', 'probe_hash', 'positions')
 
@@ -104,8 +106,10 @@ def _draw_ok(draw, generation):
 def validate_state(pool):
     from .v4_history import bot
     state = pool.get('distinctness'); settings = pool['config']['distinctness']; g = pool['generation']
-    require(type(state) is dict and set(state) == set(STATE_FIELDS) and state['contract'] == CONTRACT,
+    require(type(state) is dict and set(state) - {LINEAGE_BREAK} == set(STATE_FIELDS) and state['contract'] == CONTRACT,
             'Invalid self-play distinctness state')
+    require(LINEAGE_BREAK not in state or type(state[LINEAGE_BREAK]) is int and 0 < state[LINEAGE_BREAK] <= g,
+            'Invalid distinctness lineage break')
     require(type(state['last_distinct_admission']) is int and 0 <= state['last_distinct_admission'] <= g,
             'Invalid distinct-admission clock')
     require(state['threshold'] is None or valid_threshold(state['threshold'], settings),
@@ -344,13 +348,16 @@ def divergence(p, q, offsets, floor):
 
 # ---- the threshold ------------------------------------------------------------------------------
 
-def lineage(member):
-    """(line, generation on that line): imported members sit on their source run's line."""
+def lineage(member, lineage_break=None):
+    """(line, generation on that line): imported members sit on their source run's line. g7119: after the run's
+    learner restarted from another line at `lineage_break`, its later own checkpoints are a line of their own."""
     origin = member.get('imported_from')
-    return (origin['source_run'], origin['source_generation']) if origin else ('own', member['generation'])
+    if origin: return origin['source_run'], origin['source_generation']
+    g = member['generation']
+    return (f'own-from-g{lineage_break}' if lineage_break is not None and g > lineage_break else 'own'), g
 
 
-def calibrate(members, cache, probe, settings, previous):
+def calibrate(members, cache, probe, settings, previous, lineage_break=None):
     """Threshold = target interval x the median divergence per iteration over same-line member pairs whose gap is
     in [min_gap, max_gap], on this probe. A calibration without enough pairs, or whose threshold is not finite or
     is below min_threshold (identical policies), keeps `previous` (None before the first one)."""
@@ -358,7 +365,7 @@ def calibrate(members, cache, probe, settings, previous):
     rates = []; pairs = []
     for i, a in enumerate(members):
         for b in members[i + 1:]:
-            (la, ga), (lb, gb) = lineage(a), lineage(b)
+            (la, ga), (lb, gb) = lineage(a, lineage_break), lineage(b, lineage_break)
             gap = abs(ga - gb)
             if la != lb or not c['min_gap'] <= gap <= c['max_gap']: continue
             value = divergence(cache[a['model_id']], cache[b['model_id']], offsets, floor)
@@ -489,7 +496,7 @@ def _probe_step(root, run, pool, model, positions, update, event):
         for member in neural:
             cache[member['model_id']] = model_values(root, member, probe, device, update)
             member['probe'] = save_values(root, chunks, probe, member['model_id'], cache[member['model_id']])
-        calibration = calibrate(neural, cache, probe, s, None)
+        calibration = calibrate(neural, cache, probe, s, None, state.get(LINEAGE_BREAK))
         state.update(probe=dict(probe_hash=probe_hash(chunks), chunks=chunks), threshold=calibration['threshold'],
                      calibration=dict(calibration, generation=g))
         event['refresh'] = dict(kind='first', generation=g, positions=sum(d['positions'] for d in draws),
@@ -515,7 +522,7 @@ def _probe_step(root, run, pool, model, positions, update, event):
         member['probe'] = dict(probe_hash=probe_hash(rolled))
         cache[member['model_id']] = load_values(root, member, rolled, after)
     loading = time.perf_counter() - loading
-    calibration = calibrate(neural, cache, after, s, state['threshold'])
+    calibration = calibrate(neural, cache, after, s, state['threshold'], state.get(LINEAGE_BREAK))
     state.update(probe=dict(probe_hash=probe_hash(rolled), chunks=rolled), pending=[], threshold=calibration['threshold'],
                  calibration=dict(calibration, generation=g))
     candidate = _checked(after.probabilities(model, update), after)
@@ -557,7 +564,7 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
     if distances:
         nearest = min(distances, key=distances.get)
         event.update(minimum_kl=distances[nearest],
-                     nearest=next(lineage(m) for m in neural if m['model_id'] == nearest))
+                     nearest=next(lineage(m, state.get(LINEAGE_BREAK)) for m in neural if m['model_id'] == nearest))
     if len(pool['health_window']) < c['admit_health_iterations'] or not all(pool['health_window']):
         event['reason'] = 'five_healthy_iterations_required'
     elif health.get('ok') is not True: event['reason'] = 'health_unavailable'
@@ -700,6 +707,72 @@ def resize(pool, config, generation, games_done):
     return result, dict(contract=RESIZE, generation=generation, games_done=games_done, capacity=dict(before=old, after=new),
         members=len(result['members']), from_digest=state_digest(pool), to_digest=state_digest(result),
         scope='Capacity raised; membership unchanged; admissions evict nothing until the pool is full')
+
+
+RESTART = 'self-play-pool-restart/1.0.0'
+
+
+def restart(root, pool, config, generation, games_done, ratings, *, source, reason):
+    """g7119 restart (restart_g7119): the learner restarts at committed generation `generation` from the weights of
+    pool member `source` (a model id), which leaves the pool first. The pool takes `config`, whose only changes are
+    its capacity and PFSP weighting power; the unchanged eviction rule, with the latest PL fit's top-rated members
+    protected, removes one member at a time on the committed probe's stored probabilities until the pool fits
+    (ages counted at `generation`). Then, since the learner changed, every PFSP rate restarts from the prior and the
+    learner health window empties, and the run's later own checkpoints form a new line for the threshold's
+    calibration (LINEAGE_BREAK). Removed members are recorded as evicted, so the strength route never re-admits
+    them. Reads files only. Returns (pool, receipt)."""
+    from . import pfsp_pool
+    from .quality_pool import reference, state_digest
+    from .v4_history import bot
+    pfsp_pool.validate_state(pool, pool['config'], pool['generation'])
+    require(configured(pool['config']) and configured(config) and 'protect_top_rated' in pool['config']['evict'],
+            'The pool restart needs a g6430 distinctness pool')
+    require(pool['games_done'] == games_done and generation == pool['generation'] + 1,
+            'The pool restart follows the committed pool at the next generation')
+    def unchanged(c):
+        c = copy.deepcopy(c); c['weighting'].pop('power')
+        for row in c['max_scored_members']: row.pop('max')
+        return c
+    require(unchanged(config) == unchanged(pool['config']), 'The pool restart changes only the capacity and PFSP power')
+    state = pool['distinctness']
+    require(state['probe'] is not None and LINEAGE_BREAK not in state, 'The pool restart needs the committed probe, once')
+    leaving = [m for m in pool['members'] if m['model_id'] == source and not bot(m)]
+    require(len(leaving) == 1, 'The source checkpoint of the restart is not a pool member')
+    leaving = leaving[0]
+    result = copy.deepcopy(pool)
+    result['members'] = [m for m in result['members'] if m['model_id'] != source]
+    result.update(config=copy.deepcopy(config), generation=generation, planning=None)
+    cap = pfsp_pool.capacity(config, games_done)
+    result['events'].append(dict(generation=generation, kind='g7119_restart', candidate=None, admitted=False,
+        evicted=reference(leaving), reason='restart_source', max_scored_members=cap, route=None,
+        eviction=dict(reason=reason, x_hat=pfsp_pool.rate(leaving), C=leaving['C'])))
+    chunks = state['probe']['chunks']; probe = probe_for(root, chunks)
+    offsets = probe.arrays['offsets']; floor = probe.config['probability_floor']
+    cache = {m['model_id']: load_values(root, m, chunks, probe) for m in result['members'] if not bot(m)}
+    pair = lambda a, b: divergence(cache[a['model_id']], cache[b['model_id']], offsets, floor)
+    protected = protected_members(root, result, ratings)
+    removed = []
+    while len([m for m in result['members'] if not bot(m)]) > cap:
+        event = dict(generation=generation, kind='g7119_trim', candidate=None, admitted=False, evicted=None,
+                     reason='capacity_trim', max_scored_members=cap, route=None)
+        require(_evict(result, len(result['members']), pair, event, protected),
+                'Too few evictable members to trim the pool to its capacity')
+        result['events'].append(event); removed.append(event)
+    for member in result['members']:
+        if not bot(member): member.update(pfsp_pool.prior(config))
+    result['health_window'] = []
+    result['distinctness'][LINEAGE_BREAK] = generation
+    pfsp_pool.seal(result); pfsp_pool.validate_state(result, config, generation)
+    receipt = dict(contract=RESTART, generation=generation, games_done=games_done,
+        removed=dict(reference(leaving), x_hat=pfsp_pool.rate(leaving), reason=reason), capacity=cap,
+        weighting_power=dict(before=pool['config']['weighting']['power'], after=config['weighting']['power']),
+        protected=sorted(protected), trimmed=[dict(reference(e['evicted']), nearest_kl=e['eviction']['nearest_kl'],
+            x_hat=e['eviction']['x_hat']) for e in removed], members=len(result['members']), rates='prior',
+        lineage_break=generation, from_digest=state_digest(pool), to_digest=state_digest(result),
+        scope='Source checkpoint removed; eviction rule repeated to the capacity with PL top-rated members protected; '
+              'PFSP rates and the learner health window restart')
+    _retain(result['distinctness'])
+    return result, receipt
 
 
 def summary(pool):
