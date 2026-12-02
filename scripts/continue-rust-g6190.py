@@ -35,6 +35,12 @@ brass_ai.recovery.restart_g7119): generation 7119 is those weights with new PPO 
 files deleted), teacher beta 0.020, the source's soft head at weight 4 with its visited-only targets, teacher cotton
 tables 1 in 10 at .15, PPO clip 5.9, and a 16-member history pool with PFSP power 3 (training_revision_g7119).
 Training then continues from g7119. Later calls leave the flag out.
+
+--readmit-g6890 (once, at the committed generation given by --expected-generation; the user's request at g7160)
+re-admits source-generation-006890 to the history pool (ai-research/G7160_SOURCE_READMISSION.md,
+brass_ai.recovery.pool_readmission) before the trainer starts: its probabilities on the committed probe are computed
+once, it joins at the PFSP prior, and when the pool is full the eviction rule (PL top-3 protected) removes one member,
+so the pool stays at 16. Later calls leave the flag out.
 """
 
 import argparse
@@ -81,6 +87,34 @@ def restart_g6890(args, run, state):
     return state
 
 
+def readmit_g6890(args, run, state):
+    """--readmit-g6890: re-admit source-generation-006890 to the history pool at this committed generation (once)."""
+    from brass_ai.learning.contracts import require
+    from brass_ai.recovery import pool_readmission as readmission
+    from brass_ai.recovery import training_revision_g7119 as g7119
+    name = g7119.SOURCE_NAME
+    done = [r for r in readmission.records(state) if r['name'] == name]
+    if done and done[-1]['checkpoint'] == state['history'][-1]:
+        print(f"{name} is already re-admitted at g{done[-1]['generation']}; continuing.", flush=True)
+        return state
+    require(not done, f"{name} was re-admitted at g{done[-1]['generation'] if done else 0}; continue without "
+                      '--readmit-g6890')
+    require(args.expected_generation == state['iteration'],
+            f"--readmit-g6890 runs at the committed generation (--expected-generation {state['iteration']})")
+    state, summary = readmission.prepare(ROOT, run, state['iteration'], name=name,
+        reason=f"The user's request at g{state['iteration']} (2026-12-01): the g7119 restart's source rejoins the history pool")
+    pool = summary['pool']; admitted = pool['admitted']; evicted = pool['evicted']
+    print(f"Re-admitted {name} (model {admitted['model_id'][:12]}, pool generation {admitted['generation']}) to the "
+          f"history pool at g{summary['generation']}: PFSP prior, nearest member KL {admitted['minimum_kl']:.4f} "
+          f"(line {admitted['nearest'][0]}, g{admitted['nearest'][1]}); probe chunks computed "
+          f"{summary['probe_chunks_computed']}; " + (
+          f"evicted g{evicted['generation']} ({evicted['model_id'][:12]}, x_hat {evicted['x_hat']:.3f}, nearest KL "
+          f"{evicted['nearest_kl']:.4f})" if evicted else 'nothing evicted') +
+          f"; {pool['members']} members (cap {pool['capacity']}, protected {len(pool['protected'])}). "
+          f"State backup: {summary['backup']}", flush=True)
+    return state
+
+
 def main():
     from brass_ai.bank import read
     from brass_ai.recovery.restart_g6190 import clean_source_buffers, prepare, rebind_backend, repair_panel_progress
@@ -105,6 +139,8 @@ def main():
                         help='Adopt the g7010 PPG floor revision (floor .25, beta set to .25 once) at this generation')
     parser.add_argument('--restart-g6890', action='store_true',
                         help='Restart this run in place from source-generation-006890 as g7119 (once, at committed g7118)')
+    parser.add_argument('--readmit-g6890', action='store_true',
+                        help='Re-admit source-generation-006890 to the history pool at this committed generation (once)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -128,6 +164,8 @@ def main():
         state = repair_panel_progress(ROOT, run, read(state_path))
         if args.restart_g6890:
             state = restart_g6890(args, run, state)
+        if args.readmit_g6890:
+            state = readmit_g6890(args, run, state)
     # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
     cleaned = clean_source_buffers(ROOT, ROOT / SOURCE, run)
     if cleaned is not None:
