@@ -75,6 +75,7 @@ def plan_jobs(config, state, *, model_id, export_hash, epoch, ready, native_sour
     single = cotton_only(config)
     # g7119: the restart's cotton tables (1 in 10 at .15) in place of the marker's g3528 ones (3 in 20 at .3).
     from . import training_revision_g7119 as g7119
+    from .training_revision_g7272 import no_cotton_tables
     cotton = g7119.teacher_cotton(config) or cotton_settings(config)
     spacing = round(1 / cotton.get('table_fraction', .5))
     # g3270: 36 train and 4 validation tables every iteration; the qualified recipe keeps 32+4.
@@ -100,6 +101,8 @@ def plan_jobs(config, state, *, model_id, export_hash, epoch, ready, native_sour
                 restarted = g7119.cotton_table(config, split, generation, index,
                                                table_counts['train' if split == 'train' else 'held_out'])
                 if restarted is not None: cotton_table = restarted
+            # g7272: no cotton tables at all, training or held-out (training_revision_g7272).
+            if no_cotton_tables(config): cotton_table = False
             seats = None
             if seated and cotton_table:
                 count = 1 if single else 1 + (index//2 + generation) % 2

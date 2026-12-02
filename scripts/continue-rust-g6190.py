@@ -41,6 +41,11 @@ re-admits source-generation-006890 to the history pool (ai-research/G7160_SOURCE
 brass_ai.recovery.pool_readmission) before the trainer starts: its probabilities on the committed probe are computed
 once, it joins at the PFSP prior, and when the pool is full the eviction rule (PL top-3 protected) removes one member,
 so the pool stays at 16. Later calls leave the flag out.
+
+--teacher-cotton-off (once, at the committed generation given by --expected-generation; the user's request at g7272)
+adopts the g7272 teacher cotton revision (ai-research/G7272_TEACHER_COTTON_OFF.md): no teacher search table, training
+or held-out, plays with cotton exploration (the g7119 restart had 1 in 10 of each). The teacher buffer and beta are
+kept. Kept afterwards without the flag.
 """
 
 import argparse
@@ -141,6 +146,9 @@ def main():
                         help='Restart this run in place from source-generation-006890 as g7119 (once, at committed g7118)')
     parser.add_argument('--readmit-g6890', action='store_true',
                         help='Re-admit source-generation-006890 to the history pool at this committed generation (once)')
+    parser.add_argument('--teacher-cotton-off', action='store_true',
+                        help='Adopt the g7272 teacher cotton revision (no cotton tables, training or held-out) at this '
+                             'committed generation (once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -200,6 +208,7 @@ def main():
         *(['--pool-cap-24'] if args.pool_cap_24 else []),
         *(['--ppg-floor-125'] if args.ppg_floor_125 else []),
         *(['--ppg-floor-25'] if args.ppg_floor_25 else []),
+        *(['--teacher-cotton-off'] if args.teacher_cotton_off else []),
     ], cwd=ROOT)
 
 

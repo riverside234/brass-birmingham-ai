@@ -302,6 +302,11 @@ revision (ai-research/G6806_PPG_FLOOR_EIGHTH.md); set once, then kept:
 revision (ai-research/G7010_PPG_FLOOR_QUARTER.md); set once, then kept:
   PPG floor    value_phase.beta_clone_min .125 -> .25; the restored beta is set to .25 once (KL
                trips, Adams, RNG, replay and cadence kept).
+
+--teacher-cotton-off (at a committed generation, after the g7119 restart) adopts the g7272 teacher
+cotton revision (ai-research/G7272_TEACHER_COTTON_OFF.md); set once, then kept:
+  cotton       no teacher table, training or held-out, plays with cotton exploration (was 1 in 10
+               of each at .15); the teacher buffer, its identity and the teacher beta are kept.
 """
 import importlib.util
 from pathlib import Path

@@ -838,6 +838,12 @@ def validate_config(config):
                 and pool['weighting']['power']==block['opponent_pool']['weighting_power'],
                 'The g7119 restart follows the g6190 run and holds its soft weight 4, 16-member pool and PFSP power 3')
         fields.add(G7119_RESTART)
+    from .training_revision_g7272 import KEY as G7272_COTTON,validate as validate_g7272_cotton
+    if G7272_COTTON in config:
+        # g7272: no teacher cotton tables, training or held-out, after the g7119 restart's 1 in 10.
+        validate_g7272_cotton(config[G7272_COTTON])
+        require(G7119_RESTART in config,"The g7272 teacher cotton revision turns off the g7119 restart's cotton tables")
+        fields.add(G7272_COTTON)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)
