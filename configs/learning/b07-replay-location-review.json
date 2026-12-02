@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "af916309b35dbbcf759f5b45ba4118201e7b8f67c2e6144b41c2c19022a5fae2",
+  "execution_implementation": "7f3d8980a8379a715efa2b0702a6e1fe12b52c46549da2b547e833a3a4996df2",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -946,7 +946,7 @@
     },
     "src/brass_ai/recovery/restart_g7119.py": {
       "before": null,
-      "after": "f2ea903e19b32d433552b86a86828ce49a6c53180694a0591afc1bae837becde"
+      "after": "7e17d1f5f3c229702573be866fff6f02815f511fa23ed33bb5ed864ce0f5d433"
     },
     "src/brass_ai/recovery/training_revision_g7119.py": {
       "before": null,
@@ -954,7 +954,7 @@
     },
     "tests/Recovery/test_g7119_restart.py": {
       "before": null,
-      "after": "aa6be3350cc349ebea82f07eba0a6ad5e9858584a354638e31f99fb5e7d8556a"
+      "after": "b9e2af070bfc6f13b4834a2929044c410471b361083e6844a29880d81591fa5c"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1415,6 +1415,11 @@
       "implementation": "21e5e8bf1e0f5ff302df60619788f6d264e6e0ef833c6aba888780f8b41646c0",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "99db596c4bac009b0dc84fbbeb834a2fb85ae62671023f30e66bb7c6ef115c00"
+    },
+    {
+      "implementation": "af916309b35dbbcf759f5b45ba4118201e7b8f67c2e6144b41c2c19022a5fae2",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "c3c2c1655e252eabb425c6f19f3d9e006eaf9e8c51d4dab3725778ce64ba5863"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1912,6 +1917,10 @@
   },
   "g7119_restart": {
     "scope": "--restart-g6890 (scripts/continue-rust-g6190.py, once at committed g7118) runs restart_g7119.prepare before the trainer: generation-7119.pt is the imported rated checkpoint source-generation-006890 (g6890 of the g4970 run; its soft head, era-head companion and utility calibration, moved to g7119) with new PPO/PPG Adam (training_revision_g6190.fresh_adam_receipts), empty teacher-label, search-value, PPG replay and critic buffers, teacher beta 0.020 (adaptive state kept), and the run's own exploration, IL-KL, v4 share, ratings and seeds moved to g7119; the backend record is rebound to the new recipe (restart_g6190.bound_backend). verify() runs the resume's checks before anything is written; state-before-restart-g7119.json keeps the old state; restart_g7119.clean_buffers then deletes the four buffer folders' files once, before the first iteration (files pinned by another run kept). The recipe (training_revision_g7119, block g7119_restart, written with the restart's own commit and never adopted or dropped by a transition): the source run's g3423 soft block (weight 4, its g6547 change) with g6230's visited-only target/output and weight-0 rows on again (training_revision_g6190.unmasked_soft_head is False with the block); teacher cotton tables 1 in 10 of the training and of the held-out tables (teacher_phase.plan_jobs, training_revision_g7119.cotton_table) at the new contract teacher-cotton-exploration/11.0.0 (teacher_cotton; the g3528 recipe at .15; CPU teacher mode RetimedNetwork15 in lab-native-cpu/src/cpu_cotton.rs and cpu_eval.rs, a CPU-worker rebuild), the g1491 marker unchanged (job_block substitutes the block's cotton settings; buffer_identity includes them); PPO clip 6.5 -> 5.9 (config.py's g5402/g5685 checks); opponent pool 16 scored members, PFSP power 3, population 2 + 14. The pool moves inside the preparation by pool_distinctness.restart (contract self-play-pool-restart/1.0.0): the source member leaves (event g7119_restart), the unchanged eviction rule with PL top-3 protection trims to 16 (events g7119_trim), PFSP rates restart from the prior, the learner health window empties, and distinctness.lineage_break 7119 puts later own checkpoints on their own line for the threshold calibration. lab_shadow_config peels the block innermost and projects it unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7119_restart_companion": {
+    "scope": "Fix after the first lab call of --restart-g6890 (stopped in restart_g7119.verify, nothing written): the source's v3 era-head companion carries a second warm-up record, rail_end_warmup (g4770), whose generation stamp branch_restart.rollback_companion left at 6890, so CompanionV3 refused it at g7119 ('Invalid auxiliary fitting counters'). restart_g7119.move_companion moves the generation, age and both warm-up stamps (warmup, rail_end_warmup) with no fitting in between; heads, Adams, counters and the replacement record unchanged.",
     "qualified_implementation_unchanged": true
   }
 }
