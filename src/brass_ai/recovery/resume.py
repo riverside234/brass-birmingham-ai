@@ -567,7 +567,9 @@ def prepare_opponent_pool(root,run,state,raw,config,source_changed=False):
     from . import quality_pool,pfsp_pool,pool_distinctness
     pool=state['quality_pool'];quality_pool.validate_state(pool,pool['config'],state['iteration'])
     actual=quality_pool.state_digest(pool);bound=raw['training'].get('quality_pool_digest')
-    if actual!=bound:
+    from .pool_readmission import replayed
+    # g7160: a readmission on the committed checkpoint is replayed from its own backup (pool_readmission).
+    if actual!=bound and not replayed(root,run,state,bound,actual):
         matches=[t for t in state.get('source_transitions',[]) if t['checkpoint']==state['history'][-1]
             and t.get('opponent_pool_migration',{}).get('from_digest')==bound
             and t['opponent_pool_migration']['to_digest']==actual]

@@ -775,6 +775,70 @@ def restart(root, pool, config, generation, games_done, ratings, *, source, reas
     return result, receipt
 
 
+READMIT = 'self-play-pool-readmission/1.0.0'
+
+
+def readmit(root, run, pool, generation, games_done, ratings, *, name, reason):
+    """The user's choice at committed generation `generation` (pool_readmission): rated checkpoint `name` joins the pool
+    without the health, distinctness or strength gates. When the pool is full, the unchanged eviction rule, with the
+    latest PL fit's top-rated members protected, first removes one member, so the capacity holds. The member is
+    built as the strength route builds one (an imported checkpoint keeps its import record; weights outside this
+    run's population are copied in by retention.update_population) and starts from the PFSP prior. Its probabilities
+    on the committed probe must already be stored (pool_readmission.store_values). The config, the other members'
+    rates, the health window, the threshold and its admission clock stay as they are. Reads files only. Returns
+    (pool, receipt)."""
+    from . import pfsp_pool
+    from .quality_pool import reference, state_digest
+    from .v4_history import bot
+    pfsp_pool.validate_state(pool, pool['config'], generation)
+    c = pool['config']
+    require(configured(c) and 'protect_top_rated' in c['evict'], 'The pool readmission needs a g6430 distinctness pool')
+    require(pool['games_done'] == games_done, 'PFSP ordinary progress differs')
+    agent = (ratings or {}).get('agents', {}).get(name)
+    require(agent is not None and agent['kind'] == 'model', f'{name} is not a rated model checkpoint of this run')
+    model_id = agent['checkpoint']['model_id']
+    require(model_id not in {m['model_id'] for m in pool['members']}, f'{name} is already a pool member')
+    state = pool['distinctness']
+    require(state['probe'] is not None, 'The pool readmission needs the committed probe')
+    chunks = state['probe']['chunks']; probe = probe_for(root, chunks)
+    offsets = probe.arrays['offsets']; floor = probe.config['probability_floor']
+    values = stored_values(root, chunks, probe, model_id)
+    require(values is not None, f"{name}'s probabilities on the committed probe are not stored")
+    result = copy.deepcopy(pool)
+    neural = [m for m in result['members'] if not bot(m)]
+    cache = {m['model_id']: load_values(root, m, chunks, probe) for m in neural}
+    pair = lambda a, b: divergence(cache[a['model_id']], cache[b['model_id']], offsets, floor)
+    distances = {mid: divergence(v, values, offsets, floor) for mid, v in cache.items()}
+    nearest = min(distances, key=distances.get)
+    protected = protected_members(root, result, ratings)
+    cap = pfsp_pool.capacity(c, games_done)
+    event = dict(generation=generation, kind='readmission', candidate=model_id, admitted=False, evicted=None,
+                 reason='user_request', max_scored_members=cap, route='user', minimum_kl=distances[nearest],
+                 nearest=next(list(lineage(m, state.get(LINEAGE_BREAK))) for m in neural if m['model_id'] == nearest))
+    require(_evict(result, cap, pair, event, protected), 'No member is evictable to make room for the readmission')
+    rated, fit = _rated(root, ratings)
+    rank, points = next(((i, v) for i, (v, n) in enumerate(rated, 1) if n == name), (None, None))
+    member = strength_member(root, run, ratings, dict(name=name, points=points, rank=rank), generation, c, fit)
+    member['admission_health'] = dict(ok=True, route='user', rating=name, points=points, rank=rank, fit=fit,
+        reason=reason, scope="The user's choice: no health, distinctness or strength gate; the eviction rule kept the capacity")
+    member['probe'] = dict(probe_hash=probe_hash(chunks))
+    result['members'].append(member)
+    event.update(admitted=True, admitted_member=dict(model_id=model_id, generation=member['generation'], rating=name,
+                                                     points=points, rank=rank))
+    result['events'].append(event)
+    pfsp_pool.seal(result); pfsp_pool.validate_state(result, c, generation)
+    receipt = dict(contract=READMIT, generation=generation, games_done=games_done, reason=reason,
+        admitted=dict(reference(member), rating=name, points=points, rank=rank, minimum_kl=distances[nearest],
+                      nearest=event['nearest']),
+        evicted=None if event['evicted'] is None else dict(event['evicted'], x_hat=event['eviction']['x_hat'],
+                                                           nearest_kl=event['eviction']['nearest_kl']),
+        capacity=cap, protected=sorted(protected), members=len(result['members']), from_digest=state_digest(pool),
+        to_digest=state_digest(result),
+        scope='One rated checkpoint admitted by the user at the PFSP prior; the eviction rule kept the capacity')
+    _retain(state)
+    return result, receipt
+
+
 def summary(pool):
     state = pool.get('distinctness')
     if state is None: return None
