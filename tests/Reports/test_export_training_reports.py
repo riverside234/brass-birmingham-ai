@@ -374,6 +374,60 @@ class ExportTests(unittest.TestCase):
                     self.assertIn('iteration-7128/teacher-shadow/collection.json', paths)
                     self.assertEqual(reports.load_json(bundle/'recorded-config.json')['update']['grad_clip'], 5.9)
 
+    def test_continue_cli_exports_the_consolidated_run_and_import_receipt(self):
+        self.run = reports.G6190_RUN
+        old_weight = f'{reports.G4970_RUN}/population/weights-source.pt'
+        weight = f'{self.run}/population/weights-source.pt'
+        digest = reports.checksum(b'weights')
+        checkpoint = dict(path=old_weight, sha256=digest)
+        slot = self.rating_slot(7530)
+        self.state.update(origin={}, evaluations=[], iteration=7536,
+                          ratings=dict(slots=[slot], agents={'source-generation-006890': dict(checkpoint=checkpoint)}))
+        self.put(f'{self.run}/state.json', self.state)
+        self.export(output='results/before-import')
+
+        backup = f'{self.run}/configuration-history/run-imports-g7536/state-before.json'
+        self.put(backup, self.state)
+        checkpoint['path'] = weight
+        self.put(weight, b'weights')
+        receipt_name = '.retention/imported-dependencies.json'
+        receipt = self.put(f'{self.run}/{receipt_name}', dict(contract='run-imports/1.0.0', imports=[
+            dict(generation=7536, entries=[dict(source=old_weight, path=weight, sha256=digest, placed='linked')],
+                 backup=backup, left=[])]))
+        self.put(f'{self.run}/.retention/outside-pins.json', dict(internal=True))
+        self.state['iteration'] = 7546
+        state = self.put(f'{self.run}/state.json', self.state)
+        history = {'iteration-7536/report.json': dict(summary=dict(iteration=7536, cleanup=dict(reference_scope='run')))}
+        self.put(f'{self.run}/retention-history.json', history)
+        for iteration in (7544, 7545, 7546):
+            self.put(f'{self.run}/iteration-{iteration}/report.json', dict(iteration=iteration,
+                timings=dict(iteration_seconds=1), iteration_gc=dict(process=dict(pid=1234))))
+
+        command = [sys.executable, '-B', str(ROOT/'scripts/reports/export-training-reports.py'),
+                   '--root', str(self.root), '--continue', '--no-push']
+        output = 'results/after-import'
+        completed = subprocess.run([*command, '--output', output], capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        bundle = self.root / output
+        manifest = reports.load_json(bundle/'export-manifest.json')
+        self.assertEqual(manifest['run'], self.run)
+        self.assertEqual(manifest['committed_generation'], 7546)
+        self.assertEqual(manifest['latest_iterations'], [7544, 7545])
+        self.assertEqual(manifest['rating_slot_generation'], 7530)
+        self.assertFalse(manifest['missing'])
+        self.assertEqual((bundle/'state.json').read_bytes(), state.read_bytes())
+        self.assertEqual(reports.load_json(bundle/'retention-history.json'), history)
+        self.assertEqual(reports.load_json(bundle/'iteration-7545/report.json')['iteration_gc']['process']['pid'], 1234)
+        self.assertEqual((bundle/receipt_name).read_bytes(), receipt.read_bytes())
+        self.assertTrue(any(e['path'].endswith('generation-007530/report.json') and e['previous_export'] == 'results/before-import'
+                            for e in manifest['reused_files']))
+        self.assertFalse((bundle/'iteration-7546').exists())
+        self.assertFalse((bundle/'configuration-history').exists())
+        self.assertFalse((bundle/'.retention/outside-pins.json').exists())
+        self.assertFalse(any(bundle.rglob('*.pt')))
+        _, again = self.export(output='results/after-import-again', continue_export=True)
+        self.assertTrue(any(e['path'] == receipt_name and e['previous_export'] == output for e in again['reused_files']))
+
     def test_g4970_continue_uses_seed_receipt_without_ancestor_directories(self):
         seed_path='artifacts/step5/joint7-v11-2-g1290-trained-restart/seed/manifest.json'
         raw=reports.encode(dict(seed_generation=1290))

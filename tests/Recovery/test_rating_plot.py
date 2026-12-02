@@ -245,6 +245,27 @@ class RatingPlot(unittest.TestCase):
             self.assertIn('all 47 points exact', labels(output))
             self.assertEqual(source.read_bytes(), before)
 
+    def test_full_history_axis_starts_at_first_rated_training_generation(self):
+        from matplotlib.figure import Figure
+        report, _ = fixture()
+        report.pop('differences')
+        report['ratings']['generation-000803'] = report['ratings'].pop('generation-000010')
+        report['ratings']['generation-007530'] = report['ratings'].pop('generation-000020')
+        axes = []
+        save = Figure.savefig
+
+        def snapshot(figure, *args, **kwargs):
+            axes.extend(figure.axes)
+            return save(figure, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory(dir=ROOT/'artifacts') as tmp, patch.object(Figure, 'savefig', snapshot):
+            rating_plot.render(report, Path(tmp)/'progress.svg')
+        full, recent = axes
+        self.assertEqual(full.get_xlim()[0], 803)
+        self.assertEqual(list(full.get_xticks())[:1], [803])
+        self.assertEqual(full.get_xticks()[-1], 7530)
+        self.assertEqual(recent.get_xlim(), (7028, 7534))
+
     def test_summary_cards_are_shorter_and_plot_area_is_taller(self):
         report, _ = long_fixture(); snapshots = []
         from matplotlib.figure import Figure

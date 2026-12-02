@@ -251,8 +251,10 @@ def render(report, output, *, preview=None, agents=None, max_points=DEFAULT_MAX_
             ax = panel([.075, .190, .460, .527], 'Full training history', history_subtitle)
             detail = panel([.635, .190, .313, .527], 'Recent progress',
                            f'g{recent_start}–g{latest} · exact points · separate y-axis')
-            ax.set_xlim(-max(1, latest * .015), latest + max(5, latest * .025))
-            ax.set_xticks(_ticks(0, latest, 7))
+            first = x[0]
+            history_span = latest - first
+            ax.set_xlim(first, latest + max(5, history_span * .025))
+            ax.set_xticks([first + offset for offset in _ticks(0, history_span, 7)])
             bottom = min(anchor, *v4_reference, *lower, *y); top = max(anchor, *v4_reference, *upper, *y)
             span = max(100., top - bottom)
             ax.set_ylim(bottom - span * .06, top + span * .09)
@@ -290,14 +292,17 @@ def render(report, output, *, preview=None, agents=None, max_points=DEFAULT_MAX_
                 band.set_gid('pl-raw-pointwise-intervals' if prefix == 'history' else 'pl-recent-intervals')
                 line, = axes.plot(xx, yy, color=blue, linewidth=2., zorder=4)
                 line.set_gid('pl-' + prefix + '-line')
+                # The first full-history marker sits on the axis boundary.
+                clip_markers = prefix == 'recent'
                 dots = axes.scatter(xx[:-1], yy[:-1], s=size, facecolor='white', edgecolor=blue,
-                                    linewidth=1.05, zorder=5)
+                                    linewidth=1.05, clip_on=clip_markers, zorder=5)
                 dots.set_gid('pl-' + prefix + '-markers')
                 if prefix == 'recent':
                     axes.vlines(xx, lows, highs, color=blue, alpha=.20, linewidth=.9, zorder=3)
                 else:
                     axes.vlines([latest], [low], [high], color=dark, alpha=.5, linewidth=1.2, zorder=5)
-                last = axes.scatter([latest], [score], s=53, color=dark, edgecolor='white', linewidth=1.4, zorder=6)
+                last = axes.scatter([latest], [score], s=53, color=dark, edgecolor='white',
+                                    linewidth=1.4, clip_on=clip_markers, zorder=6)
                 last.set_gid('pl-latest-point' if prefix == 'history' else 'pl-recent-latest-point')
 
             curve(ax, history_x, history_y, lower, upper, 'history', 20, band_x=x)
