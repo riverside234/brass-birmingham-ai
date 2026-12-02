@@ -27,6 +27,8 @@ With --continue, prefer the g6190 restart when its committed state exists,
 then the g4970 beta restart. Otherwise the default is the g1190 restart.
 The in-place g7119 restart stays in the g6190 run. Its checkpoint-only
 transition is skipped when selecting training reports and marked in the manifest.
+When training weights are consolidated into the run, the import receipt is
+exported with the committed state.
 Use --run to choose a run explicitly.
 Fresh-start provenance comes from the seed receipt in committed state. A
 previous report can supply the exact SHA-256-matched seed manifest when the
@@ -594,6 +596,8 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
 
     add(state_path, 'state.json', 'Committed configuration, lineage and progress', expected=True)
     require(files['state.json'][1] == state_bytes, 'Run advanced during export; retry')
+    import_receipt = Path('.retention/imported-dependencies.json')
+    add(run / import_receipt, import_receipt, 'Checkpoint dependency imports into this run')
     seed=state.get('signature',{}).get('config',{}).get('fresh_selfplay_seed')
     if seed is not None:
         path,recovered=seed_report_source(root,run,state,seed,warnings,provenance_bindings)
