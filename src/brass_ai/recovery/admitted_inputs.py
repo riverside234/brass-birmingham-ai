@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from collections.abc import ItemsView,ValuesView
 import hashlib
 import json
+from operator import index as _index
 from brass_ai.learning.batching import Request
 
 
@@ -39,26 +40,40 @@ class OwnedTree:
 
     Source dictionaries/lists must have no external writable aliases. General
     callers continue to use the eager detached freeze() boundary.
+
+    g7258: each owned container caches its own frozen children (`_children`, by key or index) and nothing points
+    back up. The tree-wide cache (id -> (source, frozen)) and every node's reference to its tree made each sealed
+    game one reference cycle: a dropped game, with every decoded row (about 900 objects per read row on the b03
+    fixture), waited for the iteration's full GC pass (3.7M cyclic objects per iteration on the lab). Repeated
+    access through the same container still returns the same frozen child.
     """
-    def __init__(self):self.values={}
-    def freeze(self,value):
-        if type(value) not in (dict,list):return _freeze(value)
-        saved=self.values.get(id(value))
-        if saved is not None:
-            if saved[0] is not value:raise TypeError('Owned JSON identity changed')
-            return saved[1]
-        frozen=(OwnedDict if type(value) is dict else OwnedList)(value,self)
-        self.values[id(value)]=(value,frozen)
-        return frozen
+    def freeze(self,value):return _owned(value)
+
+
+def _owned(value):
+    kind=type(value)
+    if kind is dict:return OwnedDict(value)
+    if kind is list:return OwnedList(value)
+    return _freeze(value)
+
+
+def _child(children,key,value):
+    """`value`'s frozen form, cached in its container's `children` under `key`."""
+    kind=type(value)
+    if kind is not dict and kind is not list:return _freeze(value)
+    frozen=children.get(key)
+    # setdefault is one step under the GIL: concurrent readers get the same child.
+    if frozen is None:frozen=children.setdefault(key,OwnedDict(value) if kind is dict else OwnedList(value))
+    return frozen
 
 
 class OwnedDict(FrozenDict):
-    __slots__=('_owner',)
-    def __new__(cls,value,owner):
-        result=dict.__new__(cls);dict.update(result,value);object.__setattr__(result,'_owner',owner);return result
-    def __init__(self,value,owner):pass
+    __slots__=('_children',)
+    def __new__(cls,value):
+        result=dict.__new__(cls);dict.update(result,value);object.__setattr__(result,'_children',{});return result
+    def __init__(self,value):pass
     def __iter__(self):return dict.__iter__(self)
-    def __getitem__(self,key):return self._owner.freeze(dict.__getitem__(self,key))
+    def __getitem__(self,key):return _child(self._children,key,dict.__getitem__(self,key))
     def get(self,key,default=None):return self[key] if key in self else default
     def items(self):return ItemsView(self)
     def values(self):return ValuesView(self)
@@ -68,15 +83,18 @@ class OwnedDict(FrozenDict):
 
 
 class OwnedList(FrozenList):
-    __slots__=('_owner',)
-    def __new__(cls,value,owner):
-        result=list.__new__(cls);list.extend(result,value);object.__setattr__(result,'_owner',owner);return result
-    def __init__(self,value,owner):pass
-    def __iter__(self):return (self._owner.freeze(x) for x in list.__iter__(self))
+    __slots__=('_children',)
+    def __new__(cls,value):
+        result=list.__new__(cls);list.extend(result,value);object.__setattr__(result,'_children',{});return result
+    def __init__(self,value):pass
+    def __iter__(self):
+        children=self._children
+        return (_child(children,i,x) for i,x in enumerate(list.__iter__(self)))
     def __reversed__(self):return (self[i] for i in range(len(self)-1,-1,-1))
     def __getitem__(self,key):
         if isinstance(key,slice):return FrozenList(self[i] for i in range(*key.indices(len(self))))
-        return self._owner.freeze(list.__getitem__(self,key))
+        value=list.__getitem__(self,key);index=_index(key)
+        return _child(self._children,index+len(self) if index<0 else index,value)
     def copy(self):return list(self)
     def __add__(self,other):return list(self)+(list(other) if type(other) is OwnedList else other)
     def __radd__(self,other):return other+list(self)

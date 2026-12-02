@@ -68,15 +68,27 @@ def _configure(key, history, sources):
     return key
 
 
-def _prepare(key, expected, rows):
+def _line(row):
+    """The label shard's encoding of one row (teacher_buffer.publish); None leaves it to the trainer (and its error)."""
+    try:
+        return json.dumps(row, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    except ValueError:
+        return None
+
+
+def _prepare(key, expected, rows, raw=False):
+    """``raw``: ``rows`` is the turn's whole metadata frame, the bytes the trainer itself parsed (g7258)."""
     from brass_ai.recovery.teacher_labels import prepare_indexed
     require(key in _sessions, 'Teacher row session is not configured')
     history, sources = _sessions[key]
     began = time.perf_counter()
-    accepted, rejected = prepare_indexed(json.loads(rows), expected=expected, history=history,
+    parsed = json.loads(rows)['rows'] if raw else json.loads(rows)
+    # g7258: encoded before validation can touch the private rows; only accepted rows' lines go back.
+    lines = [_line(row) for row in parsed]
+    accepted, rejected = prepare_indexed(parsed, expected=expected, history=history,
                                          admitted_sources=sources, encoder=_instance(), private=True)
     arrays = [(index, row.encoded.state, row.encoded.actions, row.encoded.stable_to_relative,
-               row.encoded.choice_ids, row.encoded.feature_version) for index, row in accepted]
+               row.encoded.choice_ids, row.encoded.feature_version, lines[index]) for index, row in accepted]
     return arrays, rejected, time.perf_counter() - began
 
 
@@ -166,9 +178,15 @@ class RowSession:
             except FutureTimeout:
                 continue
 
-    def prepare(self, identity, expected, rows):
-        """Accepted LabelRows over the caller's own frozen rows and rejection counts; None if helpers died."""
+    def prepare(self, identity, expected, rows, *, raw=None):
+        """Accepted LabelRows over the caller's own frozen rows and rejection counts; None if helpers died.
+
+        g7258 ``raw``: the turn's metadata frame exactly as the caller parsed it into ``rows``; the helper parses
+        those bytes itself instead of the trainer encoding the rows again. Each accepted row comes back with its
+        label-shard line (canonical_inputs.attach_row), so publication does not encode it on the trainer.
+        """
         from brass_ai.learning.features import Encoded
+        from brass_ai.recovery.canonical_inputs import attach_row
         from brass_ai.recovery.teacher_labels import LabelRow
         if self.unavailable:
             return None
@@ -176,8 +194,11 @@ class RowSession:
         began = time.perf_counter()
         try:
             self._wait(self.configured[index])
-            payload = json.dumps(list(rows), separators=(',', ':'))
-            future = self.pool.executors[index].submit(_prepare, self.key, dict(expected), payload)
+            if raw is not None:
+                future = self.pool.executors[index].submit(_prepare, self.key, dict(expected), bytes(raw), True)
+            else:
+                payload = json.dumps(list(rows), separators=(',', ':'))
+                future = self.pool.executors[index].submit(_prepare, self.key, dict(expected), payload)
             arrays, rejected, spent = self._wait(future)
         except (BrokenProcessPool, RuntimeError) as error:
             if isinstance(error, RuntimeError) and not isinstance(error, BrokenProcessPool) and \
@@ -186,9 +207,11 @@ class RowSession:
             self._broken()
             return None
         accepted = []
-        for position, state, actions, mapping, ids, version in arrays:
+        for position, state, actions, mapping, ids, version, line in arrays:
             for array in (state, actions, mapping):
                 array.setflags(write=False)
+            if line is not None:
+                attach_row(rows[position], line)
             accepted.append(LabelRow(rows[position], Encoded(state, actions, mapping, tuple(ids), version)))
         with self.lock:
             self.metrics['turns'] += 1

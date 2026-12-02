@@ -37,12 +37,20 @@ and every iteration again while the last pass found more than GARBAGE_PER_ITERAT
 since the one before. In between the heap stays frozen with young passes only, as in the tail after collection,
 and the next collection start refreezes it; cyclic garbage from those iterations waits for the next full pass.
 
+g7258: the lab still freed 3.7M cyclic objects per iteration, so the pass ran every iteration (12-16 s). Each
+sealed game was one cycle: its OwnedTree cached every frozen child and every child pointed back at the tree
+(admitted_inputs). Owned containers now cache their own children and nothing points back up, so a dropped game is
+freed by reference counting and the pass falls back to every FULL_EVERY iterations. A pass that could not run
+because another thread was inside a collection (gc.collect() then returns 0 at once) is retried, and is no longer
+read as "no garbage" (g7254 froze four iterations of cyclic garbage that way).
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
 from collections import Counter
 import gc
 import os
+import threading
 import time
 
 from brass_ai.learning.contracts import require
@@ -79,6 +87,31 @@ def full_every():
     value = os.environ.get(FULL_EVERY_SWITCH, str(FULL_EVERY))
     require(value.isdigit() and 1 <= int(value) <= 20, FULL_EVERY_SWITCH + ' must be an integer from 1 to 20')
     return int(value)
+
+
+BUSY_RETRIES = 50  # 20 ms apart: one second at most while another thread finishes its collection
+
+
+def _full_pass():
+    """(unreachable, attempts) of one full pass, or (None, attempts) if none could run.
+
+    g7258: CPython's gc.collect() returns 0 at once, without a pass, while another thread is inside a collection
+    (its finalizers can release the GIL). At g7254 that read as "no cyclic garbage", the cadence went to every 5
+    iterations, and four iterations of 3.7M cyclic objects each were frozen into the heap (13.9M -> 23.4M frozen).
+    A pass ran only if this thread saw its own full collection end (gc.callbacks run in the collecting thread).
+    """
+    me = threading.get_ident(); ended = []
+    def callback(phase, info):
+        if phase == 'stop' and info.get('generation') == 2 and threading.get_ident() == me: ended.append(True)
+    gc.callbacks.append(callback)
+    try:
+        for attempt in range(1, BUSY_RETRIES + 1):
+            unreachable = gc.collect()
+            if ended: return unreachable, attempt
+            time.sleep(.02)
+        return None, BUSY_RETRIES
+    finally:
+        gc.callbacks.remove(callback)
 
 
 def settle():
@@ -165,10 +198,16 @@ class Window:
                         full_collection=dict(seconds=0., ran=False, unreachable=None, iterations_since_full=self.since_full,
                                              next_full_in=every - self.since_full))
         settle()
-        began = time.perf_counter(); unreachable = gc.collect()
+        began = time.perf_counter(); unreachable, attempts = _full_pass()
+        if unreachable is None:
+            # g7258: another thread was still inside a collection, so no pass ran; keep the schedule for the next one.
+            return dict(contract=ITERATION_CONTRACT, after_collection=after, scope=scope,
+                        full_collection=dict(seconds=time.perf_counter() - began, ran=False, reason='collector_busy',
+                                             attempts=attempts, unreachable=None, iterations_since_full=self.since_full,
+                                             next_full_in=1))
         per_iteration = unreachable / self.since_full
         full = dict(seconds=time.perf_counter() - began, ran=True, unreachable=unreachable, iterations=self.since_full,
-                    unreachable_per_iteration=per_iteration)
+                    unreachable_per_iteration=per_iteration, attempts=attempts)
         self.every_iteration = per_iteration > GARBAGE_PER_ITERATION; self.since_full = 0
         full['next_full_in'] = 1 if self.every_iteration else every
         return dict(contract=ITERATION_CONTRACT, after_collection=after, full_collection=full, scope=scope)

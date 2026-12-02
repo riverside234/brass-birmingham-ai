@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "fd3f1b7240e37ddf8c565d72030262c382d3101ad99740fa3d77800a5d94a46b",
+  "execution_implementation": "df940ca78f3d1b1ef4ec8e967d94ec58215905c4113e7d4ab86da867f49cb345",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -54,7 +54,7 @@
     },
     "src/brass_ai/recovery/admitted_inputs.py": {
       "before": "47aec3397f698def017fec3653d15c757fc317279227470f30d1e5077afad750",
-      "after": "5e18bcdc4bcbb506418b6284c2dd59f081ceb443679dce04d8b1c876b27b562d"
+      "after": "ee877fcf6bcceac49044bbd54eaf5abad663af0cbdf43c4b14d289cf8a69e46f"
     },
     "src/brass_ai/recovery/automatic_training.py": {
       "before": "38046abd8f653f6b12f87f2f4747899b0cc565fbc4ae0ac4edb8cd15fee37df3",
@@ -298,7 +298,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher.py": {
       "before": "2fa41cbf32b1bdfb21e4f92c7a755119ea011e38a01727dd099352f7cb0a93fb",
-      "after": "850ac61b361e689fc08f0e5ea35df5b9d73f8d7d9a677aea970a94f7fbfbb19d"
+      "after": "bb8c4eaa4b1f341df15fb5ea34ce2ce6e2825cd4a06a753054cbbf3a27d97897"
     },
     "src/brass_ai/rust_backend/lab_teacher_activation.py": {
       "before": null,
@@ -306,7 +306,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher_finalization.py": {
       "before": "1719b9dc55148b22bc4cab0e4ce2630f0e4ffd0003f776ed1d0de72b50a6d5a8",
-      "after": "f7a45a997550c11deb7321cbef2221cc17d07073195449d34325ffeafc9117aa"
+      "after": "2b19882dad7ca7ff8181e5a612ab6e55a43aa709f8f731efc47b0525e5a96bb4"
     },
     "src/brass_ai/rust_backend/lab_teacher_overlay.py": {
       "before": "44914835c17e109063a5b181a3293e78195f04ecd3d8e1e014dcface60de804e",
@@ -542,7 +542,7 @@
     },
     "src/brass_ai/recovery/teacher_buffer.py": {
       "before": "5268e0099a3432fab6597d8dd23e2dccc77d2d7d2e46a1bc7bcbeb2d5704a7d0",
-      "after": "d74fda9496fc10af40471d4534d98ede2083caf7aad42acb70c4740de969453d"
+      "after": "c48d5709f76e76eb45695429d6723994b9e51f788bf6feacb6843550d5a3d14e"
     },
     "src/brass_ai/recovery/opening_objective.py": {
       "before": "546bdc056740e125ce592adf2448efc51d0c72d313b2ae14fffb94c0edb6c059",
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "02c941890e5944d3f212ac3be933f36df45419fa6080c0ea10f9e629b3015f2a"
+      "after": "ef62b65e6667ba7e4ecac80a95be2419696d679faad6c2d7e32168509936851f"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -830,7 +830,7 @@
     },
     "src/brass_ai/recovery/canonical_inputs.py": {
       "before": "75575fe275cc8e2178f8b574bf43384d6863cfbee0862b9444f11aea43b8531f",
-      "after": "10d1741b7b6a71a8dd04762165f3dc48645d34e6164dc954559e053312688051"
+      "after": "aca9a311e44075e008036fe97ff476e603361bddbdbd7c64fe44a23a934e962e"
     },
     "src/brass_ai/step5/exit_guard.py": {
       "before": null,
@@ -963,6 +963,10 @@
     "tests/Recovery/test_g7160_readmission.py": {
       "before": null,
       "after": "4c061ae00a2317bd7510ee18c2b74f1062ee3812d294ab2f46cd9a437b50c1d8"
+    },
+    "src/brass_ai/rust_backend/lab_teacher_rows.py": {
+      "before": "a756194b97acbbc84478f798f9a6ff2bd91ba46107272041d24492eee725c712",
+      "after": "faac199af79b54118a727641bc3a6ef7831b45a26ff08b17f10d19923d67f13f"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1433,6 +1437,11 @@
       "implementation": "7f3d8980a8379a715efa2b0702a6e1fe12b52c46549da2b547e833a3a4996df2",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "84eaf640235f16a7de1d52986dbce10827890adca36b37720a90b808e27f7c2c"
+    },
+    {
+      "implementation": "fd3f1b7240e37ddf8c565d72030262c382d3101ad99740fa3d77800a5d94a46b",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "3bf1f373c1eae7b56509c8fece4ca922baf2e3529532f0fce75317d938a94e66"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1938,6 +1947,10 @@
   },
   "g7160_readmission": {
     "scope": "--readmit-g6890 (scripts/continue-rust-g6190.py, once, at the committed generation; the user's request at g7160) runs pool_readmission.prepare before the trainer: source-generation-006890 (removed from the history pool by the g7119 restart) rejoins it from its rating record. Its probabilities on the committed distinctness probe are computed once (one load and forward pass) and stored; pool_distinctness.readmit (contract self-play-pool-readmission/1.0.0) admits it at the PFSP prior without the health, distinctness or strength gates, built as the strength route builds a member (import record kept, generation -80), after the unchanged eviction rule (PL top-3 and the two newest protected) removes one member of the full pool, so the capacity stays 16; config, other rates, health window, threshold and clock unchanged (event kind readmission, route user). state.json gets the pool, the pool_readmissions record and the population (weights copied in by retention.update_population); state-before-readmission-gN.json keeps the old state. Until the next commit, resume.prepare_opponent_pool accepts the pool through pool_readmission.replayed, which replays the readmission from that backup and the stored files and must reproduce the receipt and digest.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7258_gc_cycles_and_teacher_seal": {
+    "scope": "Code-only; no recipe or config change, the same rows, labels, shard bytes and weights. (1) Sealed games without reference cycles: an owned (lazily frozen) JSON container caches its own frozen children instead of one tree-wide cache that every child pointed back to, so a dropped game is freed by reference counting; the lab made 3.7M cyclic objects per iteration that way, which kept the full GC pass at every iteration (12-16 s). With little cyclic garbage the existing cadence runs it every 5 iterations. (2) The full pass retries while another thread is inside a collection (gc.collect() then returns 0 without a pass) and, if it still cannot run, reports collector_busy and stays due; g7254 had read that as no garbage and frozen four iterations of it. (3) Teacher label shards: each turn metadata frame goes to the row helper as the bytes the trainer parsed (no re-encoding on the trainer), and the helper returns the canonical shard line of every accepted row, so TeacherBuffer.publish joins lines instead of encoding 1,548 rows with full views on the trainer thread during the ordinary tail; the first carried line of each shard is checked against the trainer encoding.",
     "qualified_implementation_unchanged": true
   }
 }

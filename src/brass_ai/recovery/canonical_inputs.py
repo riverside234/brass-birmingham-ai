@@ -127,6 +127,31 @@ def attach(view, choices, view_bytes, choices_bytes):
     return saved
 
 
+@dataclass(frozen=True)
+class CanonicalRow:
+    """g7258: the exact `dumps` bytes of one immutable row, held by the frozen row itself.
+
+    A teacher row's helper process (lab_teacher_rows) parses the very bytes the trainer parsed, so its encoding of
+    the row is the trainer's own; the label shard then concatenates these lines instead of encoding every row and
+    its whole view again on the trainer, in the ordinary tail of collection. Never an actor Admission.
+    """
+    row_id: int
+    line: bytes
+
+
+def attach_row(row, line):
+    """Record `line` as the canonical encoding of the deeply frozen dict `row`; False if `row` cannot hold it."""
+    if type(row) is not FrozenDict or type(line) is not bytes or getattr(row, '_admission', None) is not None: return False
+    object.__setattr__(row, '_admission', CanonicalRow(id(row), line))
+    return True
+
+
+def row_line(row):
+    """`dumps(row)` as recorded by attach_row for this exact row object, or None."""
+    saved = getattr(row, '_admission', None) if type(row) is FrozenDict else None
+    return saved.line if type(saved) is CanonicalRow and saved.row_id == id(row) else None
+
+
 def receipt(view, choices):
     if type(view) is not FrozenDict or type(choices) is not FrozenList: return None
     saved = getattr(view, '_admission', None)

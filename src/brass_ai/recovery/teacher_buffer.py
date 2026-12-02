@@ -16,6 +16,22 @@ CONTRACT = 'teacher-label-buffer/1.0.0'
 OWNER = dict(contract=CONTRACT, purpose='policy-only search-v1 labels')
 
 
+def shard_content(rows):
+    """The shard's bytes: one json.dumps(row, sort_keys=True, separators=(',', ':'), allow_nan=False) line per row.
+
+    g7258: a row prepared in a teacher row helper carries that line already (canonical_inputs.row_line, encoded by
+    the helper from the bytes the trainer parsed), so the trainer only joins them. Encoding 1,548 rows with full
+    views here took most of the 5-7 s train-shard seal, on the trainer thread while the ordinary games finish.
+    Other rows are encoded as before; the first carried line is checked against the trainer's own encoding.
+    """
+    from .canonical_inputs import dumps, row_line
+    lines = [row_line(r.row) for r in rows]
+    first = next((i for i, line in enumerate(lines) if line is not None), None)
+    if first is not None:
+        require(lines[first] == dumps(rows[first].row), 'Teacher row encoding differs from its helper line')
+    return b''.join((dumps(r.row) if line is None else line) + b'\n' for r, line in zip(rows, lines))
+
+
 def slim(row, *, detach=False):
     """What training reads after admission: the label and its encoded inputs.
 
@@ -84,8 +100,7 @@ class TeacherBuffer:
                     and r.label['model_id'] == model_id and r.label['reward_id'] == reward_id for r in rows),
                 'Teacher shard lineage differs')
         require(len({r.identity for r in rows}) == len(rows), 'Duplicate teacher shard rows')
-        content = ''.join(json.dumps(r.row, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n' for r in rows)
-        data = gzip.compress(content.encode('utf-8'), mtime=0, compresslevel=1)
+        data = gzip.compress(shard_content(rows), mtime=0, compresslevel=1)
         import hashlib
         receipt = dict(contract=CONTRACT, path=f'teacher-labels/generation-{generation:06d}-{split}.jsonl.gz',
             generation=generation, split=split, rows=len(rows), model_id=model_id, reward_id=reward_id,
