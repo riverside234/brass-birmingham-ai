@@ -280,3 +280,14 @@ Found while testing the g7258 GC and teacher-seal changes; they fail the same wa
 | `test_teacher_rows.Prefetch.test_only_the_previous_critic_files_are_read_ahead` | `KeyError: 'bytes'` (in `ppg_replay.py`) | Fixture receipt lacks a field the prefetch now reads; not analysed further |
 | `test_collector_performance_tail.Bindings.test_known_arrays_skip_selector_walks_and_hash_once_per_dataset` | `KeyError: 'array_hashes_executed'` | Counts a per-row hash that g6120 removed (no SHA-256 on own data) |
 | `test_collection_overlap.Window.test_mixed_scale_shards_survive_reopen_and_aging` | `ValueError: Incompatible or mixed-version encoded features; explicitly re-encode raw data` | Fixture features from an older feature version; not analysed further |
+
+## Anchor-group probe fixture and rating-validation failures on unmodified HEAD (found 2026-12-02, still in the tree)
+
+Found while testing the g7536 cleanup, publication and GC changes; they fail the same way with those changes stashed (HEAD 795eda47).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_anchor_group_gate.ProbeGroups.test_empty_and_unmapped_rows_are_visible_and_not_relabelled` | `AttributeError: 'ProbeFixture' object has no attribute 'device'` (in `review_metrics.py`) | Fixture predates the probe's device field; not analysed further |
+| `test_anchor_group_gate.ProbeGroups.test_weighted_means_masks_mixture_no_extra_forwards_or_rng` | `AttributeError: 'ProbeFixture' object has no attribute 'device'` (in `review_metrics.py`) | Fixture predates the probe's device field; not analysed further |
+| `test_anchor_group_gate.ProbeGroups.test_ordinary_reader_compaction_preserves_rounds_for_the_real_probe` | `KeyError: 'revision'` (in `ingress._prepare_inner`) | Fixture rows lack `view.context.revision`, which the compact rows now keep |
+| `test_collection_throughput.RatingValidation.test_parallel_completion_order_keeps_exact_serial_rows_and_checks_receipts` | `AssertionError: ValueError not raised` | Expects a receipt check that a later change removed; not analysed further |

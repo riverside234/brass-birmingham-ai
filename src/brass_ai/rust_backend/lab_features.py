@@ -57,6 +57,23 @@ def read_bytes(path):
     return data
 
 
+COMPRESSION_LEVEL=1
+
+
+def _savez(out,compressed,**arrays):
+    """np.savez, or np.savez_compressed's archive (the same members and .npy bytes) at zlib level 1 (g7536).
+
+    The publisher's feature cache (about 15-35 MB of float32 per game) took 96 ms per game at numpy's default level
+    6; level 1 is about a third faster for an archive about 2.5 times larger (well under 1 MB per game). Readers
+    inflate either level."""
+    if not compressed:return np.savez(out,**arrays)
+    import zipfile
+    with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=COMPRESSION_LEVEL) as archive:
+        for name,value in arrays.items():
+            with archive.open(name+'.npy','w',force_zip64=True) as stream:
+                np.lib.format.write_array(stream,np.asanyarray(value),allow_pickle=False)
+
+
 def pack(games, replay_sha256, *, compressed=True, _owned=False, hashed=True):
     """``hashed=False`` (g6120): a transient part archive, read once by its own publisher, carries no data hash."""
     from brass_ai.recovery.replay_binding import GameBinding,checked_encoded,count
@@ -105,8 +122,7 @@ def pack(games, replay_sha256, *, compressed=True, _owned=False, hashed=True):
         require(all(np.isfinite(a).all() for a in (states,actions,seats)),'Non-finite feature arrays')
         check_action_selectors(actions)
     count('pack_finite_reused' if sealed else 'pack_finite_executed')
-    (np.savez_compressed if compressed else np.savez)(out,
-        states=states,actions=actions,
+    _savez(out,compressed,states=states,actions=actions,
         offsets=np.cumsum([0]+[len(e.choice_ids) for e in arrays]),
         seats=seats)
     raw=out.getvalue();require(len(raw)<=LIMIT,'Feature archive exceeds bound')

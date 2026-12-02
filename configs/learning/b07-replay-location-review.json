@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "8649512d279180bd331ed7a1755d82d63e18bb3e45112faf6f9ac6124ddc07dd",
+  "execution_implementation": "5bca8255f5eb9164dec414ce1342f88bb119e13f4602980e1bc78bc619654cfc",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -106,7 +106,7 @@
     },
     "src/brass_ai/recovery/ingress.py": {
       "before": "f6aa8c4c07220aea239da3aac78cd0361b4fdb937746d0e6b98b320c1d755533",
-      "after": "bcad7cc95868a3ab23049b063f16dc1bab322d938449a8d52ac98e753cf44fc2"
+      "after": "8d38ac929e37eff11486d751aede15c91216b6e972917852f0b2254cbda4492d"
     },
     "src/brass_ai/recovery/inputs.py": {
       "before": "6927a6388be1dd9a93f0aecc8a4551d58563250b69197a4a17f0af23804b22b3",
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "c852e39f0346e2483112398080e2e72c75b592c2ea0fbcc9999605b425c762be"
+      "after": "d33b2636214c0d175942930d3fa99245710eb9941162b64963ed04bdcaa267ca"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -150,7 +150,7 @@
     },
     "src/brass_ai/recovery/retention.py": {
       "before": "793f94de15f8fa10a57cd6fd8db33e9a1798a098e8abd5d476f8e043a3de3536",
-      "after": "f210cfc7cc2d794783185f004b459f58e033caac6664b9bd8862bf8db93e916d"
+      "after": "25c248573b540c0933ae81b34cecc6820226812190bf95a7daefbfd0e6f67851"
     },
     "src/brass_ai/recovery/search_value_config.py": {
       "before": "02ffa1057fc4c9f8f095875682865f2fcd47741aa6e92616aedf9bc290ef1dc7",
@@ -250,7 +250,7 @@
     },
     "src/brass_ai/rust_backend/lab_delta.py": {
       "before": null,
-      "after": "d0e9d500236c57527ae115a30f50f8d9351926f30d538fe0ceb332bc6755d0f3"
+      "after": "28b10b52e3aa4dc9166f4a61b9926bf24b277d81907c6bb8d62dd0a826a2375d"
     },
     "src/brass_ai/rust_backend/lab_families.py": {
       "before": "a3ee17f38fbd524785ff41450eda6cdfb1f829b469b586777cf5d681863e27d8",
@@ -258,7 +258,7 @@
     },
     "src/brass_ai/rust_backend/lab_features.py": {
       "before": "c763fb68343ed383be22ce42f13ce0e606ab235254c275e6a36b187cba393b84",
-      "after": "8f9f03da0ac183a99bcf11bf616e50edcbee685ae2af9a7bf1b0382906c735cf"
+      "after": "31852bc3bbb6764c3ad0a8f2407d4665ecf4d26ad3ea488239429bbd45defe20"
     },
     "src/brass_ai/rust_backend/lab_paths.py": {
       "before": null,
@@ -274,7 +274,7 @@
     },
     "src/brass_ai/rust_backend/lab_pool.py": {
       "before": "1561e48d93b258d57511f4c79e6b0e5de98baedbc9dda0b1cfe325ec57af22f1",
-      "after": "6978cb5def9e411401fafb8a641ddea22a73b26057a548f25ae92c010238a36a"
+      "after": "be6f97c4dda7a4acaed7904c4f34eb5991f15d9168ec3129b7121bf0485c360f"
     },
     "src/brass_ai/rust_backend/lab_replay_compat.py": {
       "before": null,
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "ef62b65e6667ba7e4ecac80a95be2419696d679faad6c2d7e32168509936851f"
+      "after": "be0b6a3fe2099cb6d432b50acb1f419422ba237b29ad4e4eec542202038206fe"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -975,6 +975,10 @@
     "tests/Recovery/test_g7272_teacher_cotton_off.py": {
       "before": null,
       "after": "a649dba1525e9a3ef7e897bbed59d2db3aac2deca6e258c016d32f34d1a3e7d7"
+    },
+    "src/brass_ai/recovery/run_imports.py": {
+      "before": null,
+      "after": "1022fc87eb4ed842014fc736e0f82211445ee2cf5468e95d7bde8687996c612d"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1455,6 +1459,11 @@
       "implementation": "df940ca78f3d1b1ef4ec8e967d94ec58215905c4113e7d4ab86da867f49cb345",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "93339a49df584fac21661954b15e3455211a7260d1f19d341f8f79bcc1554263"
+    },
+    {
+      "implementation": "8649512d279180bd331ed7a1755d82d63e18bb3e45112faf6f9ac6124ddc07dd",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "574f5d377fc1d5b2fd2da85dd1a64d96dc513254c980ff4c2a1ec4a1a9d35a96"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1968,6 +1977,10 @@
   },
   "g7272_teacher_cotton_off": {
     "scope": "--teacher-cotton-off (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.py prepare, once at a committed generation after the g7119 restart) adopts training_revision_g7272 (block g7272_teacher_cotton_off, contract training-revision-g7272/1.0.0): teacher_phase.plan_jobs plans no cotton table in the teacher's training or held-out search games (training_revision_g7272.no_cotton_tables), so every job carries the standard exploration block the other 9 in 10 tables already had; the g7119 block, its cotton settings and the teacher buffer identity are unchanged, so the labels and the teacher beta stay. config.py validates the block after the g7119 restart; lab_shadow_config peels it innermost and adopts it forward only (training_revision_g7272.project). No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7536_cleanup_publication_and_gc": {
+    "scope": "Code-only; no recipe or config change, the same rows, labels, weights and replay bytes (feature caches are compressed at zlib level 1, same arrays). (1) GC: every iteration made 3.7M cyclic objects because the replay ingress StreamingCollection kept each shard sealing future with a done-callback over itself, so all prepared PPO rows of an iteration were one reference cycle and only the full pass freed them (the g7258 owned-tree fix did not change the lab count). The callback now refers only to the parts it updates and the futures are dropped when the collection closes; with little cyclic garbage the full pass runs every 5 iterations. The second pass of a process that still finds high garbage reports a once-only type census, and every iteration reports a process snapshot (threads, child processes, open files, resident memory, allocator blocks, glibc heap) for process-age drift. (2) Cleanup: the trainer scheduled cleanup reads only its own run plus the outside pins its process records once at its first cleanup (scope run and outside together pin what the scan of every run pins); manifests that name no file are not parsed (the 60 MB rating archive); history checkpoints that are not on disk skip the per-path checks; size-verified cleanups journal in one batch. (3) Run imports: at each start, after the startup rating slots, the weights the live state names in other runs (rating agents and the seed baseline) are hard-linked or copied into population/ with their sha256 checked, and every live reference follows them; records keep their paths. (4) Publication: the decoder encodes each view from the fields it changed (history from its events bytes), publisher and reader results skip compact_metadata because the pickle detaches them, and the feature cache uses zlib level 1.",
     "qualified_implementation_unchanged": true
   }
 }

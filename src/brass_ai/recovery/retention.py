@@ -23,7 +23,17 @@ from .config import RETENTION,POPULATION
 # Journal a bounded group of file intents before touching any of its bytes.
 # Crash recovery checks each path/hash independently, as with one-file receipts.
 JOURNAL_BATCH=512
+# g7536: a size-verified (automatic zero-hour) cleanup hashes nothing per batch, so its batches only bound how many
+# journal rewrites (each the whole manifest, about 2 MB for 6.4k files) the move and the purge make.
+SIZE_JOURNAL_BATCH=8192
 AUTO_EVERY_ITERATIONS=5
+# g7536: the trainer's cleanup reads only its own run (scope 'run'); what other runs and experiments pin inside it
+# is read once per trainer process, at its first scheduled cleanup (scope 'outside'), into this receipt.
+OUTSIDE_PINS='outside-pins.json'
+OUTSIDE_CONTRACT='retention-outside-pins/1.0.0'
+SCOPES=('all','run','outside')
+# A JSON file whose text has none of these cannot name a file the scan pins or follows.
+_PATH_ENDS=tuple(suffix.encode()+b'"' for suffix in ('.pt','.jsonl.gz','.jsonl','.npz','.json','.svg'))
 
 
 def link(path):
@@ -154,16 +164,85 @@ def feature_sidecars(path):
         for version in ('','-v2','-v3','-v4') for ext in ('npz','json'))
 
 
-def references(root,run):
+def references(root,run,*,scope='all'):
+    """Pins inside `run` from the control files of `scope` (g7536):
+
+    - 'all': every control file under artifacts/ (every run's state.json, unfinished or formal specs, pins) and the
+      dataset and model manifests, as before;
+    - 'run': the control files inside the run, plus what other runs and experiments pinned inside it when this
+      trainer process recorded them (the 'outside' receipt, .retention/outside-pins.json);
+    - 'outside': the control files outside the run and the dataset and model manifests only.
+
+    Each follows every manifest its control files name, wherever it is, so 'run' and 'outside' together pin what
+    'all' pins. The trainer's own scheduled cleanup uses 'run': it no longer reads the other runs' state files and
+    what they name (their rating archives among them) at every pass.
+    """
+    require(scope in SCOPES,'Unknown retention reference scope')
     # Other owned runs can retire their control directories after enumeration.
     # Rebuild the complete graph on that race instead of silently dropping an
     # unread dependency or aborting training after an otherwise valid commit.
     # Persistent missing inputs still fail closed; never delete from a partial
     # graph and never reuse an earlier pass's pins.
     for attempt in range(3):
-        try:return _references(root,run)
+        try:return _references(root,run,scope)
         except FileNotFoundError:
             if attempt==2:raise
+
+
+def outside_pins_path(run):
+    return Path(run)/'.retention'/OUTSIDE_PINS
+
+
+# g7536: the runs whose outside pins this process has recorded (run -> summary of the record).
+_recorded={}
+
+
+def record_outside_pins(root,run):
+    """g7536: once per trainer process, what other runs, experiments and dataset or model manifests pin inside this
+    run (at its first scheduled cleanup, so a short run that never cleans up does not read them).
+
+    The trainer's scheduled cleanups then read only their own run and this receipt. A run or experiment that starts
+    using a file of this run while it trains is seen at the next trainer start; until then it should copy the file,
+    or put a pins.json naming it inside this run (pins.json files inside the run are read at every cleanup).
+    """
+    root,run=owned(root,run);began=time.perf_counter()
+    pins=references(root,run,scope='outside')
+    path=safe(run,outside_pins_path(run))
+    write_json(path,dict(format=OUTSIDE_CONTRACT,created=time.time(),pid=os.getpid(),
+        pins={p.relative_to(run).as_posix():reason for p,reason in sorted(pins.items())},
+        scope='Files inside this run pinned by control files outside it, read once per trainer process'),compact=True)
+    _recorded[run]=dict(pins=len(pins),seconds=time.perf_counter()-began,receipt=path.relative_to(root).as_posix())
+    return _recorded[run]
+
+
+def _outside_pins(run):
+    path=safe(run,outside_pins_path(run))
+    data=read(path)
+    require(data.get('format')==OUTSIDE_CONTRACT and type(data.get('pins')) is dict
+            and data.get('pid')==os.getpid(),'Outside pins were not recorded by this trainer process')
+    return {safe(run,run/relative):'outside: '+reason for relative,reason in data['pins'].items()}
+
+
+def _scoped(scope):
+    return {} if scope=='all' else dict(scope=scope)
+
+
+def automatic_scope(run):
+    """'run' once this process recorded the run's outside pins, else 'all' (g7536)."""
+    return 'run' if Path(run) in _recorded else 'all'
+
+
+def _read_manifest(source):
+    """A referenced manifest's data, or None if its text names no file the scan pins or follows (g7536: the run's
+    rating archive is a 60 MB JSON of game outcomes, parsed and walked at every cleanup for nothing)."""
+    data=Path(source).read_bytes()
+    if not any(end in data for end in _PATH_ENDS):
+        # Still refuse a truncated file, as parsing it would.
+        text=data.removeprefix(b'\xef\xbb\xbf').strip()
+        require(text[:1] in (b'{',b'[') and text[-1:]==(b'}' if text[:1]==b'{' else b']'),
+                'Unreadable retention manifest: '+str(source))
+        return None
+    return json.loads(data.decode('utf-8-sig'))
 
 
 def _under(path,base):
@@ -172,7 +251,7 @@ def _under(path,base):
     return path==base or path.startswith(base.rstrip(os.sep)+os.sep)
 
 
-def _references(root,run):
+def _references(root,run,scope='all'):
     """Small control files only. Historical reports do not pin every old replay."""
     from brass_ai.learning.paths import PassResolver
     pins={};control=[];quarantined={};opaque=set()
@@ -194,10 +273,13 @@ def _references(root,run):
                 if not original.exists() and stored.is_file():
                     require(matches(stored,entry),'Quarantined manifest changed')
                     quarantined[original]=stored
-    for directory in (root/'training/datasets',root/'training/models'):
-        if directory.exists(): control.extend((p,read(p),'dataset or model manifest') for p in directory.rglob('*.json'))
+    if scope!='run':
+        for directory in (root/'training/datasets',root/'training/models'):
+            if directory.exists(): control.extend((p,read(p),'dataset or model manifest') for p in directory.rglob('*.json'))
     artifacts=root/'artifacts'
-    inventory=controls(artifacts)
+    # g7536: the run's own control files, or every other one (references()).
+    inventory=controls(run) if scope=='run' else controls(artifacts)
+    if scope=='outside':inventory={k:[p for p in v if not _under(p,run)] for k,v in inventory.items()}
     for p in inventory['state.json']:
         if '.retention-trash' in p.parts: continue
         d=read(p)
@@ -258,12 +340,15 @@ def _references(root,run):
                 if resolved.suffix=='.json' and resolved not in visited and _under(resolved,root):
                     source=resolved if resolved.is_file() else quarantined.get(resolved)
                     if source is not None:
-                        visited.add(resolved);control.append((resolved,read(source),'referenced manifest'))
+                        visited.add(resolved);data=_read_manifest(source)
+                        if data is not None:control.append((resolved,data,'referenced manifest'))
     # Derived caches travel with their authoritative dataset/evidence source.
     for path,reason in list(pins.items()):
         if str(path).endswith('.jsonl.gz'):
             for derived in feature_sidecars(path):
                 pins[resolve(derived)]=reason
+    if scope=='run':
+        for path,reason in _outside_pins(run).items():pins.setdefault(path,reason)
     return pins
 
 
@@ -397,18 +482,36 @@ def preserve_available_companions(root,run,state):
         scope='All main state_dict heads retained. Exact companion bundles recovered only from available matching full generations; no fabricated historical weights. Old files remain immutable.')
 
 
+def _key(name):
+    return os.path.normcase(name)
+
+
+def _listing(directory):
+    """Every entry name directly in `directory`, of any kind (normcase on Windows)."""
+    with os.scandir(directory) as entries:return {_key(entry.name) for entry in entries}
+
+
+def _direct_child(path,prefix):
+    """The file name of a project-relative path directly in the run (`prefix` is the run's path and '/'), else None."""
+    if type(path) is not str or not path.startswith(prefix):return None
+    name=path[len(prefix):]
+    return name if name and name not in ('.','..') and '/' not in name and '\\' not in name else None
+
+
 def matches(path,entry):
     """A journal entry's bytes: its sha256, or its size where an automatic zero-hour cleanup recorded only that (g3658)."""
     return sha(path)==entry['sha256'] if entry.get('sha256') is not None else Path(path).stat().st_size==entry['bytes']
 
 
-def plan(root,run,config=RETENTION,*,_hash_entries=True,_observed=None):
+def plan(root,run,config=RETENTION,*,_hash_entries=True,_observed=None,scope='all'):
     root,run=owned(root,run);require(run.exists(),'Run does not exist')
     require(not active(run,allow_owner=True),'Cannot prune an active run')
     began=time.perf_counter()
-    pins=references(root,run);state_path=run/'state.json';state=read(state_path) if state_path.exists() else {}
+    # g7536: the scope keyword only when it is not the default, for callers that wrap references().
+    pins=references(root,run,**_scoped(scope));state_path=run/'state.json';state=read(state_path) if state_path.exists() else {}
     # g3658: the caller's purge of this plan reuses these pins, and the report times the scan.
-    if _observed is not None:_observed.update(pins=dict(pins),references_seconds=time.perf_counter()-began)
+    if _observed is not None:
+        _observed.update(pins=dict(pins),references_seconds=time.perf_counter()-began,reference_scope=scope)
     from .value_buffer import enabled as buffered_value
     require(not buffered_value(state.get('signature',{}).get('config',{})) or config['replay_rounds']>=2,
             'Two-iteration PPG requires at least 2 replay rounds, including manual cleanup')
@@ -454,7 +557,12 @@ def plan(root,run,config=RETENTION,*,_hash_entries=True,_observed=None):
         for e in state['history'][-config['resume_checkpoints']:]:
             path=project_path(root,e['path'])
             if path.is_relative_to(run): keep.add(path);reasons[path]='recent resume checkpoint'
+        # g7536: the history names every generation's checkpoint (7.5k at g7536), almost all deleted long ago; one
+        # listing of the run skips those directly in it that are not on disk (they could never be candidates).
+        present=_listing(run);prefix=run.relative_to(root).as_posix()+'/'
         for e in state['history'][:-config['resume_checkpoints']]:
+            name=_direct_child(e['path'],prefix)
+            if name is not None and _key(name) not in present:continue
             if project_path(root,e['path']).is_relative_to(run): candidate(project_path(root,e['path']),'retired full checkpoint')
         for path in (run/'population').glob('*.pt'): candidate(path,'retired population weights')
         rounds=sorted((p for p in run.glob('iteration-*') if p.is_dir() and p.name[10:].isdigit() and (p/'report.json').exists()),
@@ -541,8 +649,15 @@ def prune(root,run,config=RETENTION,*,apply=False,defer_purge=False,automatic=Fa
     # every candidate twice. Dry runs still return the complete digest plan.
     began=time.perf_counter();root,run=owned(root,run);observed={}
     sizes=automatic and apply and config['quarantine_hours']==0
-    decision=(plan(root,run,config,_hash_entries=False,_observed=observed) if sizes
-              else plan(root,run,config,_hash_entries=not apply))
+    # g7536: the trainer's own cleanup reads its run, and the outside pins its process recorded at its first cleanup.
+    scope='all';outside=None
+    if automatic:
+        if run not in _recorded:outside=record_outside_pins(root,run)
+        scope='run'
+    decision=(plan(root,run,config,_hash_entries=False,_observed=observed,**_scoped(scope)) if sizes
+              else plan(root,run,config,_hash_entries=not apply,**_scoped(scope)))
+    decision['reference_scope']=scope
+    if outside is not None:decision['outside_pins']=outside
     planned=time.perf_counter()
     if not apply: return dict(decision,dry_run=True)
     digests=PlanDigests()
@@ -570,8 +685,9 @@ def prune(root,run,config=RETENTION,*,apply=False,defer_purge=False,automatic=Fa
     decision.update(dry_run=False,quarantine_hours=config['quarantine_hours'],status='moving')
     if sizes:decision['verification']='size'
     write_json(manifest,decision,compact=True)
-    for start in range(0,len(decision['entries']),JOURNAL_BATCH):
-        batch=decision['entries'][start:start+JOURNAL_BATCH];paths=[]
+    batch_size=SIZE_JOURNAL_BATCH if sizes else JOURNAL_BATCH
+    for start in range(0,len(decision['entries']),batch_size):
+        batch=decision['entries'][start:start+batch_size];paths=[]
         for entry in batch:
             source=safe(run,run/entry['path']);destination=safe(run,trash/entry['path'])
             require(not destination.exists(),'Quarantine would overwrite a file')
@@ -629,6 +745,8 @@ def scheduled_prune(root,run,config=RETENTION,*,background=None):
     result.update({k:cleanup[k] for k in ('reclaimable_bytes','permanently_deleted_files','permanently_deleted_bytes','timings')})
     if 'hash_reuse' in cleanup:result['hash_reuse']=cleanup['hash_reuse']
     if cleanup.get('verification'):result['verification']=cleanup['verification']
+    for key in ('reference_scope','outside_pins'):
+        if cleanup.get(key) is not None:result[key]=cleanup[key]
     return result
 
 
@@ -701,6 +819,7 @@ def purge(root,run,config=RETENTION,*,automatic=False,known=None):
     root,run=owned(root,run);require(not active(run,allow_owner=True),'Cannot purge an active run')
     state=read(run/'state.json') if (run/'state.json').exists() else {};generation=state.get('iteration',state.get('epoch',0))
     count=0;rescued=0;deleted_bytes=0;pins=None;completed=[]
+    scope=automatic_scope(run) if automatic else 'all'  # g7536: as the trainer's cleanup plan
     known_manifest=Path(known[0]).resolve() if known is not None else None
     for manifest in sorted((run/'.retention').glob('cleanup-*.json')):
         data=read(manifest)
@@ -712,11 +831,12 @@ def purge(root,run,config=RETENTION,*,automatic=False,known=None):
         if automatic and data['quarantine_hours'] and generation<=data['generation']: continue
         if known_manifest is not None and manifest.resolve()==known_manifest:pinned=known[1]
         else:
-            if pins is None:pins=references(root,run)
+            if pins is None:pins=references(root,run,**_scoped(scope))
             pinned=pins
-        for start in range(0,len(data['entries']),JOURNAL_BATCH):
+        batch_size=SIZE_JOURNAL_BATCH if data.get('verification')=='size' else JOURNAL_BATCH
+        for start in range(0,len(data['entries']),batch_size):
             actions=[];empty_paths=[];changed=False
-            for entry in data['entries'][start:start+JOURNAL_BATCH]:
+            for entry in data['entries'][start:start+batch_size]:
                 if entry.get('restored') or entry.get('deleted'):continue
                 origin=safe(run,run/entry['path'])
                 if not entry.get('moved'):
@@ -770,7 +890,7 @@ def purge(root,run,config=RETENTION,*,automatic=False,known=None):
         if settled(data):completed.append((data['created'],manifest))
     # Bound the cleanup journal too; unsettled receipts remain recoverable.
     if len(completed)>2:
-        if pins is None:pins=known[1] if known is not None else references(root,run)
+        if pins is None:pins=known[1] if known is not None else references(root,run,**_scoped(scope))
         unpinned=[(created,path) for created,path in completed if path.resolve() not in pins]
         for _,path in sorted(unpinned)[:-2]:safe(run,path).unlink()
     return dict(permanently_deleted_files=count,permanently_deleted_bytes=deleted_bytes,rescued_dependencies=rescued)
