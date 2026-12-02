@@ -1,6 +1,7 @@
 """Parallel, checked self-play ingestion; board histories stay in CPU readers."""
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
+from functools import partial
 import multiprocessing
 import time
 import threading
@@ -16,10 +17,12 @@ from .updates import prepared
 
 
 _admission=None
+# g7536: True in spawned reader processes, whose results reach the learner through pickle (see _prepare_inner).
+_results_pickled=False
 
 def reader_init(admission=None,runtime=None):
-    global _admission
-    _admission=admission
+    global _admission,_results_pickled
+    _admission=admission;_results_pickled=True
     if runtime is not None:
         from .collector_runtime import install
         install(runtime)
@@ -60,13 +63,16 @@ def _inline_reader(admission):
 
 
 def _prepare(task):
-    if _admission is None:return _prepare_inner(task)
+    if _admission is None:return _prepare_inner(task,detach=not _results_pickled)
     from .telemetry import Timings
     timings=Timings()
-    with _admission.acquire(1,timings):return _prepare_inner(task)
+    with _admission.acquire(1,timings):return _prepare_inner(task,detach=not _results_pickled)
 
 
-def _prepare_inner(task, *, _published_game=None):
+def _prepare_inner(task, *, _published_game=None, detach=True):
+    """detach=False (g7536) when the result crosses a pickle to the learner (a publisher or spawned reader process):
+    the pickle already turns frozen and owned containers into plain ones and keeps shared references shared, which
+    is all compact_metadata does, so that copy (about 108 ms per game in the publishers) is skipped there."""
     from . import replay_binding
     before_checks=replay_binding.report()
     began=time.perf_counter();cpu_began=time.process_time()
@@ -138,9 +144,10 @@ def _prepare_inner(task, *, _published_game=None):
         **({'_cotton_seats':g.cotton_seats} if hasattr(g,'cotton_seats') else {})) for g in games]
     # Only small training metadata is detached. Do not let an Owned choice or
     # envelope retain its whole game in the single-reader/no-pickle path.
-    memo={};headers=replay_binding.compact_metadata(headers,memo)
-    compact=[(replay_binding.compact_metadata(row,memo),replay_binding.compact_metadata(target,memo),identity,encoded)
-             for row,target,identity,encoded in compact]
+    if detach:
+        memo={};headers=replay_binding.compact_metadata(headers,memo)
+        compact=[(replay_binding.compact_metadata(row,memo),replay_binding.compact_metadata(target,memo),identity,encoded)
+                 for row,target,identity,encoded in compact]
     ended=time.perf_counter()
     metrics=dict(worker_cpu_seconds=time.process_time()-cpu_began,worker_elapsed_seconds=ended-began,
         read_validate_seconds=loaded-began,diagnostics_seconds=diagnosed-loaded,
@@ -207,11 +214,25 @@ def _seal_part(future):
     return headers,data,diagnostics,metrics
 
 
+def _retired(futures,lock,slots,path,_):
+    """A shard's sealing finished: drop its preparation future and free its slot (a done-callback that refers to
+    the collection's parts, not to the collection; see StreamingCollection)."""
+    with lock:futures.pop(path,None)
+    slots.release()
+
+
 class StreamingCollection:
     """Bounded preparation after durable shard publication, before PPO starts.
 
     Job order, validation, full-game causal returns and diagnostics use the same
     _prepare function as the old barrier path. Only scheduling changes.
+
+    g7536: each shard's sealing future kept a done-callback that referred back to this collection (a lambda over
+    self), and the collection kept every sealing future. When sealing finished after the callback was added, as it
+    does on the lab, every iteration's prepared rows (about 124k rows, 3.7M objects) became one reference cycle:
+    they outlived PPO and the value phase into the next iteration, and only the iteration's full GC pass freed them,
+    so that 15 s pass ran every iteration. The callback now refers only to the futures, lock and slots it updates,
+    and the futures are dropped when the collection closes, so the rows are freed when the caller drops them.
     """
     def __init__(self,executor,workers,policy_id,kinds,insolvency=None,reward=None):
         self.executor,self.workers=executor,workers
@@ -248,13 +269,11 @@ class StreamingCollection:
                     self.futures[path]=future;self.identities[path]=identity
                     sealed=self.sealer.submit(_seal_part,future)
                     self.sealed[path]=sealed
-                sealed.add_done_callback(lambda _, path=path:self.retire_source(path))
+                sealed.add_done_callback(partial(_retired,self.futures,self.lock,self.slots,path))
             except BaseException:self.slots.release();raise
 
     def retire_source(self,path):
-        with self.lock:
-            self.futures.pop(path,None)
-        self.slots.release()
+        _retired(self.futures,self.lock,self.slots,path,None)
 
     def result(self,task):
         from brass_ai.learning.contracts import digest
@@ -275,3 +294,5 @@ class StreamingCollection:
                 pending=list(self.futures.values())
             for future in pending:future.cancel()
         self.sealer.shutdown(wait=kind is None,cancel_futures=kind is not None)
+        # g7536: finish() has returned every shard; the rows now live only in the caller's learner data.
+        with self.lock:self.sealed={};self.futures.clear();self.identities={}

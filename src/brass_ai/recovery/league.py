@@ -492,6 +492,14 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
         with torch.random.fork_rng(devices=[]):schedule_ratings(root,run,state,config,device=device,mono=mono,inference_devices=inference_devices)
         from .temperature_rating import schedule as schedule_temperature
         with torch.random.fork_rng(devices=[]):schedule_temperature(root,run,state,config,device=device,mono=mono,inference_devices=inference_devices)
+    # g7536: the weights this run trains with move into its own folder (after the startup rating slots, so none is
+    # open). The first scheduled cleanup of this process reads what other runs pin inside it, and every cleanup
+    # then reads only this run (retention.prune).
+    from .run_imports import import_dependencies
+    imports=import_dependencies(root,run,state)
+    if imports['imported'] or imports['reused'] or imports['left']:
+        print(f"Run imports: {imports['imported']} weights files placed in population/, {imports['reused']} already "
+              f"there, {len(imports['left'])} left in place ({imports['seconds']:.1f}s)",flush=True)
     if fixed_probe is not None and 'policy_anchor' in config and not observations_off:
         anchor_values,anchor_transition=policy_anchor.prepare(root,run,state,config,fixed_probe,model)
         policy_anchor.console(anchor_transition)

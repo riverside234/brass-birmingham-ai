@@ -213,7 +213,9 @@ class Publisher:
             from brass_ai.recovery.ingress import _prepare_inner
             published()
             del value, parent, child
-            return record, _prepare_inner(([record],*preparation),_published_game=live[0])
+            # g7536: a writer process's result crosses a pickle to the learner, which detaches it (_prepare_inner).
+            return record, _prepare_inner(([record],*preparation),_published_game=live[0],
+                                          detach=not getattr(self,'results_pickled',False))
         return record
 
 
@@ -223,6 +225,7 @@ def _writer(connection, directory, producer, config, scope, cpu, stop, selected_
     from brass_ai.recovery.collector_runtime import from_config,install,recipe
     install(from_config(config));config=recipe(config)
     torch.set_num_threads(1);publisher=Publisher(directory,producer,config,scope,selected_mode,previous_producer)
+    publisher.results_pickled=True  # g7536: every result goes back through connection.send
     connection.send(dict(ready=True))
     while not stop.is_set():
         if not connection.poll(.1):continue

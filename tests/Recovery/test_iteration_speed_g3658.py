@@ -77,13 +77,14 @@ class ScheduledCleanup(unittest.TestCase):
     def test_sizes_only_and_one_reference_scan(self):
         root, run, cfg = fixture(self, 8)
         scans = []; references = retention.references
-        def counted(*args):
-            scans.append(args); return references(*args)
+        def counted(*args, **kwargs):
+            scans.append(kwargs.get('scope', 'all')); return references(*args, **kwargs)
         with patch.object(retention, 'references', counted), patch.object(retention, 'sha', side_effect=AssertionError('hashed')):
             with retention.BackgroundPurge() as background:
                 result = retention.scheduled_prune(root, run, cfg, background=background)
                 purged = background.join()
-        self.assertEqual(len(scans), 1)
+        # g7536: the process's first scheduled cleanup also reads what other runs pin here, once.
+        self.assertEqual(scans, ['outside', 'run'])
         self.assertEqual((result['verification'], result['hash_reuse']['final_delete_rehash']), ('size', False))
         self.assertIsNotNone(result['timings']['references_seconds'])
         self.assertEqual(purged['permanently_deleted_files'], 8)

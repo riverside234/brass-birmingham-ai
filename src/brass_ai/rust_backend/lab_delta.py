@@ -96,15 +96,16 @@ class SharedRows:
     json.loads path for that row and starts sharing afresh.
     """
     def __init__(self):
-        self.ends = []; self.events = []; self.previous = {}; self.memo = {}
+        self.ends = []; self.events = []; self.encoded = []; self.previous = {}; self.memo = {}
         self.parsed = self.reused = self.fallbacks = 0
+        self.history = None  # this row's history list; self.encoded holds its events' canonical bytes
 
     def _history(self, history, base):
         if history[:1] != b'[' or history[-1:] != b']':raise _Fallback
         keep = bisect_right(self.ends, base)
         start = self.ends[keep-1] if keep else 1
         tail = bytes(history[start:]); text = tail.decode('utf-8'); ascii = tail.isascii()
-        events = self.events[:keep]; ends = self.ends[:keep]; position = 0
+        events = self.events[:keep]; ends = self.ends[:keep]; encoded = self.encoded[:keep]; position = 0
         while True:
             if position >= len(text):raise _Fallback
             if text[position] == ']':
@@ -114,10 +115,11 @@ class SharedRows:
                 if text[position] != ',':raise _Fallback
                 position += 1
             value, end = _SCAN(text, position)
-            events.append(_freeze(value)); position = end
+            frozen = _freeze(value); events.append(frozen); encoded.append(dumps(frozen)); position = end
             ends.append(start + (end if ascii else len(text[:end].encode('utf-8'))))
-        self.events, self.ends = events, ends
-        return FrozenList(events)
+        self.events, self.ends, self.encoded = events, ends, encoded
+        self.history = FrozenList(events)
+        return self.history
 
     def _same(self, text, i, path):
         saved = self.previous.get(path)
@@ -192,6 +194,24 @@ class SharedRows:
         self.memo[id(value)] = (value, raw)
         return raw
 
+    def _view(self, view):
+        """_encode(view, 2), the view's canonical bytes, encoding only what this row changed (g7536).
+
+        Only two fields can share children with the previous row: `players` (each player is reused on its own)
+        and `history` (its events are). The history's bytes join its events' bytes, kept beside the events as they
+        are parsed, instead of one memo lookup per event per row (about 48k calls in a 310-row game). Any other
+        field is either the previous row's object (one memo hit) or parsed afresh as a whole, so its children are
+        never shared and it is encoded in one call. The bytes are the same as before; depth only sets which
+        objects are memoized.
+        """
+        parts = []
+        for key in sorted(dict.keys(view)):
+            value = dict.__getitem__(view, key)
+            if key == 'history' and value is self.history:raw = b'[' + b','.join(self.encoded) + b']'
+            else:raw = self._encode(value, 1 if key in ('players', 'history') else 0)
+            parts.append(dumps(key) + b':' + raw)
+        return b'{' + b','.join(parts) + b'}'
+
     def row(self, prefix, history, suffix, base):
         try:
             events = self._history(history, base)
@@ -201,8 +221,9 @@ class SharedRows:
             # FrozenList choices: a forced single choice and all-scalar lists also freeze to it.
             if type(value['choices']) is not FrozenList:raise _Fallback
         except (_Fallback, ValueError, KeyError, TypeError, IndexError, StopIteration):
-            self.ends = []; self.events = []; self.previous = {}; self.fallbacks += 1
+            self.ends = []; self.events = []; self.encoded = []; self.history = None; self.previous = {}
+            self.fallbacks += 1
             return json.loads(b''.join((prefix, history, suffix)))
         view, choices = value['view'], value['choices']
-        attach(view, choices, self._encode(view, 2), self._encode(choices, 0))
+        attach(view, choices, self._view(view), self._encode(choices, 0))
         return value

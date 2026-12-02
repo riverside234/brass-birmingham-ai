@@ -44,12 +44,21 @@ freed by reference counting and the pass falls back to every FULL_EVERY iteratio
 because another thread was inside a collection (gc.collect() then returns 0 at once) is retried, and is no longer
 read as "no garbage" (g7254 froze four iterations of cyclic garbage that way).
 
+g7536: the lab still freed 3.7M objects per iteration after g7258 (the new attempts field showed the new code ran), so
+the sealed games were not the source. It was every iteration's prepared PPO rows, held by the replay ingress's
+StreamingCollection through a done-callback over itself (ingress), which only showed when sealing outlasted the
+callback's registration, as on the lab and not on the fixtures. To find any remaining source without guessing again,
+the second pass of a process that still finds more than GARBAGE_PER_ITERATION objects per iteration runs once with
+DEBUG_SAVEALL and reports the type census of what it found (full_collection.census); those objects are released at
+once and freed by the next pass, which then runs anyway.
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
 from collections import Counter
 import gc
 import os
+import sys
 import threading
 import time
 
@@ -90,6 +99,58 @@ def full_every():
 
 
 BUSY_RETRIES = 50  # 20 ms apart: one second at most while another thread finishes its collection
+CENSUS_TYPES = 25  # g7536: type names reported by the once-per-process garbage census
+
+
+def _census(found):
+    """The most common types among the objects one full pass found unreachable (g7536)."""
+    counts = Counter(map(type, found))
+    return dict(objects=len(found), types=[[f'{kind.__module__}.{kind.__qualname__}', n]
+                                           for kind, n in counts.most_common(CENSUS_TYPES)])
+
+
+_MALLINFO = None
+
+
+def _mallinfo():
+    """glibc's heap totals (mallinfo2): bytes in use and bytes free inside its arenas, and mmapped bytes; None
+    elsewhere."""
+    global _MALLINFO
+    if _MALLINFO is None:
+        try:
+            import ctypes
+            class Info(ctypes.Structure):
+                _fields_ = [(name, ctypes.c_size_t) for name in ('arena', 'ordblks', 'smblks', 'hblks', 'hblkhd',
+                            'usmblks', 'fsmblks', 'uordblks', 'fordblks', 'keepcost')]
+            call = ctypes.CDLL('libc.so.6').mallinfo2; call.restype = Info; call.argtypes = []
+            _MALLINFO = call
+        except (OSError, AttributeError):
+            _MALLINFO = False
+    if not _MALLINFO: return None
+    info = _MALLINFO()
+    return dict(in_use_bytes=info.uordblks, free_bytes=info.fordblks, mmapped_bytes=info.hblkhd, arena_bytes=info.arena)
+
+
+def process_snapshot():
+    """g7536: the trainer process at an iteration's end, to read process-age drift from the summaries: threads, child
+    processes, open files, resident memory and its peak, CPython's allocated blocks, and glibc's heap."""
+    out = dict(threads=threading.active_count(), allocated_blocks=sys.getallocatedblocks())
+    try:
+        with open('/proc/self/status') as status:
+            for line in status:
+                if line.startswith('VmRSS:'): out['rss_bytes'] = int(line.split()[1]) * 1024
+                elif line.startswith('VmHWM:'): out['peak_rss_bytes'] = int(line.split()[1]) * 1024
+        out['open_files'] = len(os.listdir('/proc/self/fd'))
+    except OSError:
+        pass
+    try:
+        import psutil
+        out['child_processes'] = len(psutil.Process().children(recursive=True))
+    except Exception:
+        pass
+    heap = _mallinfo()
+    if heap is not None: out['heap'] = heap
+    return out
 
 
 def _full_pass():
@@ -129,6 +190,7 @@ class Window:
         self.active = False; self.report = None; self.tail = False
         self._started = None
         self.since_full = 0; self.every_iteration = False  # g5466: full-pass cadence, per trainer process
+        self.censused = False; self.carried = 0  # g7536: one garbage census per process; objects it handed back
 
     def _callback(self, phase, info):
         if phase == 'start':
@@ -185,7 +247,13 @@ class Window:
     def finish(self):
         """Iteration end: the passes since collection, then a timed full pass over the whole heap when one is due
         (g5466: every full_every() iterations, or every iteration while cyclic garbage is high). Otherwise the
-        policy stays in force (frozen heap, young passes only) until the next collection start settles it."""
+        policy stays in force (frozen heap, young passes only) until the next collection start settles it.
+        g7536: the report ends with the process snapshot (process_snapshot) taken after the pass."""
+        result = self._finish()
+        if result is not None: result['process'] = process_snapshot()
+        return result
+
+    def _finish(self):
         if not self.tail: return None
         after = dict(seconds=time.perf_counter() - self._tail_began, **self._passes())
         every = full_every(); self.since_full += 1
@@ -198,16 +266,33 @@ class Window:
                         full_collection=dict(seconds=0., ran=False, unreachable=None, iterations_since_full=self.since_full,
                                              next_full_in=every - self.since_full))
         settle()
-        began = time.perf_counter(); unreachable, attempts = _full_pass()
+        # g7536: garbage stayed high at the last pass; once per process, see what it is made of.
+        census = self.every_iteration and not self.censused
+        debug = gc.get_debug(); kept = len(gc.garbage)
+        if census: gc.set_debug(debug | gc.DEBUG_SAVEALL)
+        began = time.perf_counter()
+        try: unreachable, attempts = _full_pass()
+        finally:
+            if census: gc.set_debug(debug)
         if unreachable is None:
+            if census: del gc.garbage[kept:]
             # g7258: another thread was still inside a collection, so no pass ran; keep the schedule for the next one.
             return dict(contract=ITERATION_CONTRACT, after_collection=after, scope=scope,
                         full_collection=dict(seconds=time.perf_counter() - began, ran=False, reason='collector_busy',
                                              attempts=attempts, unreachable=None, iterations_since_full=self.since_full,
                                              next_full_in=1))
-        per_iteration = unreachable / self.since_full
-        full = dict(seconds=time.perf_counter() - began, ran=True, unreachable=unreachable, iterations=self.since_full,
+        seconds = time.perf_counter() - began
+        counted = max(0, unreachable - self.carried); carried = self.carried; self.carried = 0
+        per_iteration = counted / self.since_full
+        full = dict(seconds=seconds, ran=True, unreachable=unreachable, iterations=self.since_full,
                     unreachable_per_iteration=per_iteration, attempts=attempts)
-        self.every_iteration = per_iteration > GARBAGE_PER_ITERATION; self.since_full = 0
+        if carried: full['census_objects_freed'] = carried
+        if census:
+            began_census = time.perf_counter(); found = gc.garbage[kept:]; counts = _census(found)
+            self.carried = len(found); del found, gc.garbage[kept:]; self.censused = True
+            full['census'] = dict(counts, seconds=time.perf_counter() - began_census,
+                                  scope='Types of the objects this pass found unreachable, once per process while '
+                                        'cyclic garbage stays high; they are freed by the next pass')
+        self.every_iteration = per_iteration > GARBAGE_PER_ITERATION or self.carried > 0; self.since_full = 0
         full['next_full_in'] = 1 if self.every_iteration else every
         return dict(contract=ITERATION_CONTRACT, after_collection=after, full_collection=full, scope=scope)
