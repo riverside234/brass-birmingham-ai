@@ -179,7 +179,8 @@ class TurnVerifier:
             yield
         finally:self.lock.release()
 
-    def verify(self, meta, received):
+    def verify(self, meta, received, *, raw=None):
+        """``raw``: the metadata frame ``meta`` was parsed from (g7258), handed to the row helpers as it is."""
         identity = meta['job']['job_id']; job = self.jobs[identity]
         require(meta['job'] == job['expected'] and meta['timing'] == TIMING,
                 'Stale turn/job/timing identity')
@@ -236,7 +237,7 @@ class TurnVerifier:
             self._check_model()
             # Helper processes prepare identical rows; if they died, this collection continues in process.
             rows = getattr(self, 'rows', None)
-            prepared_rows = rows.prepare(identity, job['expected'], frozen) if rows is not None else None
+            prepared_rows = rows.prepare(identity, job['expected'], frozen, raw=raw) if rows is not None else None
             if prepared_rows is not None:
                 accepted,rejected = prepared_rows
             else:

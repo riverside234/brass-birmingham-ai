@@ -167,7 +167,9 @@ class Worker:
                     data = read(n); size = struct.unpack('<I',data[:4])[0]
                     require(0 < size <= n-4,'Teacher metadata bound')
                     received = time.monotonic()
-                    event = (json.loads(data[4:4+size]),memoryview(data)[4+size:].toreadonly(),received)
+                    raw = memoryview(data)[4:4+size].tobytes()
+                    # g7258: the parsed frame travels with its bytes, so the row helpers parse those instead of a re-encoding.
+                    event = (json.loads(raw),memoryview(data)[4+size:].toreadonly(),received,raw)
                     while not self.stop.is_set():
                         try:self.events.put(event,timeout=.1);break
                         except queue.Full:pass
@@ -209,6 +211,7 @@ class Worker:
                     raise ValueError(str(event)+': '+self.stderr.decode(errors='replace'))
                 meta,payload,*stamp = event; last = time.monotonic()
                 received = stamp[0] if stamp else last
+                raw = {'raw': stamp[1]} if len(stamp) > 1 and stamp[1] is not None else {}
                 kind = meta['event']
                 if kind == 'hello':
                     require(not hello and not payload and meta['contract'] == CONTRACT and meta['job'] == expected
@@ -230,13 +233,13 @@ class Worker:
                             len(rows)+len(meta['rows']) <= (128 if revision else 32),
                             'Unexpected/unverified/excess teacher turn')
                     if stream_turns:
-                        verifier.verify(meta,received)
+                        verifier.verify(meta,received,**raw)
                     elif counted:
                         # Older binaries require an ACK before the next search.
                         # Verify in order before any table can be admitted.
                         self.send(dict(job=meta['job'],index=meta['index'],status='ok'))
-                        verifier.verify(meta,received)
-                    else:self.send(verifier.verify(meta,received))
+                        verifier.verify(meta,received,**raw)
+                    else:self.send(verifier.verify(meta,received,**raw))
                     # Verification is outside the active search/stuck-worker
                     # watchdog. Keep generic search/IPC watchdogs and cancel.
                     ready = time.monotonic()
@@ -389,7 +392,7 @@ class TableGroup:
                 m = struct.unpack('<I',data[4:8])[0]; require(4 < m == n-8,'Teacher frame bound')
                 size = struct.unpack('<I',data[8:12])[0]; require(0 < size <= m-4,'Teacher metadata bound')
                 received = time.monotonic()
-                meta = json.loads(data[12:12+size])
+                raw = memoryview(data)[12:12+size].tobytes(); meta = json.loads(raw)
                 with self.lock: table = self.tables.get(index)
                 require(table is not None,'Teacher group frame for an unknown table')
                 if meta.get('event') == 'thread':
@@ -400,7 +403,9 @@ class TableGroup:
                 elif meta.get('event') == 'error':
                     table.events.put(ValueError(f"Grouped teacher table {index} failed: {meta.get('error')}"))
                 else:
-                    table.events.put((meta,memoryview(data)[12+size:].toreadonly(),received))
+                    # g7258: a turn's frame bytes go along for the row helpers (lab_teacher_rows.RowSession.prepare).
+                    table.events.put((meta,memoryview(data)[12+size:].toreadonly(),received,
+                                      raw if meta.get('event') == 'turn' else None))
         except BaseException as error:
             with self.lock: waiting = [t for i, t in self.tables.items() if i not in self.done]
             for table in waiting: table.events.put(error)

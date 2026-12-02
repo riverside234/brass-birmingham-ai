@@ -270,3 +270,13 @@ Found while testing the g6430 pool trim; they fail the same way with the changes
 | `test_training_g570.Revision.test_config_helper_is_read_only_idempotent_and_rejects_stale_or_changed_artifacts` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g570 bundle's implementation) |
 | `test_training_g570.Revision.test_reviewed_pool_resume_before_first_commit_and_baseline_hash` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g570 bundle's implementation) |
 | `test_training_g1041.Revision.test_real_checkpoint_and_preparation_are_retry_safe` | `ValueError: This self-play source transition has not been reviewed` | Old source transition not reviewed (the g1041 bundle's implementation) |
+
+## Teacher-row prefetch, array-hash counter and mixed-scale window failures on unmodified HEAD (found 2026-12-02, still in the tree)
+
+Found while testing the g7258 GC and teacher-seal changes; they fail the same way with those changes stashed (HEAD 134c8db2).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_teacher_rows.Prefetch.test_only_the_previous_critic_files_are_read_ahead` | `KeyError: 'bytes'` (in `ppg_replay.py`) | Fixture receipt lacks a field the prefetch now reads; not analysed further |
+| `test_collector_performance_tail.Bindings.test_known_arrays_skip_selector_walks_and_hash_once_per_dataset` | `KeyError: 'array_hashes_executed'` | Counts a per-row hash that g6120 removed (no SHA-256 on own data) |
+| `test_collection_overlap.Window.test_mixed_scale_shards_survive_reopen_and_aging` | `ValueError: Incompatible or mixed-version encoded features; explicitly re-encode raw data` | Fixture features from an older feature version; not analysed further |
