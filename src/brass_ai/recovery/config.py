@@ -728,6 +728,9 @@ def validate_config(config):
         from .training_revision_g5685 import KEY as CLIP_REVISION
         # g5685: the clip revision moves the PPO clip on from g5402's 5.83 (its block is validated below).
         ppo_clip=config[CLIP_REVISION]['ppo_grad_clip'] if CLIP_REVISION in config else block['ppo_grad_clip']
+        # g7119: the restart moves it on to 5.9 (its block is validated below).
+        from .training_revision_g7119 import ppo_grad_clip as restart_ppo_clip
+        ppo_clip=restart_ppo_clip(config) or ppo_clip
         require('ppo_lr_controller' in config and config['update']['grad_clip']==ppo_clip and
                 config['learning_rate']==block['after']['learning_rate'] and
                 config['ppo_lr_controller']['min_multiplier']==block['after']['min_multiplier'],
@@ -743,7 +746,8 @@ def validate_config(config):
     if CLIP_REVISION in config:
         # g5685: PPO clip 6.5 and PPG clip 2.4, each with a one-time Adam rescale.
         block=validate_clip_revision(config[CLIP_REVISION])
-        require(AUXILIARY_REVISION in config and config['update']['grad_clip']==block['ppo_grad_clip'],
+        from .training_revision_g7119 import ppo_grad_clip as restart_ppo_clip
+        require(AUXILIARY_REVISION in config and config['update']['grad_clip']==(restart_ppo_clip(config) or block['ppo_grad_clip']),
                 'The g5685 clip revision needs the g5466 auxiliary revision and holds the PPO clip it adopted')
         fields.add(CLIP_REVISION)
     from .training_revision_g6230 import KEY as SOFT_HEAD_REVISION,validate as validate_soft_head_revision
@@ -783,7 +787,9 @@ def validate_config(config):
         from .training_revision_g6370 import KEY as G6370_POOL,POOL_SCORED as G6370_SCORED
         from .training_revision_g6430 import KEY as G6430_POOL,POOL_SCORED as G6430_SCORED
         from .training_revision_g6690 import KEY as G6690_POOL,POOL_SCORED as G6690_SCORED
+        from .training_revision_g7119 import KEY as G7119_RESTART,POOL_SCORED as G7119_SCORED
         require(config['opponent_pool']['max_scored_members'][-1]['max']==(
+                    G7119_SCORED if G7119_RESTART in config else
                     G6690_SCORED if G6690_POOL in config else
                     G6430_SCORED if G6430_POOL in config else
                     G6370_SCORED if G6370_POOL in config else block['pool_hotfix']['max_scored_members']),
@@ -798,14 +804,17 @@ def validate_config(config):
         from .training_revision_g6690 import KEY as G6690_POOL,validate as validate_g6690_pool
         grow=validate_g6690_pool(config[G6690_POOL]) if G6690_POOL in config else None
         require(grow is None or trim is not None,'The g6690 pool revision needs the g6430 pool revision')
+        # g7119 restart: 16 scored members (population 2 + 14) and PFSP power 3 (its block is validated below).
+        from .training_revision_g7119 import KEY as G7119_RESTART
+        restart=config[G7119_RESTART]['opponent_pool'] if G7119_RESTART in config else None
         require(G6670_REVISION in config and pool.get('distinctness')==block['distinctness'] and pool['pinned']==[]
-                and pool['max_scored_members'][-1]['max']==(grow or trim or block)['max_scored_members'],
+                and pool['max_scored_members'][-1]['max']==(restart or grow or trim or block)['max_scored_members'],
                 'The g6370 pool revision needs the g6670 revision and holds the pool settings it adopted')
         fields.add(G6370_POOL)
         if trim is not None:
             # g6430: v4 out of the pool, 18 scored members (population 2 + 16), the PL top-3 members never evicted.
             # g6690: the cap back up to 24 (population 2 + 22); the pool grows by admission.
-            later=grow or trim
+            later=restart or grow or trim
             require(pool['max_scored_members'][-1]['max']==later['max_scored_members']
                     and pool['evict'].get('protect_top_rated')==trim['protect_top_rated']
                     and config.get('population')==later['population'] and 'v4_history' in config,
@@ -816,6 +825,19 @@ def validate_config(config):
         from .training_revision_g6430 import KEY as G6430_POOL
         from .training_revision_g6690 import KEY as G6690_POOL
         require(G6430_POOL not in config and G6690_POOL not in config,'The g6430 pool revision needs the g6370 pool revision')
+    from .training_revision_g7119 import KEY as G7119_RESTART,validate as validate_g7119_restart
+    if G7119_RESTART in config:
+        # g7119 restart (from source g6890): its soft head (weight 4, visited-only again), teacher cotton 1 in 10 at
+        # .15, PPO clip 5.9 (checked with g5402/g5685 above), 16 scored members and PFSP power 3.
+        block=validate_g7119_restart(config[G7119_RESTART])
+        from .training_revision_g6690 import KEY as G6690_POOL
+        pool=config.get('opponent_pool') or {}
+        require(G6190_RESTART in config and G6690_POOL in config and SOFT_HEAD_REVISION in config
+                and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_policy']['weight']
+                and all(row['max']==block['opponent_pool']['max_scored_members'] for row in pool['max_scored_members'])
+                and pool['weighting']['power']==block['opponent_pool']['weighting_power'],
+                'The g7119 restart follows the g6190 run and holds its soft weight 4, 16-member pool and PFSP power 3')
+        fields.add(G7119_RESTART)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

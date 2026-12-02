@@ -28,6 +28,13 @@ afterwards without the flag.
 --ppg-floor-25 (once, after --ppg-floor-125; the user's request at g7010) adopts the g7010 PPG floor revision
 (ai-research/G7010_PPG_FLOOR_QUARTER.md): PPG beta floor .125 -> .25 and beta set to .25 at that resume. Kept
 afterwards without the flag.
+
+--restart-g6890 (once, with --expected-generation 7118; the user's request of 2026-12-01) restarts this run in place
+from its imported rated checkpoint source-generation-006890 (ai-research/G7119_RESTART.md,
+brass_ai.recovery.restart_g7119): generation 7119 is those weights with new PPO and PPG Adam, empty buffers (their
+files deleted), teacher beta 0.020, the source's soft head at weight 4 with its visited-only targets, teacher cotton
+tables 1 in 10 at .15, PPO clip 5.9, and a 16-member history pool with PFSP power 3 (training_revision_g7119).
+Training then continues from g7119. Later calls leave the flag out.
 """
 
 import argparse
@@ -38,9 +45,40 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path('artifacts/step5/joint7-v11-2-g4970-rail025-soft8-beta0.02')
 RUN = Path('artifacts/step5/joint7-v11-2-g6190-soft8-unmasked')
 GENERATION = 6190
+RESTART_AT = 7118  # --restart-g6890: the committed generation the g7119 restart follows
 CHECKPOINT = (SOURCE / 'population' / 'weights-aa7c4d33aa9c7ad788b021a6d5dddb9340b38d207a8ace37150981805eafc589'
               '-aux-e811f852274b1d85.pt').as_posix()
 sys.path.insert(0, str(ROOT / 'src'))
+
+
+def restart_g6890(args, run, state):
+    """--restart-g6890: prepare the g7119 restart at committed g7118 (once), and continue from g7119."""
+    from brass_ai.learning.contracts import require
+    from brass_ai.recovery import training_revision_g7119 as g7119
+    from brass_ai.recovery.restart_g7119 import prepare as prepare_restart
+    config = state['signature']['config']
+    if g7119.applied(config):
+        restarted = config[g7119.KEY]['from_generation']
+        require(state['iteration'] == restarted and not state['recent_training'],
+                f'The g7119 restart is prepared and has trained; continue with --expected-generation '
+                f"{state['iteration']} and without --restart-g6890")
+        print(f'The g7119 restart is already prepared; continuing from g{restarted}.', flush=True)
+    else:
+        require(args.expected_generation == state['iteration'] == RESTART_AT,
+                f'--restart-g6890 runs once, at committed g{RESTART_AT} (--expected-generation {RESTART_AT})')
+        state, summary = prepare_restart(ROOT, run, args.expected_generation)
+        pool = summary['pool']
+        print(f"Prepared the g7119 restart of {summary['run']} from {summary['source']['name']} "
+              f"(model {summary['source']['model_id'][:12]}, {summary['source']['checkpoint']}): {summary['checkpoint']}; "
+              f"new PPO/PPG Adam, empty buffers, teacher beta {summary['beta_before']:.4g} -> {summary['beta']:.4g}, "
+              f"soft weight {summary['soft_weight']:g} on visited actions; pool {pool['members']} members "
+              f"(source removed, {len(pool['trimmed'])} trimmed, protected {len(pool['protected'])}, PFSP power "
+              f"{pool['weighting_power']['after']}, rates from the prior). State backup: {summary['backup']}", flush=True)
+        for row in pool['trimmed']:
+            print(f"  trimmed g{row['generation']} ({row['model_id'][:12]}): x_hat {row['x_hat']:.3f}, nearest KL "
+                  f"{row['nearest_kl']:.4f}", flush=True)
+    args.expected_generation = state['iteration']
+    return state
 
 
 def main():
@@ -54,7 +92,7 @@ def main():
     parser.add_argument('--workers', type=int, default=64)
     parser.add_argument('--soft-policy-weight', type=float, choices=(2., 4., 6., 8., 10., 12., 16.),
                         help="The soft head's weight x beta from this committed generation; defaults to the weight in "
-                             'force in this run (8 from the restart)')
+                             'force in this run (8 from the g6190 restart, 4 from the g7119 restart)')
     parser.add_argument('--pool-revision', action='store_true',
                         help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
     parser.add_argument('--pool-trim', action='store_true',
@@ -65,6 +103,8 @@ def main():
                         help='Adopt the g6806 PPG floor revision (floor .125, beta set to .125 once) at this generation')
     parser.add_argument('--ppg-floor-25', action='store_true',
                         help='Adopt the g7010 PPG floor revision (floor .25, beta set to .25 once) at this generation')
+    parser.add_argument('--restart-g6890', action='store_true',
+                        help='Restart this run in place from source-generation-006890 as g7119 (once, at committed g7118)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -86,6 +126,8 @@ def main():
             print(f"Rebound the backend record of {RUN.as_posix()} to its recipe ({rebound['checkpoint']} rewritten).",
                   flush=True)
         state = repair_panel_progress(ROOT, run, read(state_path))
+        if args.restart_g6890:
+            state = restart_g6890(args, run, state)
     # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
     cleaned = clean_source_buffers(ROOT, ROOT / SOURCE, run)
     if cleaned is not None:
@@ -93,6 +135,18 @@ def main():
         print(f"Removed the replay buffers of {SOURCE.as_posix()}: {cleaned['removed_files']} files, "
               f"{cleaned['removed_bytes'] / 2**30:.2f} GiB ({folders}); {cleaned['kept_pinned']} kept (pinned by "
               f"another run). Receipt: {cleaned['receipt']}", flush=True)
+    # The user's request at g7118: the run's own replay buffers go once the g7119 restart state is written.
+    from brass_ai.recovery.restart_g7119 import clean_buffers
+    removed = clean_buffers(ROOT, run)
+    if removed is not None:
+        if removed.get('skipped'):
+            print(f"Kept the replay buffers of {RUN.as_posix()}: {removed['skipped']}. Receipt: {removed['receipt']}",
+                  flush=True)
+        else:
+            folders = ', '.join('%s %d' % (name, item['files']) for name, item in removed['folders'].items())
+            print(f"Removed the replay buffers of {RUN.as_posix()} before the g7119 restart's first iteration: "
+                  f"{removed['removed_files']} files, {removed['removed_bytes'] / 2**30:.2f} GiB ({folders}); "
+                  f"{removed['kept_pinned']} kept (pinned by another run). Receipt: {removed['receipt']}", flush=True)
     config = state['signature']['config']
     share = args.share_target if args.share_target is not None else config['teacher_phase']['term']['share_target']
     weight = args.soft_policy_weight if args.soft_policy_weight is not None else config['soft_policy']['weight']

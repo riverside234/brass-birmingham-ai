@@ -142,7 +142,7 @@ def ppg_grad_clip(config):
 
 def masked_soft_targets(config):
     """True when the soft head trains and is measured on visited-only targets (not after the g6190 restart, which
-    rolls the mask back)."""
+    rolls the mask back; again from the g7119 restart)."""
     from .training_revision_g6190 import unmasked_soft_head
     return applied(config) and not unmasked_soft_head(config)
 
