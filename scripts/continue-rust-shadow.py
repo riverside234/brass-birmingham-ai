@@ -106,7 +106,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
-            teacher_cotton_off=False):
+            teacher_cotton_off=False,ppg_floor_125_clip_24=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -297,6 +297,13 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         if teacher_cotton_off:
             # No teacher cotton tables, training or held-out (the g7119 restart had 1 in 10 of each).
             config=g7272.configure(config,state['iteration'])
+        from brass_ai.recovery import training_revision_g7770 as g7770
+        if ppg_floor_125_clip_24:
+            # PPG beta floor .25 -> .125 (the first resume sets beta to .125 once) and PPG clip 3.0 -> 2.4 with a
+            # one-time PPG Adam rescale from the last 30 committed PPG phases.
+            adopted=g7770.applied(config)
+            config=g7770.configure(config,state['iteration'],
+                gradient_norms=None if adopted else g7770.committed_ppg_norms(run,state))
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -453,6 +460,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g7119.tag(config)+'-share');stages.append(prefix)
         if g7272.applied(config):
             prefix=prefix.replace('-share', '-'+g7272.tag(config)+'-share');stages.append(prefix)
+        if g7770.applied(config):
+            prefix=prefix.replace('-share', '-'+g7770.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -622,6 +631,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_floor_125',False):kwargs['ppg_floor_125']=True
         if getattr(args,'ppg_floor_25',False):kwargs['ppg_floor_25']=True
         if getattr(args,'teacher_cotton_off',False):kwargs['teacher_cotton_off']=True
+        if getattr(args,'ppg_floor_125_clip_24',False):kwargs['ppg_floor_125_clip_24']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -878,6 +888,15 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             print(f"g7272 teacher cotton revision (from g{r['from_generation']}): teacher cotton tables {t['train']} "
                   f"training and {t['heldout']} held-out (was 1 in 10 of each); the teacher buffer and beta are kept.",
                   flush=True)
+        from brass_ai.recovery import training_revision_g7770 as g7770
+        if g7770.applied(options):
+            report['g7770_ppg_revision']=g7770.summary(options)
+            r=report['g7770_ppg_revision'];a=r['ppg_adam_rescale']
+            print(f"g7770 PPG revision (from g{r['from_generation']}): PPG beta floor {r['ppg_beta_floor']:g} (was .25); "
+                  f"the first resume sets beta to {r['beta_at_adoption']:g} once, keeping the KL trips, Adams, RNG, "
+                  f"replay and cadence. PPG clip {r['ppg_grad_clip']:g} (was 3.0); the PPG Adam moments are rescaled "
+                  f"once (exp_avg x{a['first_moment']:.4f}, exp_avg_sq x{a['second_moment']:.4f}; fit clip rate at 3.0 "
+                  f"{a['predicted_clipped_percent']:.2f}% vs logged {a['logged_clipped_percent']:.2f}%).",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

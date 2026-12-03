@@ -46,6 +46,11 @@ so the pool stays at 16. Later calls leave the flag out.
 adopts the g7272 teacher cotton revision (ai-research/G7272_TEACHER_COTTON_OFF.md): no teacher search table, training
 or held-out, plays with cotton exploration (the g7119 restart had 1 in 10 of each). The teacher buffer and beta are
 kept. Kept afterwards without the flag.
+
+--ppg-floor-125-clip-24 (once, at the committed generation given by --expected-generation; the user's request at
+g7770) adopts the g7770 PPG revision (ai-research/G7770_PPG_FLOOR_AND_CLIP.md): PPG beta floor .25 -> .125 with beta
+set to .125 at that resume, and PPG clip 3.0 -> 2.4 with the PPG Adam moments rescaled once. Kept afterwards without
+the flag.
 """
 
 import argparse
@@ -149,6 +154,9 @@ def main():
     parser.add_argument('--teacher-cotton-off', action='store_true',
                         help='Adopt the g7272 teacher cotton revision (no cotton tables, training or held-out) at this '
                              'committed generation (once, then kept)')
+    parser.add_argument('--ppg-floor-125-clip-24', action='store_true',
+                        help='Adopt the g7770 PPG revision (floor .125 with beta set to .125 once; PPG clip 2.4 with '
+                             'the PPG Adam rescaled once) at this committed generation (once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -209,6 +217,7 @@ def main():
         *(['--ppg-floor-125'] if args.ppg_floor_125 else []),
         *(['--ppg-floor-25'] if args.ppg_floor_25 else []),
         *(['--teacher-cotton-off'] if args.teacher_cotton_off else []),
+        *(['--ppg-floor-125-clip-24'] if args.ppg_floor_125_clip_24 else []),
     ], cwd=ROOT)
 
 

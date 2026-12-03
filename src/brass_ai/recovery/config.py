@@ -767,15 +767,22 @@ def validate_config(config):
         from .training_revision_g7010 import KEY as G7010_FLOOR,validate as validate_g7010_floor
         quarter=validate_g7010_floor(config[G7010_FLOOR]) if G7010_FLOOR in config else None
         require(quarter is None or floor is not None,'The g7010 PPG floor revision needs the g6806 PPG floor revision')
-        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==(quarter or floor or block)['ppg_beta_floor'],
+        # g7770: the PPG floor back down to .125 (beta set to .125 at the first resume) and PPG clip 2.4, after g7010.
+        from .training_revision_g7770 import KEY as G7770_PPG,validate as validate_g7770_ppg
+        again=validate_g7770_ppg(config[G7770_PPG]) if G7770_PPG in config else None
+        require(again is None or quarter is not None,'The g7770 PPG revision needs the g7010 PPG floor revision')
+        require(SOFT_HEAD_REVISION in config and config['value_phase']['beta_clone_min']==(again or quarter or floor or block)['ppg_beta_floor'],
                 'The g6670 revision needs the g6230 soft-head revision and holds the PPG floor it adopted')
         fields.add(G6670_REVISION)
         if floor is not None:fields.add(G6806_FLOOR)
         if quarter is not None:fields.add(G7010_FLOOR)
+        if again is not None:fields.add(G7770_PPG)
     else:
         from .training_revision_g6806 import KEY as G6806_FLOOR
         from .training_revision_g7010 import KEY as G7010_FLOOR
-        require(G6806_FLOOR not in config and G7010_FLOOR not in config,'The g6806 PPG floor revision needs the g6670 revision')
+        from .training_revision_g7770 import KEY as G7770_PPG
+        require(G6806_FLOOR not in config and G7010_FLOOR not in config and G7770_PPG not in config,
+                'The g6806 PPG floor revision needs the g6670 revision')
     from .training_revision_g6190 import KEY as G6190_RESTART,validate as validate_g6190_restart,soft_block_at
     if G6190_RESTART in config:
         # g6190 restart: the soft head at weight 8 over all legal actions again (g6230's mask and g6547's weight off);

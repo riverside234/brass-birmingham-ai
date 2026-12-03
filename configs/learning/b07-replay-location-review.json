@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "7c506915671299101c916c868bf9ed81bdf7c886b4519a57aafc94e50d7f023c",
+  "execution_implementation": "5e2fae2b1fda9e498ae42bbe3c7a935ed3abc52fbdf48af2325f11d67510d202",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "926af82a107fa3f4c3a1b5a5047d734f9425d371fc1267f6dfd9b5ed59f7bbfc"
+      "after": "63a616f0f0e514142311b42050eaa57ca2aa6d04183ab02f53bfd3302364b6ae"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -126,7 +126,7 @@
     },
     "src/brass_ai/recovery/ppg_g210.py": {
       "before": "7b7a8d391a56f56ea36d2b97c79af8b5c45fc3c1bfb7494b93886280674e5940",
-      "after": "663dd2176e9bcfd8e69fa1d9bf804215c9f3573499d6b45465801dd488146414"
+      "after": "65c216782707ec6de9707766ac13f8da040c44e38d1913770a7e9daa94a496cd"
     },
     "src/brass_ai/recovery/ppg_policy_cache.py": {
       "before": "1724b71a097795cd34961dd81fd99cf25f4c94cf1860b1269b7327203f0684b4",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "933569939248460ffa8f55183fa39e8060bbeed0d31d11ffb3a2ca3c58ba7e2e"
+      "after": "db96d0fa78aa4f1ebec31ca0d36d1e49ae1aa72abf6a7500f5b6d725f3adb630"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "cfd8b68ad5443f9cf2d802d4ce1f27151d08965d3ab82c820963e8c868cbc5c0"
+      "after": "3046ae6e7300d5fd4d1ce0afd2c040ce17efbe1cef71a98bd31d5e754bd00c15"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "bfe0a6838de0f7cf6e7da970bd8d6c953c69de042e7b78f2c6c17658cb168239"
+      "after": "b15aa93e0f842dee44d5e744615c8efe7cf1869d55d66cfbb917afcaa1abc811"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "10d368e3d49f66cabc46850e8f39e2d9f3f3fe42c6881a9ddebc3fd59091110a"
+      "after": "4b3aed734d73d30735d930853068151619be077903f71a34dc9d5fdb11f7f26f"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "953c057293a426e0a74174df9f4e939155599b2d84d0cdc901b3e75a528a171f"
+      "after": "33d78896585eb586912d71b915f50e72db1ca40888210aa36c839c57dafe2f45"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -866,7 +866,7 @@
     },
     "src/brass_ai/recovery/training_revision_g6190.py": {
       "before": null,
-      "after": "b3b032276b5635b5959d6b077a6bfc863d831eb416801a9f82478f0d501c0d49"
+      "after": "b97d5789ed338fd19db6e39f3f85d2489dd9aa3b6846a473cf7c6a027d3bfad4"
     },
     "tests/Recovery/test_g6190_restart.py": {
       "before": null,
@@ -979,6 +979,14 @@
     "src/brass_ai/recovery/run_imports.py": {
       "before": null,
       "after": "1022fc87eb4ed842014fc736e0f82211445ee2cf5468e95d7bde8687996c612d"
+    },
+    "src/brass_ai/recovery/training_revision_g7770.py": {
+      "before": null,
+      "after": "b0f82a30d5340d5402b20c28836212e147e7707d1ef89a070dc36cf9369f5c5f"
+    },
+    "tests/Recovery/test_g7770_ppg_revision.py": {
+      "before": null,
+      "after": "7b9010b39153b7da556de41078b0ecc9cafb3e678f5bdb446636d518ea52c35f"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1469,6 +1477,11 @@
       "implementation": "5bca8255f5eb9164dec414ce1342f88bb119e13f4602980e1bc78bc619654cfc",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "03a7241616ccf310be4eec5c4d2971fd29b4d4c4341237515f1699fa37043480"
+    },
+    {
+      "implementation": "7c506915671299101c916c868bf9ed81bdf7c886b4519a57aafc94e50d7f023c",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "6495b2aa1b3298789ccb78a4fbb1a48f4b6d319400e8d67f6583397b0db5972d"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1990,6 +2003,10 @@
   },
   "g7765_ppo_cycle_and_teacher_nodes": {
     "scope": "Code-only; no recipe or config change, the same rows, labels, weights, losses and replay bytes. (1) GC: every PPO Dataset was a reference cycle through its opening-objective Reference (ds.opening_reference -> reference.dataset), so each iteration's learner rows (3.9M objects on the lab) outlived PPO and only the full pass freed them, which then ran every iteration for 11-18 s. The Reference holds its dataset weakly, so reference counting frees both and the pass falls back to every 5 iterations. (2) Teacher placement: grouped CPU count tables run in one worker process per NUMA node, confined to that node before its first table; the trainer still pins each table thread to its own CPU. In one process, tables pinned after their first forwards kept their ONNX Runtime working memory on the other socket and ran each forward 2x slower (15-16 tables per iteration at g7763-g7764), and the slowest table set the trainer's teacher wait. The table group report adds processes, tables per node and the request-to-pin delay. No native source changes. (3) Census: the once-per-process garbage census also lists the project's own types, rarest first, and is written to <run>/profile-gc/ so an export carries it.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7770_ppg_revision": {
+    "scope": "--ppg-floor-125-clip-24 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.py prepare, once at a committed generation after the g7010 PPG floor revision) adopts training_revision_g7770 (block g7770_ppg_revision, contract training-revision-g7770/1.0.0): value_phase.beta_clone_min .25 -> .125, and ppg_g210.initialize sets the restored PPG beta to .125 once (migration ppg-beta-floor-eighth-g7770/1.0.0; this branch takes precedence over g6806's and g3658's matching .25 -> .125 branches; KL trips, Adams, RNG, replay and cadence kept); the PPG clip 3.0 -> 2.4 (ppg_g210.fit reads training_revision_g7770.ppg_grad_clip), with the PPG Adam's exp_avg and exp_avg_sq multiplied once on the adoption checkpoint by g5466's normal fit of the last 30 committed PPG phases (both factors below 1; receipt brass_ppg_adam_rescale_g7770 in the PPG Adam group, rescale_ppg after g6670's in the chain). config.py validates the block after g7010; training_revision_g6190.fresh_adam_receipts includes its receipt and reads its clip; lab_shadow_config peels it innermost and adopts it forward only (training_revision_g7770.project). PPO unchanged.",
     "qualified_implementation_unchanged": true
   }
 }
