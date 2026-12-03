@@ -307,6 +307,13 @@ revision (ai-research/G7010_PPG_FLOOR_QUARTER.md); set once, then kept:
 cotton revision (ai-research/G7272_TEACHER_COTTON_OFF.md); set once, then kept:
   cotton       no teacher table, training or held-out, plays with cotton exploration (was 1 in 10
                of each at .15); the teacher buffer, its identity and the teacher beta are kept.
+
+--ppg-floor-125-clip-24 (at a committed generation, after --ppg-floor-25) adopts the g7770 PPG
+revision (ai-research/G7770_PPG_FLOOR_AND_CLIP.md); set once, then kept:
+  PPG floor    value_phase.beta_clone_min .25 -> .125; the restored beta is set to .125 once (KL
+               trips, Adams, RNG, replay and cadence kept).
+  PPG clip     3.0 -> 2.4, the PPG Adam moments rescaled once from the last 30 committed PPG
+               phases' logged norms.
 """
 import importlib.util
 from pathlib import Path

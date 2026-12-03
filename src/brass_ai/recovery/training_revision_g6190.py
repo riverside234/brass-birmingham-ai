@@ -132,18 +132,20 @@ def fresh_adam_receipts(config, generation):
     from . import training_revision_g5685 as g5685
     from . import training_revision_g6230 as g6230
     from . import training_revision_g6670 as g6670
+    from . import training_revision_g7770 as g7770
 
     def receipt(phase, revision, block, clip):
         return dict(contract=FRESH_CONTRACT, phase=phase, revision=revision, generation=block['from_generation'],
                     restart_generation=generation, clip=clip, first_moment=1., second_moment=1., parameters=0,
                     kept='a new Adam made at the restart under this clip: nothing to rescale')
-    ppg_clip = g6670.ppg_grad_clip(config)
+    ppg_clip = g7770.ppg_grad_clip(config)
     ppo = {}
     if g5685.applied(config):
         ppo[g5685.PPO_GROUP_KEY] = receipt('ppo', 'g5685', config[g5685.KEY], config['update']['grad_clip'])
     ppg = {}
     for name, module, key in (('g5466', g5466, g5466.GROUP_KEY), ('g5685', g5685, g5685.PPG_GROUP_KEY),
-                              ('g6230', g6230, g6230.PPG_GROUP_KEY), ('g6670', g6670, g6670.PPG_GROUP_KEY)):
+                              ('g6230', g6230, g6230.PPG_GROUP_KEY), ('g6670', g6670, g6670.PPG_GROUP_KEY),
+                              ('g7770', g7770, g7770.PPG_GROUP_KEY)):
         if module.applied(config): ppg[key] = receipt('ppg', name, config[module.KEY], ppg_clip)
     return dict(ppo=ppo, ppg=ppg)
 

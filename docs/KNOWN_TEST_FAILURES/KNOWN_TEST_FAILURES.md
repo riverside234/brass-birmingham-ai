@@ -299,3 +299,11 @@ Found while testing the g7765 GC cycle, teacher node groups and census changes; 
 | Test | Message | Cause |
 |---|---|---|
 | `test_training_g1120.Revision.test_helper_is_generation_bound_narrow_and_read_only` | `ValueError: This self-play source transition has not been reviewed` | `check_signature(..., reviewed=True)` with today's `implementation_id()` against the g1120 export state; not analysed further |
+
+## Missing g0600 export (found 2026-12-03, still in the tree)
+
+Found while testing the g7770 PPG revision. The test reads an old results export at its first line (0.003 s), before any code the revision changed runs.
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_ppg_beta_feedback.Feedback.test_config_review_and_g600_helper_leave_checkpoint_unchanged` | `FileNotFoundError: …grouped-lr-critic-g0600-…\state.json` | Missing old results export |

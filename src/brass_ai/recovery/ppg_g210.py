@@ -395,7 +395,16 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                 and saved_value['beta_clone_min'] == .125 and config['value_phase']['beta_clone_min'] == .25
                 and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.25)) == phases.options)
             raising_quarter = raising_quarter and not raising_again
-            options_match = options_match or raising_floor or lowering_floor or raising_quarter or lowering_eighth or raising_again
+            # g7770: the floor back down to .125 once, from g7010's .25, and beta to .125 (training_revision_g7770).
+            # It takes precedence over g6806's and g3658's matching .25 -> .125 branches.
+            from .training_revision_g7770 import lowers_ppg_floor as lowers_again
+            lowering_again = (lowers_again(config) and saved_value['contract'] == config['value_phase']['contract'] == KL_STOP_CONTRACT
+                and saved_value['beta_clone_min'] == .25 and config['value_phase']['beta_clone_min'] == .125
+                and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.125)) == phases.options)
+            lowering_eighth = lowering_eighth and not lowering_again
+            lowering_floor = lowering_floor and not lowering_again
+            options_match = (options_match or raising_floor or lowering_floor or raising_quarter or lowering_eighth
+                             or raising_again or lowering_again)
             if two_iteration(saved['options']['value_phase']):fields.add('phase_origin')
             expected_contract=TWO_ITER_CHECKPOINT if two_iteration(saved['options']['value_phase']) else CHECKPOINT
             require(saved.get('contract')==expected_contract and set(saved)==fields and options_match,
@@ -434,6 +443,16 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                     scope='PPG beta floor .125 -> .25 and beta set to .25 once. Preserve the KL trip history, both '
                           'Adams/RNG, cached replay, cadence and gate evidence.')
                 phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.25
+            if lowering_again:
+                # The user's g7770 hot fix: beta .125 at once. Trips, Adams/RNG, replay and cadence stay.
+                from .training_revision_g7770 import FLOOR_MIGRATION as EIGHTH_G7770
+                require(type(phases.beta) in (int, float) and math.isfinite(phases.beta) and .25 <= phases.beta <= 32,
+                        'Invalid saved PPG beta before the .125 floor')
+                phases.ppg_schedule_migration=dict(contract=EIGHTH_G7770,origin=generation,
+                    beta_before=phases.beta,beta_after=.125,previous_adoption=copy.deepcopy(phases.adoption),
+                    scope='PPG beta floor .25 -> .125 and beta set to .125 once. Preserve the KL trip history, both '
+                          'Adams/RNG, cached replay, cadence and gate evidence.')
+                phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.125
             if raising_quarter:
                 # The user's g6670 change: beta at least .25 at once. Trips, Adams/RNG, replay and cadence stay.
                 from .training_revision_g6670 import FLOOR_MIGRATION
@@ -517,18 +536,20 @@ def initialize(phases,model,config,*,raw,generation,root,run):
     require(len(phases.optimizer.param_groups)==1 and math.isfinite(group['lr']) and group['lr']>0
         and group['weight_decay']==0,'Invalid g210 value Adam')
     # g5466: once, on the adoption generation's checkpoint, the moments move from the 1.0 clip to 2.2;
-    # g5685: the same from 2.2 to 2.4; g6230: from 2.4 to 2.5; g6670: from 2.5 to 3.0 (an earlier receipt in the
-    # group makes its own a no-op).
+    # g5685: the same from 2.2 to 2.4; g6230: from 2.4 to 2.5; g6670: from 2.5 to 3.0; g7770: from 3.0 down to 2.4
+    # (an earlier receipt in the group makes its own a no-op).
     from .training_revision_g5466 import rescale_ppg
     from .training_revision_g5685 import rescale_ppg as rescale_ppg_g5685
     from .training_revision_g6230 import rescale_ppg as rescale_ppg_g6230
     from .training_revision_g6670 import rescale_ppg as rescale_ppg_g6670
+    from .training_revision_g7770 import rescale_ppg as rescale_ppg_g7770
     phases.ppg_adam_rescale=None
     if saved is not None:
         phases.ppg_adam_rescale=(rescale_ppg(phases.optimizer,config,generation) or
                                  rescale_ppg_g5685(phases.optimizer,config,generation) or
                                  rescale_ppg_g6230(phases.optimizer,config,generation) or
-                                 rescale_ppg_g6670(phases.optimizer,config,generation))
+                                 rescale_ppg_g6670(phases.optimizer,config,generation) or
+                                 rescale_ppg_g7770(phases.optimizer,config,generation))
     require(type(phases.cache_origin) is int and 0<=phases.cache_origin<=generation,'Invalid g210 replay origin')
     from .utility import reward_spec,reviewed_reward_upgrade
     previous_reward=(raw or {}).get('model_config',{}).get('utility')
@@ -562,8 +583,9 @@ def fit(phases,model,preparation_pool):
     require(phases.collection_source is not None,'g210 PPG requires sealed collection provenance')
     began=time.perf_counter();c=phases.options['value_phase'];rate=getattr(phases,'ppo_peak',None)
     from . import training_revision_g5466 as g5466
-    from .training_revision_g6670 import ppg_grad_clip
-    clip=ppg_grad_clip(phases.config)  # g5402: PPG's own clip (1.0); g5466: 2.2; g5685: 2.4; g6230: 2.5; g6670: 3.0
+    from .training_revision_g7770 import ppg_grad_clip
+    # g5402: PPG's own clip (1.0); g5466: 2.2; g5685: 2.4; g6230: 2.5; g6670: 3.0; g7770: 2.4
+    clip=ppg_grad_clip(phases.config)
     # g5466: the era heads step at the PPO rate (the one PPG's peak is .65 of), fixed for the phase.
     heads_rate=rate['ppo_lr'] if rate is not None and g5466.fixed_head_rate(phases.config) else None
     from .training_revision_g3140 import bootstrap as bootstrap_settings
