@@ -307,3 +307,13 @@ Found while testing the g7770 PPG revision. The test reads an old results export
 | Test | Message | Cause |
 |---|---|---|
 | `test_ppg_beta_feedback.Feedback.test_config_review_and_g600_helper_leave_checkpoint_unchanged` | `FileNotFoundError: …grouped-lr-critic-g0600-…\state.json` | Missing old results export |
+
+## Compact-width test failures on unmodified HEAD (found 2026-12-03, still in the tree)
+
+Found while testing the g7972 deferred release and GC cadence changes (the summary keys in `history.compact`); all three fail the same way with those changes stashed (HEAD 56babcbb). None of them reaches `history.compact`.
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_compact_widths.CompactWidthTests.test_feature_contract_and_all_input_indices_stay_identical` | `AssertionError: "fresh version-11" does not match "Architecture 11.2 required; explicitly upgrade completed v11.1 IL before fresh self-play"` | `ModelConfig.from_dict`'s refusal message changed with architecture 11.2 |
+| `test_compact_widths.TeacherWidthTests.test_current_recipe_generator_clocks_and_cpu_validation` | `AssertionError` on `latest_model_config(config, ...)` (one dict has 0.05 where the other has 0.02, and different sizes) | The recipe generator moved on since the test's expected config; not analysed further |
+| `test_compact_widths.TeacherWidthTests.test_five_teacher_actors_reserve_forty_search_channels_plus_five_coordinators` | `AttributeError: 'ActorPool' object has no attribute 'closed'` | `ActorPool` no longer has a `closed` attribute; not analysed further |

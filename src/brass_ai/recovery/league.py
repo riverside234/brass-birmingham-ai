@@ -41,8 +41,8 @@ class Behavior:
         self.policy_id=neural_spec(identity,exploration,'mixed',version=self.exploration_version,opening=self.opening)['policy_id']
 
 
-def finish_training_diagnostics(model,phases,local_scoring,*,generation=None):
-    """Materialize the small report before releasing its iteration datasets."""
+def finish_training_diagnostics(model,phases,local_scoring,*,generation=None,hold=None):
+    """Materialize the small report before releasing its iteration datasets (to ``hold``, when given)."""
     report=None
     if local_scoring is not None:
         report=local_scoring.report()
@@ -54,7 +54,9 @@ def finish_training_diagnostics(model,phases,local_scoring,*,generation=None):
                         'Local scoring diagnostics require the live critic dataset before release')
                 report['heldout']=dict(local_scoring.diagnostics(model,phases.critic_dataset,phases.heldout_ids),**schedule)
             else:report['heldout']=dict(schedule,reason='not_due',seconds=0.)
-    if phases is not None:phases.release()
+    if phases is not None:
+        dropped=phases.release()
+        if hold is not None:hold(*dropped)  # g7972: freed during the next collection (collection_gc.Deferred)
     return report
 
 
@@ -526,8 +528,9 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
             # advancing the learner or writing a new gate specification.
             if champion_enabled(config):
                 with torch.random.fork_rng(devices=[]):schedule_champion(root,run,state,service,ordinary)
-            from .collection_gc import Window as CollectionWindow
+            from .collection_gc import Window as CollectionWindow,Deferred,thread_usage,usage_since
             collection_window=CollectionWindow()
+            deferred=Deferred()  # g7972: an iteration's datasets and rows are freed during the next collection
             from .gpu_memory import Phases as GpuPhases
             gpu_phases=GpuPhases(device)  # g6547: GPU peaks per phase (g6969: measured only, cached blocks kept)
             for _ in range(iterations):
@@ -584,6 +587,9 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                 normal=[j for j in jobs if j['provenance']['legacy_mode']!='searched']
                 legacy=[j for j in jobs if j['provenance']['legacy_mode']=='searched']
                 from .ingress import StreamingCollection
+                # g7972: the main thread now waits on the games while the tables search; free the last iteration's
+                # datasets and learner rows meanwhile (2-3 s of deallocation that ended the last iteration before).
+                deferred.start()
                 def finish_teacher():
                     # Time spent waiting for the tables counts as teacher time.
                     joined=time.monotonic();teacher_run.finish()
@@ -695,7 +701,7 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                 # g4475: the soft held-out check once more, after PPO and before PPG (measurement only).
                 if teacher_phase is not None:teacher_phase.after_ppo(model)
                 gpu_phases.mark('ppo')
-                ppo_finished=time.monotonic()
+                ppo_finished=time.monotonic();value_usage=thread_usage()
                 search_values = teacher_phase.search_value if teacher_phase is not None else None
                 if search_values is not None:
                     from .search_value_iteration import ordinary_guard
@@ -706,6 +712,7 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                 search_value_report=search_values.finish_ppg() if search_values is not None else None
                 gpu_phases.mark('value_phase')
                 updated=time.monotonic();done=state['games_done']+len(games)
+                value_usage=usage_since(value_usage)  # g7972: the main thread's CPU, faults and switches over it
                 ordinary_inference=service.report()
                 if rehearsal_schedule(config,done,iteration+1)['weight']==0:rehearsal=None
                 ordinary_seconds=state.get('ordinary_seconds',0.)+updated-began-shadow_seconds
@@ -771,7 +778,8 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                     phases.finish(generation=iteration+1,update=update,
                         anchor_gate=limit_report['lr_gate'] if limit_report else (update.get('lr_controller') or {}).get('health'),
                         rating=rating_evidence(root,state,config['advantage']['gate']),exploration=exploration_settings)
-                local_scoring_report=finish_training_diagnostics(model,phases,local_scoring,generation=iteration+1)
+                local_scoring_report=finish_training_diagnostics(model,phases,local_scoring,generation=iteration+1,
+                                                                 hold=deferred.hold)
                 entropy_report=None
                 if exploration_state is not None:
                     healthy=bool(limit_report and limit_report['health'].get('ok') is True and
@@ -788,6 +796,7 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                         # g6370: every admission boundary draws learner decisions for the rolling distinctness probe.
                         pool_positions=pool_distinctness.sample_positions(learner_data,
                             next_quality['config']['distinctness'],iteration+1,pool_distinctness.draw_size(next_quality))
+                deferred.hold(learner_data)  # g7972: freed during the next collection, not here
                 del learner_data
                 output=run/f'generation-{iteration+1:04d}.pt'
                 pool_admission_began=time.monotonic()
@@ -842,6 +851,11 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                                   if quality else '25% initial/IL, 25% recent, 50% older reservoir; unavailable strata fall back')),
                     environment=environment(device),strength='requires fresh post-update evaluation')
                 report['collection_gc']=collection_window.report
+                report['deferred_release']=deferred.report()  # g7972: the last iteration's objects, freed this collection
+                if value_usage is not None:
+                    report['host_usage']=dict(value_phase=value_usage,
+                        scope='g7972: the main thread over the value phase (getrusage RUSAGE_THREAD) and the machine\'s '
+                              'CPU pressure at its end; cpu_share is CPU seconds per wall second')
                 report['timings'].update(anchor_probe_seconds=anchor_probe_seconds,
                     entropy_probe_seconds=entropy_probe_seconds,
                     auxiliary_diagnostics_seconds=(local_scoring_report or {}).get('heldout',{}).get('seconds',0.),
@@ -1016,7 +1030,9 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                                  ([state['champion_mix'][k]['model_id'] for k in ('anchor','previous')] if champion_mix.enabled(config) else []))
                     commit['trim_seconds']=time.monotonic()-trimming
                 # g3658: the iteration's one full collector pass (collection_gc), after the commit.
-                iteration_gc=collection_window.finish()
+                # g7972: device memory too, so a cycle holding tensors runs the pass early during a quiet stretch.
+                iteration_gc=collection_window.finish(device_bytes=(lambda:torch.cuda.memory_allocated(device))
+                                                      if torch.device(device).type=='cuda' else None)
                 if iteration_gc is not None:
                     report['iteration_gc']=iteration_gc
                     from .collection_gc import persist_census
@@ -1229,6 +1245,7 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                     # committed. Close all workers before the outer loop adopts
                     # the next reward through the normal verified resume path.
                     break
+            deferred.join()  # g7972: a release still running ends before the workers close
     return dict(run=str(run),completed_iteration=state['iteration'],checkpoint=state['history'][-1],
                 best=state.get('champion'),summaries=summaries,
                 summary_scope='latest two iterations; bounded compact older metrics in retention-history.json')

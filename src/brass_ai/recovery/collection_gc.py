@@ -59,6 +59,14 @@ an export: its iteration's report was compacted by retention, and its 25 most co
 anchored by one Dataset. It now also lists the project's own types, rarest first, and is written to
 <run>/profile-gc/ (persist_census), which every export carries.
 
+g7972: g7840-g7967 confirmed g7765. The pass ran on every 5th iteration only, and found 26-48k cyclic objects per
+pass (5-10k per iteration). Each pass still walked the whole heap for 7-9 s, so the full pass now waits
+QUIET_EVERY iterations after a pass that found fewer than QUIET_GARBAGE_PER_ITERATION objects per iteration. A
+heap that grows past the quiet pass's (GROWTH_BLOCKS CPython blocks, or GROWTH_DEVICE_BYTES of device memory, from
+finish(device_bytes=)) runs the pass at once, so a new cycle source cannot pile up for 20 iterations. The rows that
+reference counting now frees moved from the pass to the iteration's final diagnostics (0.76 -> 2.93 s, every
+iteration); Deferred frees them during the next collection, while the main thread waits.
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
@@ -80,6 +88,11 @@ ITERATION_CONTRACT = 'iteration-gc/2.0.0'
 FULL_EVERY_SWITCH = 'BRASS_GC_FULL_EVERY'
 FULL_EVERY = 5  # iterations between full passes while cyclic garbage stays low
 GARBAGE_PER_ITERATION = 500_000  # cyclic objects per iteration above which the full pass runs every iteration
+QUIET_EVERY_SWITCH = 'BRASS_GC_QUIET_EVERY'
+QUIET_EVERY = 20  # g7972: iterations between full passes while each pass finds almost nothing
+QUIET_GARBAGE_PER_ITERATION = 50_000  # g7972: below this per iteration, a pass is quiet (g7840-g7967: 5-10k)
+GROWTH_BLOCKS = 2_000_000  # g7972: CPython blocks past the quiet pass's count that run a pass at once (seen: 0.05M)
+GROWTH_DEVICE_BYTES = 2 * 1024 ** 3  # g7972: device bytes past the quiet pass's that run a pass at once
 # The oldest generation never reaches this many young collections inside one iteration.
 NO_FULL = 2 ** 31 - 1
 
@@ -105,6 +118,15 @@ def full_every():
     value = os.environ.get(FULL_EVERY_SWITCH, str(FULL_EVERY))
     require(value.isdigit() and 1 <= int(value) <= 20, FULL_EVERY_SWITCH + ' must be an integer from 1 to 20')
     return int(value)
+
+
+def quiet_every():
+    """g7972: the cadence after a quiet pass. An explicit BRASS_GC_FULL_EVERY keeps its fixed cadence; otherwise
+    BRASS_GC_QUIET_EVERY (default QUIET_EVERY), never shorter than full_every()."""
+    if FULL_EVERY_SWITCH in os.environ: return full_every()
+    value = os.environ.get(QUIET_EVERY_SWITCH, str(QUIET_EVERY))
+    require(value.isdigit() and 1 <= int(value) <= 100, QUIET_EVERY_SWITCH + ' must be an integer from 1 to 100')
+    return max(full_every(), int(value))
 
 
 BUSY_RETRIES = 50  # 20 ms apart: one second at most while another thread finishes its collection
@@ -179,6 +201,55 @@ def process_snapshot():
         pass
     heap = _mallinfo()
     if heap is not None: out['heap'] = heap
+    usage = _rusage('RUSAGE_SELF')  # g7972: cumulative for the process; differences between iterations give each one's
+    if usage is not None: out['rusage'] = usage
+    return out
+
+
+def _rusage(who):
+    """CPU seconds, page faults and context switches of the process or this thread (Linux); None elsewhere."""
+    try:
+        import resource
+        u = resource.getrusage(getattr(resource, who))
+    except (ImportError, AttributeError, OSError, ValueError):
+        return None
+    return dict(user_seconds=u.ru_utime, system_seconds=u.ru_stime, major_faults=u.ru_majflt, minor_faults=u.ru_minflt,
+                involuntary_switches=u.ru_nivcsw, voluntary_switches=u.ru_nvcsw)
+
+
+def _cpu_pressure():
+    """The machine's CPU pressure (/proc/pressure/cpu 'some': the share of time a runnable task waited), or None."""
+    try:
+        with open('/proc/pressure/cpu') as pressure:
+            for line in pressure:
+                if line.startswith('some '):
+                    return {k: float(v) for k, v in (part.split('=') for part in line.split()[1:]) if k.startswith('avg')}
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def thread_usage():
+    """g7972: this thread's rusage with a wall clock, for usage_since; None where there is no RUSAGE_THREAD."""
+    usage = _rusage('RUSAGE_THREAD')
+    if usage is not None: usage['wall_seconds'] = time.perf_counter()
+    return usage
+
+
+def usage_since(before):
+    """g7972: what this thread used since thread_usage() returned ``before``, and the machine's CPU pressure now.
+
+    g7959-g7971 ran the value phase's host work (the same rows) 2-4 times slower than g7945-g7958 inside one
+    process: the lambda targets took 1.2-10 s instead of 0.66 s. cpu_share near 1 with few involuntary switches
+    means a slower CPU (a busy sibling thread or memory), many involuntary switches or CPU pressure mean other
+    tasks took the CPU, and major faults mean the replay was read from disk."""
+    now = thread_usage()
+    if before is None or now is None: return None
+    out = {k: now[k] - before[k] for k in now}
+    out['cpu_share'] = ((out['user_seconds'] + out['system_seconds']) / out['wall_seconds']
+                        if out['wall_seconds'] > 0 else None)
+    pressure = _cpu_pressure()
+    if pressure is not None: out['cpu_pressure'] = pressure
     return out
 
 
@@ -220,6 +291,7 @@ class Window:
         self._started = None
         self.since_full = 0; self.every_iteration = False  # g5466: full-pass cadence, per trainer process
         self.censused = False; self.carried = 0  # g7536: one garbage census per process; objects it handed back
+        self.quiet = False; self.baseline = None  # g7972: the last pass was quiet; (blocks, device bytes) after it
 
     def _callback(self, phase, info):
         if phase == 'start':
@@ -273,27 +345,43 @@ class Window:
             self.tail = True; self._tail_began = time.perf_counter(); self._reset()
         return self.report
 
-    def finish(self):
+    def finish(self, device_bytes=None):
         """Iteration end: the passes since collection, then a timed full pass over the whole heap when one is due
-        (g5466: every full_every() iterations, or every iteration while cyclic garbage is high). Otherwise the
+        (g5466: every full_every() iterations, or every iteration while cyclic garbage is high; g7972: every
+        quiet_every() iterations after a quiet pass, or at once when the heap grew past it). Otherwise the
         policy stays in force (frozen heap, young passes only) until the next collection start settles it.
+        ``device_bytes``: a callable returning the training device's allocated bytes, for the growth guard (read
+        before a pass and again after it; None: blocks only).
         g7536: the report ends with the process snapshot (process_snapshot) taken after the pass."""
-        result = self._finish()
+        result = self._finish(device_bytes)
         if result is not None: result['process'] = process_snapshot()
         return result
 
-    def _finish(self):
+    def _growth(self, device_bytes):
+        """g7972: what grew past the last quiet pass: {'blocks': n} and/or {'device_bytes': n}, or None."""
+        if self.baseline is None: return None
+        blocks, device = self.baseline; out = {}
+        grown = sys.getallocatedblocks() - blocks
+        if grown > GROWTH_BLOCKS: out['blocks'] = grown
+        now = _measure(device_bytes) if device is not None else None
+        if now is not None and now - device > GROWTH_DEVICE_BYTES: out['device_bytes'] = now - device
+        return out or None
+
+    def _finish(self, device_bytes=None):
         if not self.tail: return None
         after = dict(seconds=time.perf_counter() - self._tail_began, **self._passes())
-        every = full_every(); self.since_full += 1
+        every = quiet_every() if self.quiet else full_every(); self.since_full += 1
+        growth = self._growth(device_bytes) if self.quiet else None
         scope = ('After collection: young passes only, over objects made since; the heap stays frozen. A full pass '
-                 f'every {every} iterations, or every iteration while the last one found more than '
-                 f'{GARBAGE_PER_ITERATION} cyclic objects per iteration; unreachable counts the cyclic garbage it freed.')
-        if not (self.every_iteration or self.since_full >= every):
+                 f'every {full_every()} iterations, every {quiet_every()} after one that found fewer than '
+                 f'{QUIET_GARBAGE_PER_ITERATION} cyclic objects per iteration (at once if the heap grew past it), or every '
+                 f'iteration while the last one found more than {GARBAGE_PER_ITERATION}; unreachable counts the cyclic '
+                 'garbage it freed.')
+        if not (self.every_iteration or self.since_full >= every or growth):
             self._detach(); self.tail = False
             return dict(contract=ITERATION_CONTRACT, after_collection=after, scope=scope,
                         full_collection=dict(seconds=0., ran=False, unreachable=None, iterations_since_full=self.since_full,
-                                             next_full_in=every - self.since_full))
+                                             next_full_in=every - self.since_full, cadence=every))
         settle()
         # g7536: garbage stayed high at the last pass; once per process, see what it is made of.
         census = self.every_iteration and not self.censused
@@ -323,5 +411,101 @@ class Window:
                                   scope='Types of the objects this pass found unreachable, once per process while '
                                         'cyclic garbage stays high; they are freed by the next pass')
         self.every_iteration = per_iteration > GARBAGE_PER_ITERATION or self.carried > 0; self.since_full = 0
-        full['next_full_in'] = 1 if self.every_iteration else every
+        # g7972: a quiet pass stretches the cadence, and the heap after it is the growth guard's baseline.
+        self.quiet = not self.every_iteration and per_iteration < QUIET_GARBAGE_PER_ITERATION
+        self.baseline = (sys.getallocatedblocks(), _measure(device_bytes)) if self.quiet else None
+        if growth: full.update(reason='heap_growth', growth=growth)
+        full.update(cadence=every, quiet=self.quiet,
+                    next_full_in=1 if self.every_iteration else quiet_every() if self.quiet else full_every())
         return dict(contract=ITERATION_CONTRACT, after_collection=after, full_collection=full, scope=scope)
+
+
+def _measure(device_bytes):
+    """The device bytes a finish(device_bytes=) callable reports now, or None (no callable, or it failed: the growth
+    guard is advisory and must never fail an iteration)."""
+    if device_bytes is None: return None
+    try: return int(device_bytes())
+    except Exception: return None
+
+
+class Deferred:
+    """g7972: frees what an iteration drops (its datasets and learner rows) while the next collection waits.
+
+    Since g7765 nothing holds an iteration's PPO Dataset in a cycle, so its learner rows (about 125k rows and 3.9M
+    objects at g7840-g7967) are freed by reference counting where the iteration drops them, phases.release() and
+    ``del learner_data`` in the final diagnostics, instead of in the full pass: final_diagnostics_seconds went
+    from 0.76 s to 2.93 s in every iteration. hold() keeps them instead; start(), called where the main thread
+    begins to wait for the next collection, frees them on a daemon thread. An object held only here is freed
+    piecewise, a list SLICE items at a time, a dict SLICE entries at a time and one of the project's own objects one
+    attribute at a time, so the thread holds the GIL for a few milliseconds at a time and the collection's threads
+    run in between. An object that is still referenced elsewhere only loses this reference and is never changed.
+    """
+    SLICE = 1024
+    PAUSE = 0.0005  # seconds between pieces: yields the GIL to the collection's threads
+
+    def __init__(self):
+        self.lock = threading.Lock(); self.held = []; self.thread = None; self.progress = None
+
+    def hold(self, *objects):
+        with self.lock: self.held.extend(o for o in objects if o is not None)
+
+    def start(self):
+        """Free everything held so far on a daemon thread; returns its live progress (None when nothing was held)."""
+        self.join()
+        with self.lock: batch, self.held = self.held, []
+        self.progress = None
+        if not batch: return None
+        self.progress = progress = dict(objects=len(batch), pieces=0, attributes=0, shared=0, seconds=None,
+                                        cpu_seconds=None, complete=False)
+        self.thread = threading.Thread(target=self._free, args=(batch, progress), name='brass-deferred-release',
+                                       daemon=True)
+        self.thread.start()
+        return progress
+
+    def join(self):
+        thread, self.thread = self.thread, None
+        if thread is not None: thread.join()
+
+    def report(self):
+        """The release started at this iteration's collection, as far as it got; None when nothing was held."""
+        if self.progress is None: return None
+        return dict(self.progress, scope='g7972: the previous iteration\'s datasets and learner rows, freed on a '
+                    'background thread from the start of this collection (pieces: list or dict entries freed in slices)')
+
+    @staticmethod
+    def _own(obj):
+        # One of the project's plain objects: its attributes can go one at a time once nothing else holds it.
+        kind = type(obj)
+        return (str(kind.__module__).startswith('brass_ai.') and type(getattr(obj, '__dict__', None)) is dict
+                and getattr(kind, '__del__', None) is None)
+
+    def _free(self, batch, progress):
+        began, cpu = time.perf_counter(), time.thread_time()
+        pause = self.PAUSE; size = self.SLICE
+        # What getrefcount reports for an object held by one local variable of this frame (2 on CPython 3.12).
+        probe = []; exclusive = sys.getrefcount(probe); del probe
+        try:
+            batch.reverse()  # pop() from the end frees in hold order: datasets first, then the rows they shared
+            while batch:
+                work = [batch.pop()]
+                while work:
+                    obj = work.pop()
+                    if sys.getrefcount(obj) > exclusive:  # another holder: only this reference goes
+                        progress['shared'] += 1
+                    elif type(obj) is list:
+                        while obj:
+                            del obj[-size:]; progress['pieces'] += 1; time.sleep(pause)
+                    elif type(obj) is dict:
+                        while obj:
+                            for _ in range(min(size, len(obj))): obj.popitem()
+                            progress['pieces'] += 1; time.sleep(pause)
+                    elif self._own(obj):
+                        attributes = obj.__dict__
+                        while attributes:
+                            work.append(attributes.popitem()[1]); progress['attributes'] += 1
+                        del attributes
+                    del obj
+                    time.sleep(pause)
+            progress['complete'] = True
+        finally:
+            progress.update(seconds=time.perf_counter() - began, cpu_seconds=time.thread_time() - cpu)
