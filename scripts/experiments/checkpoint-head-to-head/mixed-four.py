@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play the four highest-rated g7110 checkpoints at mixed Rust CPU search tables."""
+"""Play g7450, g7570, g7490 and g7590 at mixed Rust CPU search tables."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,8 +28,8 @@ RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
 FORMAT = 'brass-four-checkpoint-arena/1.0.0'
 SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
-AGENTS = ('generation-006530', 'source-generation-006630',
-          'generation-006930', 'source-generation-006890')
+AGENTS = ('generation-007450', 'generation-007570',
+          'generation-007490', 'generation-007590')
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
 
@@ -370,7 +370,7 @@ def run_games(args, state, models, entries, reward):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', default=RUN, help='Current run with both branches in its rating registry')
+    parser.add_argument('--run', default=RUN, help='Run containing these four checkpoints in its rating registry')
     parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
     parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
     parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
