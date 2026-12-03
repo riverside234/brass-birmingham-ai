@@ -200,7 +200,7 @@ class ArenaTurns:
         self.job = job
         self.index = 0
 
-    def verify(self, frame, _received):
+    def verify(self, frame, _received, *, raw=None):
         self.index += 1
         row = frame['value_row']
         require(frame['job'] == self.job['expected'] and frame['index'] == self.index
