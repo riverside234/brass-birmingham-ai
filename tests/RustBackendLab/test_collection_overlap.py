@@ -58,6 +58,74 @@ class Plan(unittest.TestCase):
         plan.release(2)
         self.assertEqual(seen, [])
 
+    def test_table_cpus_map_to_their_numa_node_masks(self):
+        import tempfile
+        from pathlib import Path
+        from brass_ai.rust_backend import lab_cpu_runtime as CPU
+        with tempfile.TemporaryDirectory() as root:
+            for node, cpus in ((0, '0-3,8-11'), (1, '4-7,12-15'), (2, '')):
+                (Path(root)/f'node{node}').mkdir()
+                (Path(root)/f'node{node}'/'cpulist').write_text(cpus+'\n')
+            with mock.patch.object(CPU.os, 'sched_getaffinity', return_value=set(range(14)), create=True):
+                masks = CPU.numa_masks([0, 5, 9, 13, None, 99], root=root)
+                missing = CPU.numa_masks([0, 5], root=Path(root)/'absent')
+        self.assertEqual(masks[0], (0, frozenset({0, 1, 2, 3, 8, 9, 10, 11})))
+        self.assertEqual(masks[5], (1, frozenset({4, 5, 6, 7, 12, 13})))  # only CPUs this process may use
+        self.assertEqual((masks[9][0], masks[13][0]), (0, 1))
+        self.assertEqual((masks[None], masks[99]), ((None, None), (None, None)))
+        self.assertEqual(missing, {0: (None, None), 5: (None, None)})
+
+    def test_confine_reaches_every_thread_of_the_process(self):
+        from brass_ai.rust_backend import lab_cpu_runtime as CPU
+        calls = []
+        def pin(tid, cpus):
+            if tid == 43:raise ProcessLookupError(tid)
+            calls.append((tid, cpus))
+        with mock.patch.object(CPU.os, 'sched_setaffinity', side_effect=pin, create=True), \
+                mock.patch.object(CPU.os, 'listdir', return_value=['41', '42', '43']):
+            CPU.confine(41, frozenset({2, 3}))
+            CPU.confine(41, None)
+        self.assertEqual(calls, [(41, frozenset({2, 3})), (42, frozenset({2, 3}))])
+
+    def test_node_groups_route_tables_and_close_every_process(self):
+        made = []
+        class Group:
+            def __init__(self, executable, cancel, cpus=None):
+                self.cpus, self.count, self.closed, self.tables, self.lock = cpus, 0, None, {}, threading.Lock()
+                made.append(self)
+            def table(self, request, cpu):
+                self.count += 1
+                self.tables[self.count] = table = SimpleNamespace(cpu=cpu, pinned_seconds=.25*self.count)
+                return table
+            def close(self, *, kill=False):
+                self.closed = kill
+                if self.cpus == frozenset({0, 1}):raise ValueError('group exited with 1')
+        masks = {0: (0, frozenset({0, 1})), 1: (0, frozenset({0, 1})), 4: (1, frozenset({4}))}
+        with mock.patch.object(T, 'TableGroup', Group), \
+                mock.patch('brass_ai.rust_backend.lab_cpu_runtime.numa_masks', return_value=masks):
+            groups = T.NodeGroups('teacher', threading.Event(), [0, 1, 4])
+        self.assertEqual([g.cpus for g in made], [frozenset({0, 1}), frozenset({4})])
+        self.assertEqual([groups.table({}, cpu).cpu for cpu in (0, 4, 1)], [0, 4, 1])
+        self.assertEqual([g.count for g in made], [2, 1])
+        report = groups.report()
+        self.assertEqual((report['tables'], report['processes'], report['nodes']), (3, 2, {'0': 2, '1': 1}))
+        self.assertEqual(report['pin_seconds'], dict(median=.25, max=.5))
+        with self.assertRaisesRegex(ValueError, 'exited with 1'):
+            groups.close()
+        self.assertEqual([g.closed for g in made], [False, False])  # the second group closes despite the first error
+
+    def test_node_groups_without_topology_keep_one_unconfined_group(self):
+        made = []
+        class Group:
+            def __init__(self, executable, cancel, cpus=None):
+                self.cpus = cpus;made.append(self)
+        with mock.patch.object(T, 'TableGroup', Group), \
+                mock.patch('brass_ai.rust_backend.lab_cpu_runtime.numa_masks',
+                           return_value={None: (None, None), 3: (None, None)}):
+            groups = T.NodeGroups('teacher', threading.Event(), [None, 3])
+        self.assertEqual([g.cpus for g in made], [None])
+        self.assertIs(groups.groups[None], made[0])
+
     def test_a_failure_reaches_the_ordinary_pool_even_when_it_attaches_later(self):
         plan = CorePlan((1,))
         error = RuntimeError('table failed')

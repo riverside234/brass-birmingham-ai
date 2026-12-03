@@ -196,6 +196,55 @@ def pin_child(pid, cpu):
         os.sched_setaffinity(pid, {cpu})
 
 
+NODES = Path('/sys/devices/system/node')
+
+
+def _cpulist(text):
+    """The CPUs of a sysfs cpulist such as '0-15,32-47'."""
+    cpus = set()
+    for part in text.strip().split(','):
+        if part:
+            low, _, high = part.partition('-')
+            cpus.update(range(int(low), int(high or low)+1))
+    return cpus
+
+
+def numa_masks(cpus, root=NODES):
+    """g7765: {cpu: (node, mask)}, the NUMA node of each CPU and that node's CPUs this process may run on.
+
+    (None, None) for an unpinned lane (None), a CPU in no node, or where there is no node topology (Windows, no
+    sysfs); callers then keep their unconfined behavior."""
+    nodes = {}
+    if hasattr(os, 'sched_getaffinity'):
+        allowed = os.sched_getaffinity(0)
+        try:
+            for path in Path(root).glob('node[0-9]*'):
+                mask = frozenset(_cpulist((path/'cpulist').read_text()) & allowed)
+                if mask: nodes[int(path.name[4:])] = mask
+        except (OSError, ValueError):
+            nodes = {}
+    masks = {}
+    for cpu in cpus:
+        node = next((n for n, mask in sorted(nodes.items()) if cpu in mask), None)
+        masks[cpu] = (node, nodes[node]) if node is not None else (None, None)
+    return masks
+
+
+def confine(pid, cpus):
+    """g7765: every current thread of process ``pid`` (Linux) to ``cpus``; the threads it creates later inherit it."""
+    if not cpus or not hasattr(os, 'sched_setaffinity'):
+        return
+    try:
+        threads = [int(tid) for tid in os.listdir(f'/proc/{pid}/task')]
+    except OSError:
+        threads = [pid]
+    for tid in threads:
+        try:
+            os.sched_setaffinity(tid, cpus)
+        except ProcessLookupError:
+            pass  # A thread that already ended; a process that ended fails at its first read.
+
+
 def worker_settings(root, block, service, identities, value, *, search_delta=False):
     """Runtime pin plus bundles for the models one collection will use (head-less unless a blend reads the head)."""
     from .lab_cpu_models import ensure

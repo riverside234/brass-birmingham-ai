@@ -1,5 +1,6 @@
 """Opening-only T1 PPO surrogate; collection probabilities remain authoritative."""
 import copy
+import weakref
 
 import torch
 
@@ -61,9 +62,15 @@ def losses(new_behavior,old_behavior,new_t1,old_t1,opening,advantages,clip,cap=2
 
 
 class Reference:
-    """Selected raw T1 probabilities captured during strict behavior verification."""
+    """Selected raw T1 probabilities captured during strict behavior verification.
+
+    g7765: the reference lives on its dataset (ppo_update sets ds.opening_reference) and holds that dataset weakly.
+    It held it strongly until g7765, so every PPO Dataset was a reference cycle (dataset -> reference -> dataset):
+    the iteration's 125k learner rows, about 3.9M objects, outlived PPO into the next iteration and only the full
+    GC pass freed them, which kept that 11-18 s pass running every iteration on the lab.
+    """
     def __init__(self,dataset,behavior,config):
-        self.dataset=dataset;self.config=validate(config);self.frozen=False
+        self._dataset=weakref.ref(dataset);self.config=validate(config);self.frozen=False
         spec=opening_spec(config);temperature=spec['temperature'];decisions=spec['action_decisions_per_seat']
         require(getattr(behavior,'exploration_version',2)==3 and behavior.temperature==1. and
             (behavior.opening is None or (behavior.opening['temperature']==temperature and
@@ -84,6 +91,12 @@ class Reference:
         self.mask=torch.tensor(selected,device=dataset.device,dtype=torch.bool)
         self.old=torch.ones_like(dataset.old)
         self.seen=torch.zeros_like(self.mask)
+
+    @property
+    def dataset(self):
+        dataset=self._dataset()
+        require(dataset is not None,'Opening reference outlived its PPO dataset')
+        return dataset
 
     def capture(self,indices,logits):
         require(not self.frozen,'Old T1 probabilities are already frozen')

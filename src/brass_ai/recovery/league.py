@@ -1017,7 +1017,10 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                     commit['trim_seconds']=time.monotonic()-trimming
                 # g3658: the iteration's one full collector pass (collection_gc), after the commit.
                 iteration_gc=collection_window.finish()
-                if iteration_gc is not None:report['iteration_gc']=iteration_gc
+                if iteration_gc is not None:
+                    report['iteration_gc']=iteration_gc
+                    from .collection_gc import persist_census
+                    persist_census(iteration_gc,run,iteration)  # g7765: the census survives retention
                 report['commit_timings']=dict(commit,scope='Commit work between final diagnostics and evaluation, and the inference-cache trim')
                 report['timings'].update(commit_seconds=(checkpoint_began-diagnostics_finished)+(commit_ended-commit_began),
                     trim_seconds=commit.get('trim_seconds',0.),

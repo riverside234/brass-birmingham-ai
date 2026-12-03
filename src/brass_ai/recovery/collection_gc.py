@@ -52,12 +52,21 @@ the second pass of a process that still finds more than GARBAGE_PER_ITERATION ob
 DEBUG_SAVEALL and reports the type census of what it found (full_collection.census); those objects are released at
 once and freed by the next pass, which then runs anyway.
 
+g7765: g7635-g7764 still freed 3.9M objects per iteration (11-18 s passes every iteration). Every PPO Dataset was a
+cycle through its opening-objective Reference (dataset.opening_reference -> reference.dataset), so the iteration's
+learner rows outlived PPO; the Reference now holds its dataset weakly (opening_objective). That census never reached
+an export: its iteration's report was compacted by retention, and its 25 most common types could not show a cycle
+anchored by one Dataset. It now also lists the project's own types, rarest first, and is written to
+<run>/profile-gc/ (persist_census), which every export carries.
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
 from collections import Counter
 import gc
+import json
 import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -100,13 +109,33 @@ def full_every():
 
 BUSY_RETRIES = 50  # 20 ms apart: one second at most while another thread finishes its collection
 CENSUS_TYPES = 25  # g7536: type names reported by the once-per-process garbage census
+CENSUS_PROJECT_TYPES = 40  # g7765: the project's own types in the census, rarest first
+CENSUS_FOLDER = 'profile-gc'  # g7765: run-level folder of census files (exported as performance reports)
 
 
 def _census(found):
-    """The most common types among the objects one full pass found unreachable (g7536)."""
+    """The most common types among the objects one full pass found unreachable (g7536), and the project's own types
+    among them, rarest first (g7765). A cycle is usually anchored by one or two objects: g7635-g7764's 3.9M objects
+    per iteration hung from one PPO Dataset and its opening Reference, which never reach the most common types."""
     counts = Counter(map(type, found))
-    return dict(objects=len(found), types=[[f'{kind.__module__}.{kind.__qualname__}', n]
-                                           for kind, n in counts.most_common(CENSUS_TYPES)])
+    def name(kind): return f'{kind.__module__}.{kind.__qualname__}'
+    own = sorted(((name(kind), n) for kind, n in counts.items() if str(kind.__module__).startswith('brass_ai')),
+                 key=lambda item: (item[1], item[0]))
+    return dict(objects=len(found), types=[[name(kind), n] for kind, n in counts.most_common(CENSUS_TYPES)],
+                project_types=[[kind, n] for kind, n in own[:CENSUS_PROJECT_TYPES]])
+
+
+def persist_census(report, run, iteration):
+    """g7765: a census also goes to <run>/profile-gc/, which every export carries. It ran once per process, at the
+    second full pass, and retention compacts that iteration's report to a summary without it, so the g7635 process's
+    census never reached an export. Returns the file, or None when this report has no census."""
+    full = (report or {}).get('full_collection') or {}
+    if 'census' not in full: return None
+    folder = Path(run)/CENSUS_FOLDER; folder.mkdir(parents=True, exist_ok=True)
+    path = folder/f'gc-census-g{iteration:04d}-profile.json'
+    path.write_text(json.dumps(dict(iteration=iteration, pid=os.getpid(), unreachable=full.get('unreachable'),
+                                    census=full['census']), indent=1, sort_keys=True), encoding='utf-8')
+    return path
 
 
 _MALLINFO = None
