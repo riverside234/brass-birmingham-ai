@@ -314,6 +314,11 @@ revision (ai-research/G7770_PPG_FLOOR_AND_CLIP.md); set once, then kept:
                trips, Adams, RNG, replay and cadence kept).
   PPG clip     3.0 -> 2.4, the PPG Adam moments rescaled once from the last 30 committed PPG
                phases' logged norms.
+
+--ppg-floor-1875 (at a committed generation, after --ppg-floor-125-clip-24) adopts the g7979 PPG
+floor revision (ai-research/G7979_PPG_FLOOR_THREE_SIXTEENTHS.md); set once, then kept:
+  PPG floor    value_phase.beta_clone_min .125 -> .1875; the restored beta is set to .1875 once (KL
+               trips, Adams, RNG, replay and cadence kept).
 """
 import importlib.util
 from pathlib import Path

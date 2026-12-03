@@ -55,12 +55,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g7119 import previous as before_g7119_restart
     from brass_ai.recovery.training_revision_g7272 import previous as before_g7272_cotton
     from brass_ai.recovery.training_revision_g7770 import previous as before_g7770_ppg
+    from brass_ai.recovery.training_revision_g7979 import previous as before_g7979_floor
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(recipe(config))))))))))))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(recipe(config)))))))))))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -255,6 +256,11 @@ def signature_transition(before,after):
     # PPG clip 3.0 -> 2.4 (PPG Adam moments rescaled once); adopted once, then kept; trainer-only.
     from brass_ai.recovery import training_revision_g7770 as g7770
     old=g7770.project(old,new)
+    if old is None:return False
+    # g7979 PPG floor revision: value_phase.beta_clone_min .125 -> .1875, beta set to .1875 once at the first resume;
+    # adopted once, then kept; trainer-only.
+    from brass_ai.recovery import training_revision_g7979 as g7979
+    old=g7979.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False

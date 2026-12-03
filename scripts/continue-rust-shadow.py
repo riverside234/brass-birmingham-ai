@@ -106,7 +106,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
-            teacher_cotton_off=False,ppg_floor_125_clip_24=False):
+            teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -304,6 +304,10 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             adopted=g7770.applied(config)
             config=g7770.configure(config,state['iteration'],
                 gradient_norms=None if adopted else g7770.committed_ppg_norms(run,state))
+        from brass_ai.recovery import training_revision_g7979 as g7979
+        if ppg_floor_1875:
+            # PPG beta floor .125 -> .1875; the first resume sets beta to .1875 once.
+            config=g7979.configure(config,state['iteration'])
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -462,6 +466,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g7272.tag(config)+'-share');stages.append(prefix)
         if g7770.applied(config):
             prefix=prefix.replace('-share', '-'+g7770.tag(config)+'-share');stages.append(prefix)
+        if g7979.applied(config):
+            prefix=prefix.replace('-share', '-'+g7979.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -632,6 +638,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_floor_25',False):kwargs['ppg_floor_25']=True
         if getattr(args,'teacher_cotton_off',False):kwargs['teacher_cotton_off']=True
         if getattr(args,'ppg_floor_125_clip_24',False):kwargs['ppg_floor_125_clip_24']=True
+        if getattr(args,'ppg_floor_1875',False):kwargs['ppg_floor_1875']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -897,6 +904,13 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"replay and cadence. PPG clip {r['ppg_grad_clip']:g} (was 3.0); the PPG Adam moments are rescaled "
                   f"once (exp_avg x{a['first_moment']:.4f}, exp_avg_sq x{a['second_moment']:.4f}; fit clip rate at 3.0 "
                   f"{a['predicted_clipped_percent']:.2f}% vs logged {a['logged_clipped_percent']:.2f}%).",flush=True)
+        from brass_ai.recovery import training_revision_g7979 as g7979
+        if g7979.applied(options):
+            report['g7979_ppg_floor_revision']=g7979.summary(options)
+            r=report['g7979_ppg_floor_revision']
+            print(f"g7979 PPG floor revision (from g{r['from_generation']}): PPG beta floor {r['ppg_beta_floor']:g} (was .125); "
+                  f"the first resume sets beta to {r['beta_at_adoption']:g} once, keeping the KL trips, Adams, RNG, "
+                  f"replay and cadence.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

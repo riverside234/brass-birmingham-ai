@@ -228,7 +228,7 @@ def validate(c):
     default=KL_STOP_DEFAULT if c.get('contract')==KL_STOP_CONTRACT else TEACHER_FLOOR_DEFAULT if c.get('contract')==TEACHER_FLOOR_CONTRACT else EVERY_ITER_DEFAULT if c.get('contract')==EVERY_ITER_CONTRACT else TWO_ITER_DEFAULT if two_iteration(c) else EARLY_DEFAULT if c.get('contract')==EARLY_CONTRACT else QUARTER_DEFAULT if c.get('contract')==QUARTER_CONTRACT else BETA1_DEFAULT if c.get('contract')==BETA1_CONTRACT else KL32_DEFAULT if c.get('contract')==KL32_CONTRACT else LOSS16_DEFAULT if c.get('contract')==LOSS16_CONTRACT else SHORT_DEFAULT if short(c) else LINEAR_DEFAULT if linear(c) else COSINE_DEFAULT if cosine(c) else DEFAULT
     if default is KL_STOP_DEFAULT and c.get('max_epochs') in (1, 2):
         default = dict(default, max_epochs=c['max_epochs'])
-        if c.get('beta_clone_min') in (.5, .125):  # .125: g3658
+        if c.get('beta_clone_min') in (.5, .125, .1875):  # .125: g3658; .1875: g7979
             default['beta_clone_min'] = c['beta_clone_min']
     require(type(c) is dict and set(c)==set(default) and active(c),'Invalid g210 PPG fields/contract')
     # Smaller batches are useful for bounded regression/smoke fixtures only.
@@ -403,8 +403,13 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                 and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.125)) == phases.options)
             lowering_eighth = lowering_eighth and not lowering_again
             lowering_floor = lowering_floor and not lowering_again
+            # g7979: the floor up to .1875 once, from g7770's .125, and beta to .1875 (training_revision_g7979).
+            from .training_revision_g7979 import raises_ppg_floor as raises_sixteenths
+            raising_sixteenths = (raises_sixteenths(config) and saved_value['contract'] == config['value_phase']['contract'] == KL_STOP_CONTRACT
+                and saved_value['beta_clone_min'] == .125 and config['value_phase']['beta_clone_min'] == .1875
+                and dict(saved['options'], value_phase=dict(saved_value, beta_clone_min=.1875)) == phases.options)
             options_match = (options_match or raising_floor or lowering_floor or raising_quarter or lowering_eighth
-                             or raising_again or lowering_again)
+                             or raising_again or lowering_again or raising_sixteenths)
             if two_iteration(saved['options']['value_phase']):fields.add('phase_origin')
             expected_contract=TWO_ITER_CHECKPOINT if two_iteration(saved['options']['value_phase']) else CHECKPOINT
             require(saved.get('contract')==expected_contract and set(saved)==fields and options_match,
@@ -453,6 +458,16 @@ def initialize(phases,model,config,*,raw,generation,root,run):
                     scope='PPG beta floor .25 -> .125 and beta set to .125 once. Preserve the KL trip history, both '
                           'Adams/RNG, cached replay, cadence and gate evidence.')
                 phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.125
+            if raising_sixteenths:
+                # The user's g7979 hot fix: beta .1875 at once. Trips, Adams/RNG, replay and cadence stay.
+                from .training_revision_g7979 import FLOOR_MIGRATION as SIXTEENTHS_G7979
+                require(type(phases.beta) in (int, float) and math.isfinite(phases.beta) and .125 <= phases.beta <= 32,
+                        'Invalid saved PPG beta before the .1875 floor')
+                phases.ppg_schedule_migration=dict(contract=SIXTEENTHS_G7979,origin=generation,
+                    beta_before=phases.beta,beta_after=.1875,previous_adoption=copy.deepcopy(phases.adoption),
+                    scope='PPG beta floor .125 -> .1875 and beta set to .1875 once. Preserve the KL trip history, both '
+                          'Adams/RNG, cached replay, cadence and gate evidence.')
+                phases.adoption=copy.deepcopy(phases.ppg_schedule_migration);phases.beta=.1875
             if raising_quarter:
                 # The user's g6670 change: beta at least .25 at once. Trips, Adams/RNG, replay and cadence stay.
                 from .training_revision_g6670 import FLOOR_MIGRATION

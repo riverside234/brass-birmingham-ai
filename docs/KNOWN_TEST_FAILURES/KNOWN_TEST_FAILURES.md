@@ -317,3 +317,13 @@ Found while testing the g7972 deferred release and GC cadence changes (the summa
 | `test_compact_widths.CompactWidthTests.test_feature_contract_and_all_input_indices_stay_identical` | `AssertionError: "fresh version-11" does not match "Architecture 11.2 required; explicitly upgrade completed v11.1 IL before fresh self-play"` | `ModelConfig.from_dict`'s refusal message changed with architecture 11.2 |
 | `test_compact_widths.TeacherWidthTests.test_current_recipe_generator_clocks_and_cpu_validation` | `AssertionError` on `latest_model_config(config, ...)` (one dict has 0.05 where the other has 0.02, and different sizes) | The recipe generator moved on since the test's expected config; not analysed further |
 | `test_compact_widths.TeacherWidthTests.test_five_teacher_actors_reserve_forty_search_channels_plus_five_coordinators` | `AttributeError: 'ActorPool' object has no attribute 'closed'` | `ActorPool` no longer has a `closed` attribute; not analysed further |
+
+## Search-head refresh fixtures (found 2026-12-03, still in the tree)
+
+Found while testing the g7979 PPG floor revision. Each fails the same way on a clean HEAD `40952564` tree, with every g7979 change and new file stashed. The fixture's stored teacher rows carry an older feature encoding.
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_search_head_refresh.SearchRefresh.test_g2600_recipe_clears_both_buffers_and_keeps_ppg_state` | `ValueError: Incompatible or mixed-version encoded features; explicitly re-encode raw data` | Stale encoded fixture rows; not analysed further |
+| `test_search_head_refresh.SearchRefresh.test_mixed_scale_retune_retires_both_buffers_and_refills_in_stage_c` | same | same |
+| `test_search_head_refresh.SearchRefresh.test_retune_retires_only_teacher_data_and_resumes_a_after_refill` | same | same |
