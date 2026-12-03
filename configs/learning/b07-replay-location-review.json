@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "5e2fae2b1fda9e498ae42bbe3c7a935ed3abc52fbdf48af2325f11d67510d202",
+  "execution_implementation": "9eb093d721efa2b36e1352e87cbdd0db77338845cc466671938e545acfa591b1",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -50,7 +50,7 @@
     },
     "src/brass_ai/recovery/actor_value.py": {
       "before": "48ada7549fc564fc67d75486c469dff751bc442ab714fd2b92ede431a27b4cf7",
-      "after": "0c68a7874224b642385a266d536a8701bf26278a9d817dc3c39b356c9b3ac414"
+      "after": "1d7b2afadb2626a33824bb71687e166ff2a7fd8ff66e9ce65c86ffe4f852915e"
     },
     "src/brass_ai/recovery/admitted_inputs.py": {
       "before": "47aec3397f698def017fec3653d15c757fc317279227470f30d1e5077afad750",
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "da64166fcd7e7546de151333e210e203c7127959b627098c2f86e4fac57d6237"
+      "after": "1a9753a307fe48b4d4235fa62bba872ca0dfe9bf7ed239f257d827811b111b95"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -482,7 +482,7 @@
     },
     "src/brass_ai/recovery/history.py": {
       "before": "45417634aee97fa6a5759a50e773163ca0a36967a76ab80d830ec3b1011714c2",
-      "after": "e319fbe053afd240ab398f8a0765e6427c14ba11aa7e67d78ff3a19424fecf1c"
+      "after": "6656d47243e381fc4e00b10412229aa5da8d2edc015e30681b576467bf87775a"
     },
     "src/brass_ai/recovery/rating_ingress.py": {
       "before": "8d57a76f5b63adfd7850af5ba688c046a8fffc892f341fc273c0fb5eada43458",
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "f6e483c8d9494bf2a17847126b6cf1af5989e479e1482fa692b09809ccdab155"
+      "after": "8c5b3e80310c669f55d83f5e40dafa4fb27dd79d8289e25b73b34d05545eff28"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -1482,6 +1482,11 @@
       "implementation": "7c506915671299101c916c868bf9ed81bdf7c886b4519a57aafc94e50d7f023c",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "6495b2aa1b3298789ccb78a4fbb1a48f4b6d319400e8d67f6583397b0db5972d"
+    },
+    {
+      "implementation": "5e2fae2b1fda9e498ae42bbe3c7a935ed3abc52fbdf48af2325f11d67510d202",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "9f37f544542350c16682371cc9a0e6c833be4b95a8e01b4865e89ff92fc7991a"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2007,6 +2012,10 @@
   },
   "g7770_ppg_revision": {
     "scope": "--ppg-floor-125-clip-24 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.py prepare, once at a committed generation after the g7010 PPG floor revision) adopts training_revision_g7770 (block g7770_ppg_revision, contract training-revision-g7770/1.0.0): value_phase.beta_clone_min .25 -> .125, and ppg_g210.initialize sets the restored PPG beta to .125 once (migration ppg-beta-floor-eighth-g7770/1.0.0; this branch takes precedence over g6806's and g3658's matching .25 -> .125 branches; KL trips, Adams, RNG, replay and cadence kept); the PPG clip 3.0 -> 2.4 (ppg_g210.fit reads training_revision_g7770.ppg_grad_clip), with the PPG Adam's exp_avg and exp_avg_sq multiplied once on the adoption checkpoint by g5466's normal fit of the last 30 committed PPG phases (both factors below 1; receipt brass_ppg_adam_rescale_g7770 in the PPG Adam group, rescale_ppg after g6670's in the chain). config.py validates the block after g7010; training_revision_g6190.fresh_adam_receipts includes its receipt and reads its clip; lab_shadow_config peels it innermost and adopts it forward only (training_revision_g7770.project). PPO unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7972_deferred_release_and_quiet_gc": {
+    "scope": "Code-only; no recipe or config change, the same rows, labels, weights, losses and replay bytes. (1) Release: since g7765 reference counting frees each iteration's PPO and critic datasets and learner rows where the iteration drops them (phases.release() and del learner_data in the final diagnostics, 0.76 -> 2.93 s every iteration at g7840-g7967). collection_gc.Deferred holds them and frees them on a daemon thread from the start of the next collection, where the main thread waits, in pieces (lists and dicts 1024 entries at a time, the project's own objects one attribute at a time), and never changes an object something else still references. TrainingPhases.release() returns what it dropped and still drops the datasets' device rows at once; the report adds deferred_release. (2) GC cadence: after a full pass that found fewer than 50,000 cyclic objects per iteration (g7840-g7967: 5-10k), the next waits 20 iterations instead of 5 (BRASS_GC_QUIET_EVERY; an explicit BRASS_GC_FULL_EVERY keeps its fixed cadence), and runs at once when CPython blocks grow 2M or device bytes 2 GiB past that pass (full_collection reason heap_growth). (3) Diagnostics: host_usage.value_phase (the main thread's rusage over the value phase, its CPU share and the machine's CPU pressure) and iteration_gc.process.rusage (the process, cumulative); history.compact keeps deferred_release and host_usage in the retention summaries.",
     "qualified_implementation_unchanged": true
   }
 }

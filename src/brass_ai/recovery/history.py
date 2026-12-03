@@ -105,7 +105,8 @@ def compact(report):
         out['local_scoring_adoption']={k:r[k] for k in ('contract','origin','new_origin','next_phase','cleanup_complete','cleanup')}
     for key in ('il_kl_limit','policy_anchor','anchor_transition','rating_coverage','rehearsal_schedule','health_counts','quality_pool','strength_rating','value_phase','seat_fingerprints','gate_diagnostics',
                 'exploration_rollout','entropy_control','entropy_schedule','entropy_measurement','entropy_floor_transition','exploration_metrics','seat_contexts','temperature_rating','context_evaluation','v4_share_gate','panel_gates','teacher_phase','cleanup',
-                'collection_gc','iteration_gc','commit_timings','previous_cleanup_purge'):
+                'collection_gc','iteration_gc','commit_timings','previous_cleanup_purge',
+                'deferred_release','host_usage'):  # g7972: small dicts, kept so trends show in the summaries
         if key in report:out[key]=report[key]
     if 'teacher_phase' in out:out['teacher_phase']=_teacher_summary(out['teacher_phase'])
     out['health_by_composition']={k:v['health_counts'] for k,v in report.get('by_composition',{}).items()

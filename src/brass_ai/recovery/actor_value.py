@@ -829,4 +829,10 @@ class TrainingPhases:
             self.schedule=self.pending_schedule;self.epoch_control=self.pending_epoch_control;self.rolling_migration=None
 
     def release(self):
+        """Drop the iteration's datasets; returns what was dropped, for a caller that frees it later (g7972:
+        collection_gc.Deferred). Their device rows go here, so device memory is released where it was before."""
+        dropped=tuple(getattr(self,name,None) for name in ('dataset','critic_dataset','snapshot_data','ppo_probe'))
+        for dataset in {id(d):d for d in dropped[:2] if d is not None}.values():
+            if getattr(dataset,'_device_rows',None) is not None:dataset._device_rows=None
         self.dataset=None;self.critic_dataset=None;self.snapshot_data=[];self.ppo_probe=None;self.probe_ids=None
+        return dropped
