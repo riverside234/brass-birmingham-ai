@@ -26,12 +26,15 @@ def _schedule(config):
 
 
 def applied(config):
-    """True on the lineage that adopted the .125 floor, including after g6670 raised it back to .25 (its recipe
-    projection restores .125, so the transitions and the recipe stages read the same history)."""
+    """True on the lineage that adopted the .125 floor, including after g6670 raised it back to .25 and after g7979
+    raised it to .1875 (their recipe projections restore .125, so the transitions and the recipe stages read the same
+    history)."""
     from .ppg_g210 import KL_STOP_CONTRACT
     from .training_revision_g6670 import raises_ppg_floor
+    from .training_revision_g7979 import raises_ppg_floor as raises_to_sixteenths
     value = (config or {}).get('value_phase') or {}
-    return value.get('contract') == KL_STOP_CONTRACT and (value.get('beta_clone_min') == FLOOR or raises_ppg_floor(config))
+    return value.get('contract') == KL_STOP_CONTRACT and (value.get('beta_clone_min') == FLOOR or raises_ppg_floor(config)
+                                                          or raises_to_sixteenths(config))
 
 
 def configure(config):

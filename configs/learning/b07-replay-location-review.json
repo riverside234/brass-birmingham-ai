@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "9eb093d721efa2b36e1352e87cbdd0db77338845cc466671938e545acfa591b1",
+  "execution_implementation": "9d947c91b5e1f7396f882ec565b1060711d94126e3792a892a102b43f6b32e71",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "63a616f0f0e514142311b42050eaa57ca2aa6d04183ab02f53bfd3302364b6ae"
+      "after": "3ad4b76a51940b6eded8eb5af922d78dd1854237801803d48a5283a23a48a0b9"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -126,7 +126,7 @@
     },
     "src/brass_ai/recovery/ppg_g210.py": {
       "before": "7b7a8d391a56f56ea36d2b97c79af8b5c45fc3c1bfb7494b93886280674e5940",
-      "after": "65c216782707ec6de9707766ac13f8da040c44e38d1913770a7e9daa94a496cd"
+      "after": "71194deb27901b39725b87e4e3559e74423d8f4756964d02959868bebedcff5b"
     },
     "src/brass_ai/recovery/ppg_policy_cache.py": {
       "before": "1724b71a097795cd34961dd81fd99cf25f4c94cf1860b1269b7327203f0684b4",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "db96d0fa78aa4f1ebec31ca0d36d1e49ae1aa72abf6a7500f5b6d725f3adb630"
+      "after": "0d6421de890d22cd71c0a3a906d6033faecf8799a11a5664e7cec71018392d17"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "3046ae6e7300d5fd4d1ce0afd2c040ce17efbe1cef71a98bd31d5e754bd00c15"
+      "after": "c4f0fc912be40d885d618f0a405eba95a49e33397c8fb0ceb2d1ee0cb03dcd8c"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "b15aa93e0f842dee44d5e744615c8efe7cf1869d55d66cfbb917afcaa1abc811"
+      "after": "2dbe804ddbd5762ec294a05bae44e71196dc5d11cd5f1a37f4dfdb022f3c9665"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "4b3aed734d73d30735d930853068151619be077903f71a34dc9d5fdb11f7f26f"
+      "after": "1ab58d5e100632a458c05fece6564468e732a3997918bc7f42a9cf2d18899d14"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -682,7 +682,7 @@
     },
     "src/brass_ai/recovery/training_revision_g3658.py": {
       "before": null,
-      "after": "ac8cecec11f72020ba6340f4e756b05873d0c7c3ff276851ebca6b06324dc490"
+      "after": "a91eadf828ea486ff3285cb4e4bca5778cf40e0e7e556d3c64dc2e62fcbc5f56"
     },
     "tests/Recovery/test_iteration_speed_g3658.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "33d78896585eb586912d71b915f50e72db1ca40888210aa36c839c57dafe2f45"
+      "after": "69fbe94813bc33773aab07666c9aa760db674facb6b9c78cf75c851af0a5493e"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -987,6 +987,14 @@
     "tests/Recovery/test_g7770_ppg_revision.py": {
       "before": null,
       "after": "7b9010b39153b7da556de41078b0ecc9cafb3e678f5bdb446636d518ea52c35f"
+    },
+    "src/brass_ai/recovery/training_revision_g7979.py": {
+      "before": null,
+      "after": "9111463c94e1ce71035d8111991051c12b7c0b713f6baaa6102aeffc4af1714c"
+    },
+    "tests/Recovery/test_g7979_ppg_floor.py": {
+      "before": null,
+      "after": "74142c3300c5214c320d227767d80dd7edc62d59248a2a836b2da2938b838d83"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1487,6 +1495,11 @@
       "implementation": "5e2fae2b1fda9e498ae42bbe3c7a935ed3abc52fbdf48af2325f11d67510d202",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "9f37f544542350c16682371cc9a0e6c833be4b95a8e01b4865e89ff92fc7991a"
+    },
+    {
+      "implementation": "9eb093d721efa2b36e1352e87cbdd0db77338845cc466671938e545acfa591b1",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "9b40084f1c154ace7d43975fc0a165d4dcaa42386e2ecbd4ed8d8fe8fffaf17e"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2016,6 +2029,10 @@
   },
   "g7972_deferred_release_and_quiet_gc": {
     "scope": "Code-only; no recipe or config change, the same rows, labels, weights, losses and replay bytes. (1) Release: since g7765 reference counting frees each iteration's PPO and critic datasets and learner rows where the iteration drops them (phases.release() and del learner_data in the final diagnostics, 0.76 -> 2.93 s every iteration at g7840-g7967). collection_gc.Deferred holds them and frees them on a daemon thread from the start of the next collection, where the main thread waits, in pieces (lists and dicts 1024 entries at a time, the project's own objects one attribute at a time), and never changes an object something else still references. TrainingPhases.release() returns what it dropped and still drops the datasets' device rows at once; the report adds deferred_release. (2) GC cadence: after a full pass that found fewer than 50,000 cyclic objects per iteration (g7840-g7967: 5-10k), the next waits 20 iterations instead of 5 (BRASS_GC_QUIET_EVERY; an explicit BRASS_GC_FULL_EVERY keeps its fixed cadence), and runs at once when CPython blocks grow 2M or device bytes 2 GiB past that pass (full_collection reason heap_growth). (3) Diagnostics: host_usage.value_phase (the main thread's rusage over the value phase, its CPU share and the machine's CPU pressure) and iteration_gc.process.rusage (the process, cumulative); history.compact keeps deferred_release and host_usage in the retention summaries.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7979_ppg_floor_revision": {
+    "scope": "--ppg-floor-1875 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.py prepare, once at a committed generation after the g7770 PPG revision) adopts training_revision_g7979 (block g7979_ppg_floor_revision, contract training-revision-g7979/1.0.0): value_phase.beta_clone_min .125 -> .1875 (ppg_g210.validate accepts .1875), and ppg_g210.initialize sets the restored PPG beta to .1875 once (migration ppg-beta-floor-three-sixteenths-g7979/1.0.0; KL trips, Adams, RNG, replay and cadence kept). training_revision_g3658.applied stays true at .1875 (the floor lineage, as at g6670's .25), so signature_transition's g3658 check and search_value_schedule.previous_recipe read the same history. config.py validates the block after g7770; lab_shadow_config peels it innermost and adopts it forward only (training_revision_g7979.project). The PPG clip (2.4) and both Adams unchanged.",
     "qualified_implementation_unchanged": true
   }
 }

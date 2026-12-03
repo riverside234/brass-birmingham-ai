@@ -51,6 +51,10 @@ kept. Kept afterwards without the flag.
 g7770) adopts the g7770 PPG revision (ai-research/G7770_PPG_FLOOR_AND_CLIP.md): PPG beta floor .25 -> .125 with beta
 set to .125 at that resume, and PPG clip 3.0 -> 2.4 with the PPG Adam moments rescaled once. Kept afterwards without
 the flag.
+
+--ppg-floor-1875 (once, at the committed generation given by --expected-generation; the user's request at g7979)
+adopts the g7979 PPG floor revision (ai-research/G7979_PPG_FLOOR_THREE_SIXTEENTHS.md): PPG beta floor .125 -> .1875
+with beta set to .1875 at that resume. Kept afterwards without the flag.
 """
 
 import argparse
@@ -157,6 +161,9 @@ def main():
     parser.add_argument('--ppg-floor-125-clip-24', action='store_true',
                         help='Adopt the g7770 PPG revision (floor .125 with beta set to .125 once; PPG clip 2.4 with '
                              'the PPG Adam rescaled once) at this committed generation (once, then kept)')
+    parser.add_argument('--ppg-floor-1875', action='store_true',
+                        help='Adopt the g7979 PPG floor revision (floor .1875, beta set to .1875 once) at this '
+                             'committed generation (once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -218,6 +225,7 @@ def main():
         *(['--ppg-floor-25'] if args.ppg_floor_25 else []),
         *(['--teacher-cotton-off'] if args.teacher_cotton_off else []),
         *(['--ppg-floor-125-clip-24'] if args.ppg_floor_125_clip_24 else []),
+        *(['--ppg-floor-1875'] if args.ppg_floor_1875 else []),
     ], cwd=ROOT)
 
 
