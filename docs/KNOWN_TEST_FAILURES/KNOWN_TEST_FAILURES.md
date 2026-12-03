@@ -291,3 +291,11 @@ Found while testing the g7536 cleanup, publication and GC changes; they fail the
 | `test_anchor_group_gate.ProbeGroups.test_weighted_means_masks_mixture_no_extra_forwards_or_rng` | `AttributeError: 'ProbeFixture' object has no attribute 'device'` (in `review_metrics.py`) | Fixture predates the probe's device field; not analysed further |
 | `test_anchor_group_gate.ProbeGroups.test_ordinary_reader_compaction_preserves_rounds_for_the_real_probe` | `KeyError: 'revision'` (in `ingress._prepare_inner`) | Fixture rows lack `view.context.revision`, which the compact rows now keep |
 | `test_collection_throughput.RatingValidation.test_parallel_completion_order_keeps_exact_serial_rows_and_checks_receipts` | `AssertionError: ValueError not raised` | Expects a receipt check that a later change removed; not analysed further |
+
+## Review-bound self-play transition failure on unmodified HEAD (found 2026-12-03, still in the tree)
+
+Found while testing the g7765 GC cycle, teacher node groups and census changes; it fails the same way with those changes stashed (HEAD 997323b1).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_training_g1120.Revision.test_helper_is_generation_bound_narrow_and_read_only` | `ValueError: This self-play source transition has not been reviewed` | `check_signature(..., reviewed=True)` with today's `implementation_id()` against the g1120 export state; not analysed further |

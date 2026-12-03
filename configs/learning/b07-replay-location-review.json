@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "5bca8255f5eb9164dec414ce1342f88bb119e13f4602980e1bc78bc619654cfc",
+  "execution_implementation": "7c506915671299101c916c868bf9ed81bdf7c886b4519a57aafc94e50d7f023c",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "d33b2636214c0d175942930d3fa99245710eb9941162b64963ed04bdcaa267ca"
+      "after": "da64166fcd7e7546de151333e210e203c7127959b627098c2f86e4fac57d6237"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -298,7 +298,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher.py": {
       "before": "2fa41cbf32b1bdfb21e4f92c7a755119ea011e38a01727dd099352f7cb0a93fb",
-      "after": "bb8c4eaa4b1f341df15fb5ea34ce2ce6e2825cd4a06a753054cbbf3a27d97897"
+      "after": "e3689b368880af64882c3ec8ab6c732d66947a2f8846b9deef4cd118810d5713"
     },
     "src/brass_ai/rust_backend/lab_teacher_activation.py": {
       "before": null,
@@ -354,7 +354,7 @@
     },
     "src/brass_ai/rust_backend/lab_cpu_runtime.py": {
       "before": "71895897093679de776ad5a98a245f6dfca69a8ea7a0035ec7a310f0adb343c4",
-      "after": "a32669f9fe7dbcec2a94b1f5e2e629c7ef0cbb01ce7779a25fe2a5ba41652c5a"
+      "after": "dc1ca3720f7715e1c85258493228b76966de7f2d9e64481b64fd0cd06a230d15"
     },
     "tests/Recovery/test_training_revision_g1491.py": {
       "before": "4f474254a5884adf988a508252425aef17e32debf681dc8992718dc7e40e0f44",
@@ -546,7 +546,7 @@
     },
     "src/brass_ai/recovery/opening_objective.py": {
       "before": "546bdc056740e125ce592adf2448efc51d0c72d313b2ae14fffb94c0edb6c059",
-      "after": "c170c24ce6f3a51355335fe71932dbf3a1b8fbf94eab46412b62b8a87a478093"
+      "after": "1437eb9d52ee7b74e189d84a753fbaa3e6f8c6a19b5f727aadbc663608bb26e2"
     },
     "src/brass_ai/recovery/ppo_preparation.py": {
       "before": "c6e94186f5d7589b972f6590d2a35b3300212a21fb50606ba5af767afe18ad7f",
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "be0b6a3fe2099cb6d432b50acb1f419422ba237b29ad4e4eec542202038206fe"
+      "after": "f6e483c8d9494bf2a17847126b6cf1af5989e479e1482fa692b09809ccdab155"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -1464,6 +1464,11 @@
       "implementation": "8649512d279180bd331ed7a1755d82d63e18bb3e45112faf6f9ac6124ddc07dd",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "574f5d377fc1d5b2fd2da85dd1a64d96dc513254c980ff4c2a1ec4a1a9d35a96"
+    },
+    {
+      "implementation": "5bca8255f5eb9164dec414ce1342f88bb119e13f4602980e1bc78bc619654cfc",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "03a7241616ccf310be4eec5c4d2971fd29b4d4c4341237515f1699fa37043480"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -1981,6 +1986,10 @@
   },
   "g7536_cleanup_publication_and_gc": {
     "scope": "Code-only; no recipe or config change, the same rows, labels, weights and replay bytes (feature caches are compressed at zlib level 1, same arrays). (1) GC: every iteration made 3.7M cyclic objects because the replay ingress StreamingCollection kept each shard sealing future with a done-callback over itself, so all prepared PPO rows of an iteration were one reference cycle and only the full pass freed them (the g7258 owned-tree fix did not change the lab count). The callback now refers only to the parts it updates and the futures are dropped when the collection closes; with little cyclic garbage the full pass runs every 5 iterations. The second pass of a process that still finds high garbage reports a once-only type census, and every iteration reports a process snapshot (threads, child processes, open files, resident memory, allocator blocks, glibc heap) for process-age drift. (2) Cleanup: the trainer scheduled cleanup reads only its own run plus the outside pins its process records once at its first cleanup (scope run and outside together pin what the scan of every run pins); manifests that name no file are not parsed (the 60 MB rating archive); history checkpoints that are not on disk skip the per-path checks; size-verified cleanups journal in one batch. (3) Run imports: at each start, after the startup rating slots, the weights the live state names in other runs (rating agents and the seed baseline) are hard-linked or copied into population/ with their sha256 checked, and every live reference follows them; records keep their paths. (4) Publication: the decoder encodes each view from the fields it changed (history from its events bytes), publisher and reader results skip compact_metadata because the pickle detaches them, and the feature cache uses zlib level 1.",
+    "qualified_implementation_unchanged": true
+  },
+  "g7765_ppo_cycle_and_teacher_nodes": {
+    "scope": "Code-only; no recipe or config change, the same rows, labels, weights, losses and replay bytes. (1) GC: every PPO Dataset was a reference cycle through its opening-objective Reference (ds.opening_reference -> reference.dataset), so each iteration's learner rows (3.9M objects on the lab) outlived PPO and only the full pass freed them, which then ran every iteration for 11-18 s. The Reference holds its dataset weakly, so reference counting frees both and the pass falls back to every 5 iterations. (2) Teacher placement: grouped CPU count tables run in one worker process per NUMA node, confined to that node before its first table; the trainer still pins each table thread to its own CPU. In one process, tables pinned after their first forwards kept their ONNX Runtime working memory on the other socket and ran each forward 2x slower (15-16 tables per iteration at g7763-g7764), and the slowest table set the trainer's teacher wait. The table group report adds processes, tables per node and the request-to-pin delay. No native source changes. (3) Census: the once-per-process garbage census also lists the project's own types, rarest first, and is written to <run>/profile-gc/ so an export carries it.",
     "qualified_implementation_unchanged": true
   }
 }

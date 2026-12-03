@@ -335,8 +335,9 @@ class TableGroup:
     simulation cost 1.85 ms while all tables ran against 0.48 ms once most had finished.
     One reader thread tails the group's spool and routes each tagged frame to its table, in
     place of one polling reader per table. BRASS_TEACHER_GROUP=0 keeps a process per table.
+    ``cpus`` (g7765, NodeGroups): the process is confined to them before its first table starts.
     """
-    def __init__(self, executable, cancel):
+    def __init__(self, executable, cancel, cpus=None):
         from .lab_paths import runtime_path
         self.cancel = cancel
         self.spool = Spool() if spool_enabled() else None
@@ -347,6 +348,13 @@ class TableGroup:
         except BaseException:
             if self.spool is not None:self.spool.close()
             raise
+        if cpus:
+            from .lab_cpu_runtime import confine
+            try:confine(self.process.pid, cpus)
+            except BaseException:
+                self.process.kill();self.process.wait()
+                if self.spool is not None:self.spool.close()
+                raise
         if self.spool is not None:self.spool.started()
         self.source = self.process.stdout if self.spool is None else self.spool.reader
         self.lock = threading.Lock(); self.writing = threading.Lock()
@@ -400,6 +408,7 @@ class TableGroup:
                     require(type(meta.get('tid')) is int and meta['tid'] > 0,'Invalid teacher table thread')
                     if table.cpu is not None and hasattr(os, 'sched_setaffinity'):
                         os.sched_setaffinity(meta['tid'], {table.cpu})
+                        table.pinned_seconds = time.monotonic()-table.requested  # g7765: request to exact pin
                 elif meta.get('event') == 'error':
                     table.events.put(ValueError(f"Grouped teacher table {index} failed: {meta.get('error')}"))
                 else:
@@ -421,6 +430,7 @@ class TableGroup:
             require(not self.inputs_closed and not self.closed, 'Teacher group closed')
             index = self.count; self.count += 1
             table = GroupTable(self, index, request, cpu); self.tables[index] = table
+        table.requested = time.monotonic()
         self.write(dict(table=index, cpu=cpu, request=request))
         return table
 
@@ -452,6 +462,58 @@ class TableGroup:
             if self.spool is not None:self.spool.close()
 
 
+class NodeGroups:
+    """g7765: a collection's grouped tables in one TableGroup per NUMA node, each process confined to its node's CPUs
+    before its first table starts.
+
+    In a single group process every table thread started unpinned, and the trainer's reader pinned it only when it
+    read the table's `thread` event. A table pinned after its first forwards had already put its ONNX Runtime working
+    memory on the node the process happened to run on. At g7763-g7764, 15-16 tables of one socket spent 3.6-4.0 ms per
+    forward against 1.85-1.93 ms (tree search per simulation unchanged), and the slowest table set the trainer's
+    teacher wait: 9.2 s, against 2.5 s at g7405-g7532. Confined from the start, a node's table threads, their memory,
+    its session loader and its prepacked weights stay on that node however late the exact pin comes. Without node
+    topology (Windows, unpinned lanes) this is the one unconfined group of before.
+    """
+    def __init__(self, executable, cancel, cpus):
+        from .lab_cpu_runtime import numa_masks
+        self.masks = numa_masks(cpus) or {None: (None, None)}
+        self.groups = {}
+        try:
+            for node, mask in sorted(set(self.masks.values()), key=lambda item: (item[0] is None, item[0] or 0)):
+                self.groups[node] = TableGroup(executable, cancel, cpus=mask)
+        except BaseException:
+            self.close(kill=True)
+            raise
+
+    def table(self, request, cpu):
+        group = self.groups.get(self.masks.get(cpu, (None, None))[0])
+        require(group is not None, 'Teacher table CPU outside the node groups')
+        return group.table(request, cpu)
+
+    @property
+    def count(self):
+        return sum(group.count for group in self.groups.values())
+
+    def report(self):
+        tables = []
+        for group in self.groups.values():
+            with group.lock: tables.extend(group.tables.values())
+        pins = sorted(t.pinned_seconds for t in tables if t.pinned_seconds is not None)
+        return dict(tables=self.count, processes=len(self.groups),
+                    nodes={str(node): group.count for node, group in self.groups.items()},
+                    pin_seconds=dict(median=pins[len(pins)//2], max=pins[-1]) if pins else None,
+                    scope='Tables in one worker process per NUMA node (g7765), confined to that node before its first '
+                          'table; each process shares one prepacked copy of the network weights. pin_seconds: from a '
+                          "table's request to its thread pinned to its own CPU by the trainer")
+
+    def close(self, *, kill=False):
+        errors = []
+        for group in self.groups.values():
+            try:group.close(kill=kill)
+            except BaseException as error:errors.append(error)
+        if errors:raise errors[0]
+
+
 class GroupTable(Worker):
     """One table of a TableGroup. Worker.collect reads its frames unchanged."""
     def __init__(self, group, index, request, cpu=None):
@@ -465,6 +527,7 @@ class GroupTable(Worker):
         self.events = queue.Queue(); self.stop = group.stop; self.stderr = group.stderr
         self.reader, self.err_reader = group.reader, group.err_reader
         self.exit_seconds = None
+        self.requested = time.monotonic(); self.pinned_seconds = None
 
     def send(self, value):
         raise ValueError('A grouped teacher table takes no input after its request')
@@ -533,8 +596,10 @@ class TeacherCollector:
         defer_logits = (self.inference is not None and
                         self.inference['budget']['mode'] == 'count' and all(j.get('teacher_revision') for j in jobs))
         batcher = TableLogitBatcher(self.verifier, len(jobs), pending=2*count) if defer_logits else None
-        # g4288: streamed CPU count tables share one worker process and one prepacked copy of the weights.
-        group = TableGroup(self.executable, self.cancel) if defer_logits and getattr(self, 'group', False) else None
+        # g4288: streamed CPU count tables share one worker process and one prepacked copy of the weights;
+        # g7765: one such process per NUMA node, confined to it before its first table (NodeGroups).
+        group = (NodeGroups(self.executable, self.cancel, [getattr(e, 'cpu', None) for e in owned])
+                 if defer_logits and getattr(self, 'group', False) else None)
         began = time.monotonic()
         search_ended = 0.
         self.finalization = {}
@@ -663,8 +728,7 @@ class TeacherCollector:
                 if row_pool is not None:
                     self.finalization['row_preparation'] = self.verifier.rows.report()
                 if group is not None:
-                    self.finalization['table_group'] = dict(tables=group.count, processes=1,
-                        scope='Tables in one worker process sharing one prepacked copy of the network weights')
+                    self.finalization['table_group'] = group.report()
             return results
         finally:
             close_errors = []
