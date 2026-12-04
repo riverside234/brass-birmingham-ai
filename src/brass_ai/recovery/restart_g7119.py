@@ -249,20 +249,27 @@ def clean_buffers(root, run):
     caches) go once the restart state is written, which references none of them. Only before the first iteration
     after the restart; a file that another run's control file pins is kept. The receipt (.retention/CLEANUP_RECEIPT)
     records what was removed. Returns a summary, or None when there is nothing to do."""
-    import os
     from . import training_revision_g7119 as g7119
+    return clean_restart_buffers(root, run, g7119, CLEANUP_CONTRACT, CLEANUP_RECEIPT)
+
+
+def clean_restart_buffers(root, run, revision, contract, name):
+    """clean_buffers for the restart of recipe module `revision` (g7119, g8031), with its receipt `name` under
+    .retention. A file pinned by another run's control file or by an explicit pins.json (the run's own included) is
+    kept."""
+    import os
     from .restart_g6190 import BUFFERS
     from .retention import references, run_lock, safe
-    path = safe(run, run / '.retention' / CLEANUP_RECEIPT)
+    path = safe(run, run / '.retention' / name)
     if path.exists() and read(path)['status'] == 'done': return None
     with run_lock(run):
         state = read(run / 'state.json')
         config = state['signature']['config']
-        if not g7119.applied(config): return None
+        if not revision.applied(config): return None
         own = run.relative_to(root).as_posix() + '/'
-        if state['iteration'] != config[g7119.KEY]['from_generation'] or state['recent_training']:
+        if state['iteration'] != config[revision.KEY]['from_generation'] or state['recent_training']:
             # Trained since the restart: its new buffer files are mixed in, so nothing is removed here.
-            receipt = dict(contract=CLEANUP_CONTRACT, run=own[:-1], generation=state['iteration'], status='done',
+            receipt = dict(contract=contract, run=own[:-1], generation=state['iteration'], status='done',
                            skipped='the run trained after the restart before this cleanup ran', folders={})
             write_json(path, receipt)
             return dict(receipt=path.relative_to(root).as_posix(), skipped=receipt['skipped'], removed_files=0,
@@ -271,9 +278,10 @@ def clean_buffers(root, run):
                 'The restart state still references teacher labels')
         pins = {}
         for file, reason in references(root, run).items():
-            if not reason.rsplit(' ', 1)[-1].startswith(own):  # pinned by another run's control file
+            # Pinned by another run's control file, or by a pins.json (g7536: other tools pin this run's files there).
+            if not reason.rsplit(' ', 1)[-1].startswith(own) or reason.startswith('explicit pin '):
                 pins[os.path.normcase(str(file))] = reason
-        receipt = dict(contract=CLEANUP_CONTRACT, run=own[:-1], generation=state['iteration'], status='running', folders={})
+        receipt = dict(contract=contract, run=own[:-1], generation=state['iteration'], status='running', folders={})
         write_json(path, receipt)
         for name in BUFFERS:
             folder = safe(run, run / name)

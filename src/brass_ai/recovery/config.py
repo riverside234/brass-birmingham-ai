@@ -775,8 +775,12 @@ def validate_config(config):
         from .training_revision_g7979 import KEY as G7979_FLOOR,validate as validate_g7979_floor
         sixteenths=validate_g7979_floor(config[G7979_FLOOR]) if G7979_FLOOR in config else None
         require(sixteenths is None or again is not None,'The g7979 PPG floor revision needs the g7770 PPG revision')
+        # g8031 restart (from generation-007570): the PPG floor .25 again, after g7979 (its block is validated below).
+        from .training_revision_g8031 import KEY as G8031_RESTART
+        rebased=config[G8031_RESTART] if G8031_RESTART in config else None
+        require(rebased is None or sixteenths is not None,'The g8031 restart follows the g7979 PPG floor revision')
         require(SOFT_HEAD_REVISION in config and
-                config['value_phase']['beta_clone_min']==(sixteenths or again or quarter or floor or block)['ppg_beta_floor'],
+                config['value_phase']['beta_clone_min']==(rebased or sixteenths or again or quarter or floor or block)['ppg_beta_floor'],
                 'The g6670 revision needs the g6230 soft-head revision and holds the PPG floor it adopted')
         fields.add(G6670_REVISION)
         if floor is not None:fields.add(G6806_FLOOR)
@@ -858,6 +862,12 @@ def validate_config(config):
         validate_g7272_cotton(config[G7272_COTTON])
         require(G7119_RESTART in config,"The g7272 teacher cotton revision turns off the g7119 restart's cotton tables")
         fields.add(G7272_COTTON)
+    from .training_revision_g8031 import KEY as G8031_RESTART,validate as validate_g8031_restart
+    if G8031_RESTART in config:
+        # g8031 restart (from generation-007570): PPG floor .25 (checked with g6670 above) and the teacher beta warm-up.
+        validate_g8031_restart(config[G8031_RESTART])
+        require(G7119_RESTART in config,'The g8031 restart follows the g7119 restart line')
+        fields.add(G8031_RESTART)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

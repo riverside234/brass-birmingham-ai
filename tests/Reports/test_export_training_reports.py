@@ -374,6 +374,29 @@ class ExportTests(unittest.TestCase):
                     self.assertIn('iteration-7128/teacher-shadow/collection.json', paths)
                     self.assertEqual(reports.load_json(bundle/'recorded-config.json')['update']['grad_clip'], 5.9)
 
+    def test_both_in_place_restarts_skip_their_checkpoint_only_transitions(self):
+        """g8031: a second in-place restart; its g8030 transition is skipped as well, and both are marked."""
+        self.run = reports.G6190_RUN
+        first = dict(contract='restart-g7119-preparation/1.0.0', generation=7119,
+                     source=dict(run=reports.G4970_RUN, name='source-generation-006890', generation=6890))
+        second = dict(contract='restart-g8031-preparation/1.0.0', generation=8031,
+                      source=dict(name='generation-007570', generation=7570))
+        self.state.update(evaluations=[], origin={}, g7119_restart=first, g8031_restart=second)
+        for iteration in (8028, 8029, 8030, 8031):
+            self.put(f'{self.run}/iteration-{iteration}/report.json', dict(iteration=iteration, timings=dict(iteration_seconds=1)))
+        self.put(f'{self.run}/retention-history.json', {})
+        for generation, latest in ((8031, [8028, 8029]), (8032, [8029, 8031])):
+            with self.subTest(generation=generation):
+                self.put(f'{self.run}/state.json', dict(self.state, iteration=generation))
+                _, manifest = self.export(output=f'results/g{generation}')
+                self.assertEqual(manifest['latest_iterations'], latest)
+                self.assertEqual(manifest['training_restart'], dict(generation=8031, skipped_iteration=8030,
+                                                                    source=second['source']))
+                self.assertEqual(manifest['earlier_training_restarts'],
+                                 [dict(generation=7119, skipped_iteration=7118, source=first['source'])])
+                paths = {entry['path'] for entry in manifest['files'] + manifest['reused_files']}
+                self.assertNotIn('iteration-8030/report.json', paths)
+
     def test_continue_cli_exports_the_consolidated_run_and_import_receipt(self):
         self.run = reports.G6190_RUN
         old_weight = f'{reports.G4970_RUN}/population/weights-source.pt'
