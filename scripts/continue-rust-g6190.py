@@ -55,6 +55,13 @@ the flag.
 --ppg-floor-1875 (once, at the committed generation given by --expected-generation; the user's request at g7979)
 adopts the g7979 PPG floor revision (ai-research/G7979_PPG_FLOOR_THREE_SIXTEENTHS.md): PPG beta floor .125 -> .1875
 with beta set to .1875 at that resume. Kept afterwards without the flag.
+
+--restart-g7570 (once, with --expected-generation 8030; the user's request of 2026-12-03) restarts this run in place
+from its own rated checkpoint generation-007570 (ai-research/G8031_RESTART.md, brass_ai.recovery.restart_g8031):
+generation 8031 is those weights (with their soft head and era heads) with new PPO Adam (warm-up, the committed LR
+multiplier) and new PPG Adam, empty buffers (their files deleted), the PPG beta floor .25 (training_revision_g8031)
+and the teacher beta .010 in the first restart iteration and .015 in the second, then the adaptive controller. The
+source checkpoint leaves the history pool. Training then continues from g8031. Later calls leave the flag out.
 """
 
 import argparse
@@ -66,6 +73,7 @@ SOURCE = Path('artifacts/step5/joint7-v11-2-g4970-rail025-soft8-beta0.02')
 RUN = Path('artifacts/step5/joint7-v11-2-g6190-soft8-unmasked')
 GENERATION = 6190
 RESTART_AT = 7118  # --restart-g6890: the committed generation the g7119 restart follows
+RESTART_G7570_AT = 8030  # --restart-g7570: the committed generation the g8031 restart follows
 CHECKPOINT = (SOURCE / 'population' / 'weights-aa7c4d33aa9c7ad788b021a6d5dddb9340b38d207a8ace37150981805eafc589'
               '-aux-e811f852274b1d85.pt').as_posix()
 sys.path.insert(0, str(ROOT / 'src'))
@@ -94,6 +102,37 @@ def restart_g6890(args, run, state):
               f"soft weight {summary['soft_weight']:g} on visited actions; pool {pool['members']} members "
               f"(source removed, {len(pool['trimmed'])} trimmed, protected {len(pool['protected'])}, PFSP power "
               f"{pool['weighting_power']['after']}, rates from the prior). State backup: {summary['backup']}", flush=True)
+        for row in pool['trimmed']:
+            print(f"  trimmed g{row['generation']} ({row['model_id'][:12]}): x_hat {row['x_hat']:.3f}, nearest KL "
+                  f"{row['nearest_kl']:.4f}", flush=True)
+    args.expected_generation = state['iteration']
+    return state
+
+
+def restart_g7570(args, run, state):
+    """--restart-g7570: prepare the g8031 restart at committed g8030 (once), and continue from g8031."""
+    from brass_ai.learning.contracts import require
+    from brass_ai.recovery import training_revision_g8031 as g8031
+    from brass_ai.recovery.restart_g8031 import prepare as prepare_restart
+    config = state['signature']['config']
+    if g8031.applied(config):
+        restarted = config[g8031.KEY]['from_generation']
+        require(state['iteration'] == restarted and not state['recent_training'],
+                f'The g8031 restart is prepared and has trained; continue with --expected-generation '
+                f"{state['iteration']} and without --restart-g7570")
+        print(f'The g8031 restart is already prepared; continuing from g{restarted}.', flush=True)
+    else:
+        require(args.expected_generation == state['iteration'] == RESTART_G7570_AT,
+                f'--restart-g7570 runs once, at committed g{RESTART_G7570_AT} (--expected-generation {RESTART_G7570_AT})')
+        state, summary = prepare_restart(ROOT, run, args.expected_generation)
+        pool = summary['pool']
+        print(f"Prepared the g8031 restart of {summary['run']} from {summary['source']['name']} "
+              f"(model {summary['source']['model_id'][:12]}, {summary['source']['checkpoint']}): {summary['checkpoint']}; "
+              f"new PPO Adam (LR multiplier {summary['ppo_lr_multiplier']:g} after the warm-up) and PPG Adam (beta "
+              f"{summary['ppg_beta']:g}, floor {summary['ppg_floor']:g}), empty buffers, teacher beta "
+              f"{summary['beta_before']:.4g} -> {summary['warmup'][0]:g} (then {summary['warmup'][1]:g} in the second "
+              f"iteration); pool {pool['members']} members (source removed, {len(pool['trimmed'])} trimmed, protected "
+              f"{len(pool['protected'])}, rates from the prior). State backup: {summary['backup']}", flush=True)
         for row in pool['trimmed']:
             print(f"  trimmed g{row['generation']} ({row['model_id'][:12]}): x_hat {row['x_hat']:.3f}, nearest KL "
                   f"{row['nearest_kl']:.4f}", flush=True)
@@ -153,6 +192,8 @@ def main():
                         help='Adopt the g7010 PPG floor revision (floor .25, beta set to .25 once) at this generation')
     parser.add_argument('--restart-g6890', action='store_true',
                         help='Restart this run in place from source-generation-006890 as g7119 (once, at committed g7118)')
+    parser.add_argument('--restart-g7570', action='store_true',
+                        help='Restart this run in place from its own generation-007570 as g8031 (once, at committed g8030)')
     parser.add_argument('--readmit-g6890', action='store_true',
                         help='Re-admit source-generation-006890 to the history pool at this committed generation (once)')
     parser.add_argument('--teacher-cotton-off', action='store_true',
@@ -187,6 +228,8 @@ def main():
         state = repair_panel_progress(ROOT, run, read(state_path))
         if args.restart_g6890:
             state = restart_g6890(args, run, state)
+        if args.restart_g7570:
+            state = restart_g7570(args, run, state)
         if args.readmit_g6890:
             state = readmit_g6890(args, run, state)
     # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
@@ -208,6 +251,18 @@ def main():
             print(f"Removed the replay buffers of {RUN.as_posix()} before the g7119 restart's first iteration: "
                   f"{removed['removed_files']} files, {removed['removed_bytes'] / 2**30:.2f} GiB ({folders}); "
                   f"{removed['kept_pinned']} kept (pinned by another run). Receipt: {removed['receipt']}", flush=True)
+    # The user's request at g8030: the run's own replay buffers go once the g8031 restart state is written.
+    from brass_ai.recovery.restart_g8031 import clean_buffers as clean_g8031_buffers
+    removed = clean_g8031_buffers(ROOT, run)
+    if removed is not None:
+        if removed.get('skipped'):
+            print(f"Kept the replay buffers of {RUN.as_posix()}: {removed['skipped']}. Receipt: {removed['receipt']}",
+                  flush=True)
+        else:
+            folders = ', '.join('%s %d' % (name, item['files']) for name, item in removed['folders'].items())
+            print(f"Removed the replay buffers of {RUN.as_posix()} before the g8031 restart's first iteration: "
+                  f"{removed['removed_files']} files, {removed['removed_bytes'] / 2**30:.2f} GiB ({folders}); "
+                  f"{removed['kept_pinned']} kept (pinned). Receipt: {removed['receipt']}", flush=True)
     config = state['signature']['config']
     share = args.share_target if args.share_target is not None else config['teacher_phase']['term']['share_target']
     weight = args.soft_policy_weight if args.soft_policy_weight is not None else config['soft_policy']['weight']

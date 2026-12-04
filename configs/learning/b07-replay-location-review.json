@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "9d947c91b5e1f7396f882ec565b1060711d94126e3792a892a102b43f6b32e71",
+  "execution_implementation": "60648c7a2af8cccf768fdd356285a2a87af72a45e86bd937d9fcc2b6372cc251",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "3ad4b76a51940b6eded8eb5af922d78dd1854237801803d48a5283a23a48a0b9"
+      "after": "1561694bcdfa5d2e8048c4a3f9b0d09c71913275fc96c8a80d0175c4b562e298"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -190,7 +190,7 @@
     },
     "src/brass_ai/recovery/teacher_phase.py": {
       "before": "39c0af06ae0b59fede563760cd0b0b239f15bf79ed4cdfd3d6172be17043f328",
-      "after": "7f1caadc297b4514f0c8e7044c5f3d990dd94dcc16d7c823d80814f2a5e0cce4"
+      "after": "be0cb077991748347e7bbc54df941d33bac6f062dc0a21486202bfdafc314492"
     },
     "src/brass_ai/recovery/teacher_phase_config.py": {
       "before": "739bab126c983d42bac73b6c14a7c80288c2e9972d6e01c442f65c9b8e30366f",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "0d6421de890d22cd71c0a3a906d6033faecf8799a11a5664e7cec71018392d17"
+      "after": "d11d4a2e22b41880715755a1b022529cf3687bf30be0179d11a091e45f9f4cff"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "2dbe804ddbd5762ec294a05bae44e71196dc5d11cd5f1a37f4dfdb022f3c9665"
+      "after": "e2b296b1598c0ace3dfc220c99f4cd9541c737807b4ff199a0b69dea04ddb137"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -530,7 +530,7 @@
     },
     "tests/Reports/test_export_training_reports.py": {
       "before": "da2808579ed392e161ad258a66ef3e95823f8c191503edce3bf91fa4cee825e0",
-      "after": "2b7e1715818283910f9b666d4d74a2cb1fc15b1cefb767f9b73450964a53ae2f"
+      "after": "aebda92f55ef4c99861cff779cb50c5369ff7351be34d2fba357a76c68afff76"
     },
     "tests/RustBackendLab/test_collector_performance.py": {
       "before": "86646bf568db203698bd06d576713f077bdb9f5529690c9ed4590084a4de8b0e",
@@ -746,7 +746,7 @@
     },
     "scripts/reports/export-training-reports.py": {
       "before": "abd0c78e87cce84d01659b590d5664e8062418b4e790ff2a735263ac35abdcc6",
-      "after": "ee942a05e2dbeb04a5d96541c13353a2e2264080e20ffbbbe28e7132d26657e9"
+      "after": "a2c49e8cc02fa490e35d3541f04a00da5313439bbab35d955cadc01d562cb9d4"
     },
     "src/brass_ai/recovery/domino_auxiliary.py": {
       "before": "3aeb112df9a793990d7bc7aee094afb7e37b88fb64edc540a5e8a39781048cf8",
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "69fbe94813bc33773aab07666c9aa760db674facb6b9c78cf75c851af0a5493e"
+      "after": "6de2fc2d47912cccbeafe56fb1618b1c88c5e5a13571dacb5b5cc9f52406cd1a"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -894,7 +894,7 @@
     },
     "src/brass_ai/recovery/pool_distinctness.py": {
       "before": null,
-      "after": "ba26751f604ba9ee769b06b258c14fe5eeaae4e8c5266f55ed0a0aaaae1670d9"
+      "after": "489ab59798c90ae96e853558b0439b7850b91da5b2dc792af275396d482d9d8b"
     },
     "src/brass_ai/recovery/quality_pool.py": {
       "before": "50a4e2ebe5d814b5f1ac2ea8ac9d8747c6c65ec6e777e100c3bdc1e60c5ecda3",
@@ -946,7 +946,7 @@
     },
     "src/brass_ai/recovery/restart_g7119.py": {
       "before": null,
-      "after": "7e17d1f5f3c229702573be866fff6f02815f511fa23ed33bb5ed864ce0f5d433"
+      "after": "83264f7d415a48728145f71387149c6f55ab7c7ad4d6fb02752b0124226c3537"
     },
     "src/brass_ai/recovery/training_revision_g7119.py": {
       "before": null,
@@ -995,6 +995,18 @@
     "tests/Recovery/test_g7979_ppg_floor.py": {
       "before": null,
       "after": "74142c3300c5214c320d227767d80dd7edc62d59248a2a836b2da2938b838d83"
+    },
+    "src/brass_ai/recovery/restart_g8031.py": {
+      "before": null,
+      "after": "fd4d8d8fcb0cd85db862a917f2adf6c4e499442b9ebdc964979e28779871ba19"
+    },
+    "src/brass_ai/recovery/training_revision_g8031.py": {
+      "before": null,
+      "after": "c665740659a6ae0806b61cfa93a41d3cc9f1b07a08836f6c873b01545087584f"
+    },
+    "tests/Recovery/test_g8031_restart.py": {
+      "before": null,
+      "after": "7803d5bec8edd30dbd489ab830cdc7b97f1dd718074b768f106d5da447e71752"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1500,6 +1512,11 @@
       "implementation": "9eb093d721efa2b36e1352e87cbdd0db77338845cc466671938e545acfa591b1",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "9b40084f1c154ace7d43975fc0a165d4dcaa42386e2ecbd4ed8d8fe8fffaf17e"
+    },
+    {
+      "implementation": "9d947c91b5e1f7396f882ec565b1060711d94126e3792a892a102b43f6b32e71",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "2c5b7b027af8671c78cd46f6785c7061ccbe9009d4dbca4c50bce24eedcde5bf"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2033,6 +2050,10 @@
   },
   "g7979_ppg_floor_revision": {
     "scope": "--ppg-floor-1875 (scripts/continue-rust-g6190.py -> continue-rust-g1190-restart-2.py -> continue-rust-g1491.py -> continue-rust-shadow.py prepare, once at a committed generation after the g7770 PPG revision) adopts training_revision_g7979 (block g7979_ppg_floor_revision, contract training-revision-g7979/1.0.0): value_phase.beta_clone_min .125 -> .1875 (ppg_g210.validate accepts .1875), and ppg_g210.initialize sets the restored PPG beta to .1875 once (migration ppg-beta-floor-three-sixteenths-g7979/1.0.0; KL trips, Adams, RNG, replay and cadence kept). training_revision_g3658.applied stays true at .1875 (the floor lineage, as at g6670's .25), so signature_transition's g3658 check and search_value_schedule.previous_recipe read the same history. config.py validates the block after g7770; lab_shadow_config peels it innermost and adopts it forward only (training_revision_g7979.project). The PPG clip (2.4) and both Adams unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g8031_restart": {
+    "scope": "--restart-g7570 (scripts/continue-rust-g6190.py, once at committed g8030) prepares the g8031 restart in place (restart_g8031.prepare): generation-8031.pt from the run's own generation-007570 rating snapshot (weights, soft head, era heads moved by restart_g7119.move_companion), new PPO Adam with the committed LR multiplier and new PPG Adam at the .25 floor with the moot rescale receipts, empty teacher, search-value and PPG buffers (restart_g8031.clean_buffers deletes their files once; pins.json pins kept), teacher beta .010, the source leaving the history pool (pool_distinctness.restart, label g8031, a second lineage break in a list), and the recipe of training_revision_g8031 (block g8031_restart: value_phase.beta_clone_min .1875 -> .25, teacher beta warm-up .010/.015). teacher_phase.prepare writes the warm-up beta over the adaptive controller in the restart's first two iterations. config.py validates the block after g7979 and the g7119 restart; lab_shadow_config peels it innermost and keeps it unchanged (training_revision_g8031.project). export-training-reports skips both restarts' checkpoint-only transitions. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

@@ -66,13 +66,20 @@ SETTINGS = dict(
     strength=dict(top_k=3, min_distinctness_factor=.5),
 )
 STATE_FIELDS = ('contract', 'probe', 'pending', 'threshold', 'calibration', 'last_distinct_admission')
-# g7119: the generation at which the run's own learner restarted from another line (pool_distinctness.restart).
+# g7119: the generation at which the run's own learner restarted from another line (pool_distinctness.restart);
+# from the second restart (g8031) a list of those generations, oldest first (lineage_breaks).
 LINEAGE_BREAK = 'lineage_break'
 DRAW_FIELDS = ('generation', 'index', 'path', 'cache', 'probe_hash', 'positions')
 CHUNK_FIELDS = ('id', 'generation', 'draws', 'probe_hash', 'positions')
 
 
 def configured(config): return 'distinctness' in (config or {})
+
+
+def lineage_breaks(value):
+    """The restart generations, oldest first: None (no restart), one int (g7119) or a list of two or more (g8031)."""
+    if value is None: return ()
+    return (value,) if type(value) is int else tuple(value)
 
 
 def validate_settings(settings):
@@ -108,8 +115,10 @@ def validate_state(pool):
     state = pool.get('distinctness'); settings = pool['config']['distinctness']; g = pool['generation']
     require(type(state) is dict and set(state) - {LINEAGE_BREAK} == set(STATE_FIELDS) and state['contract'] == CONTRACT,
             'Invalid self-play distinctness state')
-    require(LINEAGE_BREAK not in state or type(state[LINEAGE_BREAK]) is int and 0 < state[LINEAGE_BREAK] <= g,
-            'Invalid distinctness lineage break')
+    value = state.get(LINEAGE_BREAK)
+    breaks = lineage_breaks(value) if type(value) is int or type(value) is list and len(value) >= 2 else None
+    require(LINEAGE_BREAK not in state or breaks is not None and all(type(b) is int and 0 < b <= g for b in breaks)
+            and all(a < b for a, b in zip(breaks, breaks[1:])), 'Invalid distinctness lineage break')
     require(type(state['last_distinct_admission']) is int and 0 <= state['last_distinct_admission'] <= g,
             'Invalid distinct-admission clock')
     require(state['threshold'] is None or valid_threshold(state['threshold'], settings),
@@ -350,11 +359,13 @@ def divergence(p, q, offsets, floor):
 
 def lineage(member, lineage_break=None):
     """(line, generation on that line): imported members sit on their source run's line. g7119: after the run's
-    learner restarted from another line at `lineage_break`, its later own checkpoints are a line of their own."""
+    learner restarted from another line at `lineage_break`, its later own checkpoints are a line of their own; g8031:
+    with several restarts (a list), each own checkpoint is on the line of the latest restart before it."""
     origin = member.get('imported_from')
     if origin: return origin['source_run'], origin['source_generation']
     g = member['generation']
-    return (f'own-from-g{lineage_break}' if lineage_break is not None and g > lineage_break else 'own'), g
+    breaks = [b for b in lineage_breaks(lineage_break) if g > b]
+    return (f'own-from-g{breaks[-1]}' if breaks else 'own'), g
 
 
 def calibrate(members, cache, probe, settings, previous, lineage_break=None):
@@ -712,15 +723,17 @@ def resize(pool, config, generation, games_done):
 RESTART = 'self-play-pool-restart/1.0.0'
 
 
-def restart(root, pool, config, generation, games_done, ratings, *, source, reason):
-    """g7119 restart (restart_g7119): the learner restarts at committed generation `generation` from the weights of
+def restart(root, pool, config, generation, games_done, ratings, *, source, reason, label='g7119'):
+    """g7119 restart (restart_g7119; g8031 with `label` 'g8031', restart_g8031): the learner restarts at committed
+    generation `generation` from the weights of
     pool member `source` (a model id), which leaves the pool first. The pool takes `config`, whose only changes are
     its capacity and PFSP weighting power; the unchanged eviction rule, with the latest PL fit's top-rated members
     protected, removes one member at a time on the committed probe's stored probabilities until the pool fits
     (ages counted at `generation`). Then, since the learner changed, every PFSP rate restarts from the prior and the
     learner health window empties, and the run's later own checkpoints form a new line for the threshold's
-    calibration (LINEAGE_BREAK). Removed members are recorded as evicted, so the strength route never re-admits
-    them. Reads files only. Returns (pool, receipt)."""
+    calibration (LINEAGE_BREAK; a second restart adds its generation to the list). Removed members are recorded as
+    evicted, so the strength route never re-admits them. Each `label` restarts once. Reads files only. Returns (pool,
+    receipt)."""
     from . import pfsp_pool
     from .quality_pool import reference, state_digest
     from .v4_history import bot
@@ -735,7 +748,9 @@ def restart(root, pool, config, generation, games_done, ratings, *, source, reas
         return c
     require(unchanged(config) == unchanged(pool['config']), 'The pool restart changes only the capacity and PFSP power')
     state = pool['distinctness']
-    require(state['probe'] is not None and LINEAGE_BREAK not in state, 'The pool restart needs the committed probe, once')
+    breaks = lineage_breaks(state.get(LINEAGE_BREAK))
+    require(state['probe'] is not None and f'{label}_restart' not in {e.get('kind') for e in pool['events']}
+            and all(b < generation for b in breaks), 'The pool restart needs the committed probe, once')
     leaving = [m for m in pool['members'] if m['model_id'] == source and not bot(m)]
     require(len(leaving) == 1, 'The source checkpoint of the restart is not a pool member')
     leaving = leaving[0]
@@ -743,7 +758,7 @@ def restart(root, pool, config, generation, games_done, ratings, *, source, reas
     result['members'] = [m for m in result['members'] if m['model_id'] != source]
     result.update(config=copy.deepcopy(config), generation=generation, planning=None)
     cap = pfsp_pool.capacity(config, games_done)
-    result['events'].append(dict(generation=generation, kind='g7119_restart', candidate=None, admitted=False,
+    result['events'].append(dict(generation=generation, kind=f'{label}_restart', candidate=None, admitted=False,
         evicted=reference(leaving), reason='restart_source', max_scored_members=cap, route=None,
         eviction=dict(reason=reason, x_hat=pfsp_pool.rate(leaving), C=leaving['C'])))
     chunks = state['probe']['chunks']; probe = probe_for(root, chunks)
@@ -753,7 +768,7 @@ def restart(root, pool, config, generation, games_done, ratings, *, source, reas
     protected = protected_members(root, result, ratings)
     removed = []
     while len([m for m in result['members'] if not bot(m)]) > cap:
-        event = dict(generation=generation, kind='g7119_trim', candidate=None, admitted=False, evicted=None,
+        event = dict(generation=generation, kind=f'{label}_trim', candidate=None, admitted=False, evicted=None,
                      reason='capacity_trim', max_scored_members=cap, route=None)
         require(_evict(result, len(result['members']), pair, event, protected),
                 'Too few evictable members to trim the pool to its capacity')
@@ -761,7 +776,7 @@ def restart(root, pool, config, generation, games_done, ratings, *, source, reas
     for member in result['members']:
         if not bot(member): member.update(pfsp_pool.prior(config))
     result['health_window'] = []
-    result['distinctness'][LINEAGE_BREAK] = generation
+    result['distinctness'][LINEAGE_BREAK] = [*breaks, generation] if breaks else generation
     pfsp_pool.seal(result); pfsp_pool.validate_state(result, config, generation)
     receipt = dict(contract=RESTART, generation=generation, games_done=games_done,
         removed=dict(reference(leaving), x_hat=pfsp_pool.rate(leaving), reason=reason), capacity=cap,

@@ -468,6 +468,9 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g7770.tag(config)+'-share');stages.append(prefix)
         if g7979.applied(config):
             prefix=prefix.replace('-share', '-'+g7979.tag(config)+'-share');stages.append(prefix)
+        from brass_ai.recovery import training_revision_g8031 as g8031
+        if g8031.applied(config):
+            prefix=prefix.replace('-share', '-'+g8031.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -911,6 +914,14 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             print(f"g7979 PPG floor revision (from g{r['from_generation']}): PPG beta floor {r['ppg_beta_floor']:g} (was .125); "
                   f"the first resume sets beta to {r['beta_at_adoption']:g} once, keeping the KL trips, Adams, RNG, "
                   f"replay and cadence.",flush=True)
+        from brass_ai.recovery import training_revision_g8031 as g8031
+        if g8031.applied(options):
+            report['g8031_restart']=g8031.summary(options)
+            r=report['g8031_restart'];w=r['teacher_beta_warmup']
+            print(f"g8031 restart (from {r['source']['name']} at g{r['from_generation']}): PPG beta floor "
+                  f"{r['ppg_beta_floor']:g} (was .1875; the new PPG phase starts there); teacher beta {w[0]:g} in "
+                  f"iteration g{r['from_generation']} and {w[1]:g} in g{r['from_generation']+1}, then the adaptive "
+                  f"controller (share target {options['teacher_phase']['term']['share_target']:g}).",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

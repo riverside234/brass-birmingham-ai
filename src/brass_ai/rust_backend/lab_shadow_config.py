@@ -56,12 +56,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g7272 import previous as before_g7272_cotton
     from brass_ai.recovery.training_revision_g7770 import previous as before_g7770_ppg
     from brass_ai.recovery.training_revision_g7979 import previous as before_g7979_floor
+    from brass_ai.recovery.training_revision_g8031 import previous as before_g8031_restart
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(recipe(config)))))))))))))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(before_g8031_restart(recipe(config))))))))))))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -261,6 +262,11 @@ def signature_transition(before,after):
     # adopted once, then kept; trainer-only.
     from brass_ai.recovery import training_revision_g7979 as g7979
     old=g7979.project(old,new)
+    if old is None:return False
+    # g8031 restart (from generation-007570): written with the restart's own commit (restart_g8031), then kept
+    # unchanged; never adopted or dropped by a transition.
+    from brass_ai.recovery import training_revision_g8031 as g8031
+    old=g8031.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False

@@ -25,8 +25,9 @@ The latest VP chart is redrawn from valid cumulative VP history using the curren
 Teacher VP history and progress_teacher_vp.svg are included when present.
 With --continue, prefer the g6190 restart when its committed state exists,
 then the g4970 beta restart. Otherwise the default is the g1190 restart.
-The in-place g7119 restart stays in the g6190 run. Its checkpoint-only
-transition is skipped when selecting training reports and marked in the manifest.
+The in-place g7119 and g8031 restarts stay in the g6190 run. Their checkpoint-only
+transitions are skipped when selecting training reports and marked in the manifest
+(the latest as training_restart, earlier ones in earlier_training_restarts).
 When training weights are consolidated into the run, the import receipt is
 exported with the committed state.
 Use --run to choose a run explicitly.
@@ -502,13 +503,14 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
     require(str(state.get('format', '')).startswith('step5-recovery-league/'), 'Expected a self-play run state')
     generation = state['iteration']
     require(type(generation) is int and generation >= 0, 'Invalid committed iteration')
-    restart = state.get('g7119_restart')
-    skipped_iteration = None
-    if restart is not None:
-        restart_generation = restart['generation']
-        require(type(restart_generation) is int and 0 < restart_generation <= generation,
-                'Invalid committed g7119 restart generation')
-        skipped_iteration = restart_generation - 1
+    # In-place restarts (g7119, g8031): each writes its generation without an iteration report for the one before.
+    restarts = sorted((r for r in (state.get(key) for key in ('g7119_restart', 'g8031_restart')) if r is not None),
+                      key=lambda r: r['generation'])
+    for restart in restarts:
+        require(type(restart['generation']) is int and 0 < restart['generation'] <= generation,
+                'Invalid committed in-place restart generation')
+    skipped_iterations = {restart['generation'] - 1 for restart in restarts}
+    restart = restarts[-1] if restarts else None
     if output is None:
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         output = f'results/{run.name}-g{generation:04d}-{stamp}'
@@ -523,10 +525,12 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
         nonlocal previous_index
         if previous_index is None:previous_index=previous_files(root,run,generation,warnings)
         return previous_index
-    first = max(0, generation - latest)
-    if skipped_iteration is not None and first <= skipped_iteration:
-        first = max(0, first - 1)
-    selected_iterations = [iteration for iteration in range(first, generation) if iteration != skipped_iteration]
+    # The latest `latest` committed iterations that have reports (a restart's checkpoint-only transition has none).
+    selected_iterations = []
+    for iteration in range(generation - 1, -1, -1):
+        if len(selected_iterations) == latest: break
+        if iteration not in skipped_iterations: selected_iterations.append(iteration)
+    selected_iterations.reverse()
 
     def add_performance(directory, reason):
         """Small performance reports only; one unreadable or oversized file never blocks the export."""
@@ -643,7 +647,7 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
         match=re.fullmatch(r'iteration-([0-9]+)',directory.name)
         if match is None:continue
         iteration=int(match[1]);relative=directory.relative_to(run)/'report.json'
-        if (iteration >= generation or iteration == skipped_iteration or iteration in selected_iterations
+        if (iteration >= generation or iteration in skipped_iterations or iteration in selected_iterations
                 or relative.as_posix() in retained):
             continue
         report=add(directory/'report.json',relative,'Committed report not yet in compact history')
@@ -882,8 +886,9 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
               'Latest teacher collection/calibration reports are included; external console/failure logs are excluded. '
               'Incremental exports require the previous bundles named in reused_files; references point to original physical files.')
     if restart is not None:
-        manifest['training_restart'] = dict(generation=restart_generation, skipped_iteration=skipped_iteration,
-                                            source=restart['source'])
+        mark = lambda r: dict(generation=r['generation'], skipped_iteration=r['generation'] - 1, source=r['source'])
+        manifest['training_restart'] = mark(restart)
+        if len(restarts) > 1: manifest['earlier_training_restarts'] = [mark(r) for r in restarts[:-1]]
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.report-export-', dir=output.parent) as temporary:
         require(Path(temporary).resolve().is_relative_to((root / 'results').resolve()), 'Temporary export escaped results/')

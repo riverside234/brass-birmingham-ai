@@ -354,8 +354,21 @@ class TeacherPhase:
         self.pre = heldout_measure(model, self.heldout, logits=self.pre_logits)
         self.post_ppo = None
         rows = self.buffer.rows(self.generation) if self.options['mode'] != 'off' else []
-        self.term = TeacherTerm(model, self.options, rows, seed=self.config['seed'], generation=self.generation, state=self.weight,
+        weight = self.weight
+        # g8031 restart: the teacher beta's warm-up (.010, then .015) over the adaptive controller's value.
+        from .training_revision_g8031 import teacher_beta as warmup_beta
+        warmup = warmup_beta(self.config, self.generation) if self.options['mode'] == 'on' else None
+        if warmup is not None:
+            from .adaptive_teacher_beta import KEY as ADAPTIVE
+            require(weight.get(ADAPTIVE) is not None, 'The g8031 teacher beta warm-up needs the adaptive teacher beta')
+            weight = copy.deepcopy(weight)
+            before = weight[ADAPTIVE]['beta']
+            weight['beta'] = warmup; weight[ADAPTIVE]['beta'] = warmup
+        self.term = TeacherTerm(model, self.options, rows, seed=self.config['seed'], generation=self.generation, state=weight,
                                 revision=settings, soft=self.soft)
+        if warmup is not None:
+            require(self.term.beta_used == warmup, 'The g8031 teacher beta warm-up did not take effect')
+            self.metrics['restart_beta_warmup'] = dict(generation=self.generation, beta=warmup, controller_beta=before)
         self.term.qualification_context=dict(tables=self.metrics.get('tables',{}),
             labels_by_phase=self.metrics.get('labels_by_phase',{}),
             labels_by_kind=self.metrics.get('labels_by_kind',{}),
