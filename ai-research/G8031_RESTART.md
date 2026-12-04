@@ -174,3 +174,18 @@ Later continuations leave out `--restart-g7570` and use the committed generation
 - **Pool, teacher-phase and export modules:** 121 tests. The 5 failures are all already listed in `docs/KNOWN_TEST_FAILURES/KNOWN_TEST_FAILURES.md`: `DistinctUsageTests` x3, the `test_pfsp_pool` message and the `test_quality_pool` epsilon.
 
 Execution identity `60648c7a2af8cccf768fdd356285a2a87af72a45e86bd937d9fcc2b6372cc251` (predecessor `9d947c91…`), entry `g8031_restart`.
+
+## Fix after the first lab call (2026-12-03)
+
+The first `--restart-g7570` call stopped in `restart_g7119.verify` with "Teacher stage schedule activation receipt changed", before anything was written. The run stayed at g8030, and no buffer was deleted.
+- **Cause:** the backend record's teacher activation receipt holds the PPG floor (`ppg_beta_floor` .1875), and `lab_teacher_activation.validate_backend` checks it against `value_phase.beta_clone_min`. The restart moved the floor to .25 but rebound only the record's config digest (`restart_g6190.bound_backend`). The local dry run had stubbed the whole backend check, so it missed this.
+- **Fix:** `restart_g8031.bound_backend` also rebinds the receipt's `stage_schedule` and `ppg_beta_floor` to the restart recipe, as a reviewed transition does (`lab_shadow_config.rebind_backend`; `teacher_search_retune` does the same in place). The rest of the receipt (qualification, beta, tables, generation) stays. The prepare record gains `backend_ppg_floor` (.1875 → .25).
+- **Checks:**
+  - the dry run now runs the real backend check, stubbing only the lab files (build, qualification and rollback pins);
+  - with the old binding it stops with the lab's error, and with the fix it passes;
+  - test `Recipe.test_the_backend_teacher_receipt_follows_the_new_ppg_floor`;
+  - 43 restart, floor, cotton and readmission tests pass.
+- **Share target 0.05:** the lab call used `--share-target 0.05` (the run had .065). The continuation changes it at g8031 through the reviewed transition. With the new target, `TeacherTerm` still uses .010 and .015 in the warm-up iterations. The controller's goal at today's gradient norms is then about .019 instead of .024.
+- **Cost:** none beyond the first attempt; the same command runs the preparation again.
+
+Execution identity `9a8345fe87c61aecec744048cfc528f700386dc3c97fb13e1dc36d0ed283873e` (predecessor `60648c7a…`, the committed version that made the first call), entry `g8031_restart_backend`.
