@@ -1,0 +1,51 @@
+{
+  "format": "migration-test-nn/1.0.0",
+  "created_utc": "2026-12-04T06:20:32.740058+00:00",
+  "source_run": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked",
+  "committed_generation": 8135,
+  "state_sha256": "a39f22f4003ff3587ae390906a0111fb457da8584d19fc0431ca06b6c50e9f89",
+  "recorded_checkpoint": {
+    "path": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked/population/weights-7efdd14be77634a540167ce7260fdf04be4bd9ccca5fc0b5ce2489c5de961627-aux-911b8e4897233557.pt",
+    "sha256": "ab34f46aa28aaa028181f1cc0a4435d2ebf7412b3df166caa0f8cfd28019fc6d",
+    "model_id": "7efdd14be77634a540167ce7260fdf04be4bd9ccca5fc0b5ce2489c5de961627",
+    "generation": 7570,
+    "auxiliary_heads": {
+      "contract": "saved-companion-heads/1.0.0",
+      "identity": "911b8e4897233557ee965eba8654355efd400ce2701578ff75e5c4bdb81c50bd",
+      "generation": 7570,
+      "model_id": "7efdd14be77634a540167ce7260fdf04be4bd9ccca5fc0b5ce2489c5de961627",
+      "head_sha256": "d74a0a54e356da425e8f2f9672b20725eb763ef590eb17f18faaba0ff08a6f58"
+    },
+    "weights_only": true
+  },
+  "checkpoint": {
+    "path": "checkpoint.pt",
+    "bytes": 46153095,
+    "sha256": "ab34f46aa28aaa028181f1cc0a4435d2ebf7412b3df166caa0f8cfd28019fc6d"
+  },
+  "parts": [
+    {
+      "path": "checkpoint.pt.part0001",
+      "bytes": 46153095,
+      "sha256": "ab34f46aa28aaa028181f1cc0a4435d2ebf7412b3df166caa0f8cfd28019fc6d"
+    }
+  ],
+  "metadata": [
+    {
+      "path": "state.json",
+      "bytes": 12165770,
+      "sha256": "a39f22f4003ff3587ae390906a0111fb457da8584d19fc0431ca06b6c50e9f89"
+    },
+    {
+      "path": "config.json",
+      "bytes": 81307,
+      "sha256": "bbf39ae420a1913a5822c146d62258e75d182198fde7880b228ec0b1dbc27d8f"
+    },
+    {
+      "path": "source.json",
+      "bytes": 171,
+      "sha256": "b6e7c944a2dc088322bbf70041c81fada74d888fdfb6f271db8d763e61d4dec1"
+    }
+  ],
+  "config_scope": "Source run at snapshot time; checkpoint.model_config and reward are authoritative for an older best/anchor. Not a resume bundle."
+}

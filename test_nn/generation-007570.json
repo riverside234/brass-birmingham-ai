@@ -1,0 +1,10 @@
+{
+  "format": "migration-test-nn-selection/1.0.0",
+  "selection": "generation-007570",
+  "selection_reason": "committed rating checkpoint generation-007570",
+  "bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g7570-ab34f46aa28a-a39f22f4003f",
+  "generation": 7570,
+  "model_id": "7efdd14be77634a540167ce7260fdf04be4bd9ccca5fc0b5ce2489c5de961627",
+  "checkpoint_sha256": "ab34f46aa28aaa028181f1cc0a4435d2ebf7412b3df166caa0f8cfd28019fc6d",
+  "manifest_sha256": "ae2ba07833ffff425e77d55419c90238acf19cd6c152fbd8ea1081ee3a83894b"
+}
