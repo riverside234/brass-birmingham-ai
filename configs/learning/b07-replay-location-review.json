@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "9a8345fe87c61aecec744048cfc528f700386dc3c97fb13e1dc36d0ed283873e",
+  "execution_implementation": "052b6eb63950e762f1ab0c3a918bb49acee21366149482d1ae6da8d37a12bc30",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "1561694bcdfa5d2e8048c4a3f9b0d09c71913275fc96c8a80d0175c4b562e298"
+      "after": "701a9077178bd7ed3b5787ef92b55dd48e2ca02ac0864c51e4c45ef7b065a256"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -126,7 +126,7 @@
     },
     "src/brass_ai/recovery/ppg_g210.py": {
       "before": "7b7a8d391a56f56ea36d2b97c79af8b5c45fc3c1bfb7494b93886280674e5940",
-      "after": "71194deb27901b39725b87e4e3559e74423d8f4756964d02959868bebedcff5b"
+      "after": "a7d6f811ff5a6f868c4f327db8b6c8ca7f87c61419e62458ccb076b656fbf0c5"
     },
     "src/brass_ai/recovery/ppg_policy_cache.py": {
       "before": "1724b71a097795cd34961dd81fd99cf25f4c94cf1860b1269b7327203f0684b4",
@@ -190,7 +190,7 @@
     },
     "src/brass_ai/recovery/teacher_phase.py": {
       "before": "39c0af06ae0b59fede563760cd0b0b239f15bf79ed4cdfd3d6172be17043f328",
-      "after": "be0cb077991748347e7bbc54df941d33bac6f062dc0a21486202bfdafc314492"
+      "after": "b82b664bc43b26c3cc95530d7c364fb5b06514d23c0d218537b996e72e358ffb"
     },
     "src/brass_ai/recovery/teacher_phase_config.py": {
       "before": "739bab126c983d42bac73b6c14a7c80288c2e9972d6e01c442f65c9b8e30366f",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "d11d4a2e22b41880715755a1b022529cf3687bf30be0179d11a091e45f9f4cff"
+      "after": "c4401c4bf8a017e18c8fb08550546eae2f17242ba9a588ad97bd16e857eef65b"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "c4f0fc912be40d885d618f0a405eba95a49e33397c8fb0ceb2d1ee0cb03dcd8c"
+      "after": "bfd97a92afadd260a3e19352e06fce3d408b9a0a0698298f78402a318cfc2aad"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "e2b296b1598c0ace3dfc220c99f4cd9541c737807b4ff199a0b69dea04ddb137"
+      "after": "a7866e80048e3ac9795a421dd4b60c8395f93d8dd232a0bb76d8e22c04fcbf73"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -634,7 +634,7 @@
     },
     "src/brass_ai/recovery/training_revision_g3423.py": {
       "before": null,
-      "after": "a9fe65f58390585842756c3153ddb188f8241cc07b8bf840de94391791071984"
+      "after": "3d5bc0a81913bc412f99529837c7ab30e6f44f2fcb9c737e1190a2b6f6822339"
     },
     "tests/Recovery/test_search_auxiliary_g3423.py": {
       "before": null,
@@ -742,11 +742,11 @@
     },
     "scripts/continue-rust-g4970.py": {
       "before": null,
-      "after": "5670c5cacce3735ce1db4e781da436ae97841e6fcb4853d48069c4f06bcdf6bc"
+      "after": "16227d7bfb89f47202c1c07efa2773d1f3fcadc786a20d22f4c0ed2a284b4437"
     },
     "scripts/reports/export-training-reports.py": {
       "before": "abd0c78e87cce84d01659b590d5664e8062418b4e790ff2a735263ac35abdcc6",
-      "after": "a2c49e8cc02fa490e35d3541f04a00da5313439bbab35d955cadc01d562cb9d4"
+      "after": "470d81346e2d510459a11323779e8d0928454d137eafb2f6df6793d2862bdc7d"
     },
     "src/brass_ai/recovery/domino_auxiliary.py": {
       "before": "3aeb112df9a793990d7bc7aee094afb7e37b88fb64edc540a5e8a39781048cf8",
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "6de2fc2d47912cccbeafe56fb1618b1c88c5e5a13571dacb5b5cc9f52406cd1a"
+      "after": "73619728d6486cfaf3d31b837a74e732986c13b96a259aad9b8891d4a44733da"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -866,7 +866,7 @@
     },
     "src/brass_ai/recovery/training_revision_g6190.py": {
       "before": null,
-      "after": "b97d5789ed338fd19db6e39f3f85d2489dd9aa3b6846a473cf7c6a027d3bfad4"
+      "after": "3de5433aa04a79bb1ed0690ab38da790f7b5937f460a5a4fd6aa4fa60237535c"
     },
     "tests/Recovery/test_g6190_restart.py": {
       "before": null,
@@ -894,7 +894,7 @@
     },
     "src/brass_ai/recovery/pool_distinctness.py": {
       "before": null,
-      "after": "489ab59798c90ae96e853558b0439b7850b91da5b2dc792af275396d482d9d8b"
+      "after": "fd05af383de5f713a9f1a290f4e7ae2a6a44c9cfbb1ec177e4b759daa351eed5"
     },
     "src/brass_ai/recovery/quality_pool.py": {
       "before": "50a4e2ebe5d814b5f1ac2ea8ac9d8747c6c65ec6e777e100c3bdc1e60c5ecda3",
@@ -998,7 +998,7 @@
     },
     "src/brass_ai/recovery/restart_g8031.py": {
       "before": null,
-      "after": "455b7c161b0d826ba6f83a7ff7b18a60ca81f6c928b4f4aa841b2db6589b0bb9"
+      "after": "7bbb7071eee33dde2c97a5e7c618db8b07e3b99e16e7afb000b71e09666836cb"
     },
     "src/brass_ai/recovery/training_revision_g8031.py": {
       "before": null,
@@ -1007,6 +1007,18 @@
     "tests/Recovery/test_g8031_restart.py": {
       "before": null,
       "after": "52e132b8bbf197044d61fb46bdeddd3a662f88c04c01b03aedbde5e4cb247847"
+    },
+    "src/brass_ai/recovery/restart_g8136.py": {
+      "before": null,
+      "after": "c790caec457d33e257f6e86a61f18540d367a2965e0e51f9ecfda4558b61e119"
+    },
+    "src/brass_ai/recovery/training_revision_g8136.py": {
+      "before": null,
+      "after": "fd0463d3b40c0360c6b53cde9d271c0ad7598189c6243c443128eb078e42c313"
+    },
+    "tests/Recovery/test_g8136_restart.py": {
+      "before": null,
+      "after": "8a0a08dfe21c8bc54af4f01a97554cd5051d4ec2929f6882cdb1af10626f2872"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1522,6 +1534,11 @@
       "implementation": "60648c7a2af8cccf768fdd356285a2a87af72a45e86bd937d9fcc2b6372cc251",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "7da1491282d335e0680ee7c7c7050bcc2e949bab2792fbd41a4155b1d0d5c911"
+    },
+    {
+      "implementation": "9a8345fe87c61aecec744048cfc528f700386dc3c97fb13e1dc36d0ed283873e",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "64c137a05fe26f7bf718b47992b2a593990e98f61a30d834efdfd7c6941af577"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2063,6 +2080,10 @@
   },
   "g8031_restart_backend": {
     "scope": "The first --restart-g7570 call (2026-12-03, committed f7f063fd, identity 60648c7a) stopped in restart_g7119.verify with 'Teacher stage schedule activation receipt changed' before anything was written: the backend record's teacher activation receipt binds value_phase.beta_clone_min as ppg_beta_floor (.1875), and the restart moved the floor to .25 but rebound only the config digest. restart_g8031.bound_backend now also rebinds the receipt's stage_schedule and ppg_beta_floor to the restart recipe, as a reviewed transition does (lab_shadow_config.rebind_backend; teacher_search_retune). The prepare record gains backend_ppg_floor. No other change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g8136_restart": {
+    "scope": "--restart-g8136 (scripts/continue-rust-g6190.py, once at committed g8135) prepares the g8136 restart in place (restart_g8136.prepare, through the g8031 preparation now shared as restart_g8031._prepare): generation-8136.pt from the run's own generation-007570 rating snapshot, new PPO Adam with the committed LR multiplier and new PPG Adam at the .25 floor, empty teacher, search-value and PPG buffers (restart_g8136.clean_buffers deletes their files once), teacher beta .024, and the history pool swap (pool_distinctness.restart_swap, label g8136: generation-007570 in after its probe probabilities are stored, generation-008110 out, PFSP rates from the prior, a third lineage break). The recipe of training_revision_g8136 (block g8136_restart): PPG clip 3.1 (ppg_g210 and fresh_adam_receipts read training_revision_g8136.ppg_grad_clip), soft weight 4 -> 3 as a g3423 weight change at g8136 (3 added to the reviewed weights and the wrapper flags), teacher beta warm-up .024/.030 (teacher_phase.prepare reads either restart's warm-up). config.py validates the block after the g8031 restart; lab_shadow_config peels it innermost and keeps it unchanged (training_revision_g8136.project). export-training-reports skips the three restarts' checkpoint-only transitions. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

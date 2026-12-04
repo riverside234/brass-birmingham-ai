@@ -471,6 +471,9 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         from brass_ai.recovery import training_revision_g8031 as g8031
         if g8031.applied(config):
             prefix=prefix.replace('-share', '-'+g8031.tag(config)+'-share');stages.append(prefix)
+        from brass_ai.recovery import training_revision_g8136 as g8136
+        if g8136.applied(config):
+            prefix=prefix.replace('-share', '-'+g8136.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -922,6 +925,15 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"{r['ppg_beta_floor']:g} (was .1875; the new PPG phase starts there); teacher beta {w[0]:g} in "
                   f"iteration g{r['from_generation']} and {w[1]:g} in g{r['from_generation']+1}, then the adaptive "
                   f"controller (share target {options['teacher_phase']['term']['share_target']:g}).",flush=True)
+        from brass_ai.recovery import training_revision_g8136 as g8136
+        if g8136.applied(options):
+            report['g8136_restart']=g8136.summary(options)
+            r=report['g8136_restart'];w=r['teacher_beta_warmup'];o=r['opponent_pool']
+            print(f"g8136 restart (from {r['source']['name']} at g{r['from_generation']}): PPG grad clip "
+                  f"{r['ppg_grad_clip']:g} (was 2.4; new PPG Adam), soft weight {r['soft_weight']:g} (was 4); teacher "
+                  f"beta {w[0]:g} in iteration g{r['from_generation']} and {w[1]:g} in g{r['from_generation']+1}, then "
+                  f"the adaptive controller (share target {options['teacher_phase']['term']['share_target']:g}); "
+                  f"{o['admitted']} in the history pool in place of {o['removed']}.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),

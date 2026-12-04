@@ -133,12 +133,13 @@ def fresh_adam_receipts(config, generation):
     from . import training_revision_g6230 as g6230
     from . import training_revision_g6670 as g6670
     from . import training_revision_g7770 as g7770
+    from .training_revision_g8136 import ppg_grad_clip
 
     def receipt(phase, revision, block, clip):
         return dict(contract=FRESH_CONTRACT, phase=phase, revision=revision, generation=block['from_generation'],
                     restart_generation=generation, clip=clip, first_moment=1., second_moment=1., parameters=0,
                     kept='a new Adam made at the restart under this clip: nothing to rescale')
-    ppg_clip = g7770.ppg_grad_clip(config)
+    ppg_clip = ppg_grad_clip(config)  # g8136: 3.1
     ppo = {}
     if g5685.applied(config):
         ppo[g5685.PPO_GROUP_KEY] = receipt('ppo', 'g5685', config[g5685.KEY], config['update']['grad_clip'])

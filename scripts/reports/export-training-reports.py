@@ -25,7 +25,7 @@ The latest VP chart is redrawn from valid cumulative VP history using the curren
 Teacher VP history and progress_teacher_vp.svg are included when present.
 With --continue, prefer the g6190 restart when its committed state exists,
 then the g4970 beta restart. Otherwise the default is the g1190 restart.
-The in-place g7119 and g8031 restarts stay in the g6190 run. Their checkpoint-only
+The in-place g7119, g8031 and g8136 restarts stay in the g6190 run. Their checkpoint-only
 transitions are skipped when selecting training reports and marked in the manifest
 (the latest as training_restart, earlier ones in earlier_training_restarts).
 When training weights are consolidated into the run, the import receipt is
@@ -503,8 +503,10 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
     require(str(state.get('format', '')).startswith('step5-recovery-league/'), 'Expected a self-play run state')
     generation = state['iteration']
     require(type(generation) is int and generation >= 0, 'Invalid committed iteration')
-    # In-place restarts (g7119, g8031): each writes its generation without an iteration report for the one before.
-    restarts = sorted((r for r in (state.get(key) for key in ('g7119_restart', 'g8031_restart')) if r is not None),
+    # In-place restarts (g7119, g8031, g8136): each writes its generation without an iteration report for the one
+    # before.
+    restarts = sorted((r for r in (state.get(key) for key in ('g7119_restart', 'g8031_restart', 'g8136_restart'))
+                       if r is not None),
                       key=lambda r: r['generation'])
     for restart in restarts:
         require(type(restart['generation']) is int and 0 < restart['generation'] <= generation,

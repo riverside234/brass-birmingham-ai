@@ -854,6 +854,89 @@ def readmit(root, run, pool, generation, games_done, ratings, *, name, reason):
     return result, receipt
 
 
+SWAP = 'self-play-pool-restart-swap/1.0.0'
+
+
+def restart_swap(root, run, pool, generation, games_done, ratings, *, admit, remove, reason, label):
+    """g8136 restart (restart_g8136): the learner restarts at committed generation `generation` from rated checkpoint
+    `admit` (a rating name), and the user's choice replaces pool member `remove` (a rating name) with it: no health,
+    distinctness or strength gate and no eviction rule, so the size is unchanged. The config stays. Then, as at the
+    other restarts, every PFSP rate restarts from the prior, the learner health window empties, and the run's later own
+    checkpoints form a new line for the threshold's calibration (the generation added to the lineage breaks). The
+    admitted member is built as the strength route builds one (pool_distinctness.readmit); its probabilities on the
+    committed probe must already be stored (pool_readmission.store_values). The removed member is recorded as evicted,
+    so the strength route never re-admits it. Each `label` restarts once. Reads files only. Returns (pool, receipt)."""
+    from . import pfsp_pool
+    from .quality_pool import reference, state_digest
+    from .v4_history import bot
+    pfsp_pool.validate_state(pool, pool['config'], pool['generation'])
+    c = pool['config']
+    require(configured(c) and 'protect_top_rated' in c['evict'], 'The pool restart needs a g6430 distinctness pool')
+    require(pool['games_done'] == games_done and generation == pool['generation'] + 1,
+            'The pool restart follows the committed pool at the next generation')
+    state = pool['distinctness']
+    breaks = lineage_breaks(state.get(LINEAGE_BREAK))
+    require(state['probe'] is not None and f'{label}_restart' not in {e.get('kind') for e in pool['events']}
+            and all(b < generation for b in breaks), 'The pool restart needs the committed probe, once')
+    agents = (ratings or {}).get('agents', {})
+    ids = {}
+    for name in (admit, remove):
+        agent = agents.get(name)
+        require(agent is not None and agent['kind'] == 'model', f'{name} is not a rated model checkpoint of this run')
+        ids[name] = agent['checkpoint']['model_id']
+    neural = [m for m in pool['members'] if not bot(m)]
+    require(ids[admit] not in {m['model_id'] for m in pool['members']}, f'{admit} is already a pool member')
+    leaving = [m for m in neural if m['model_id'] == ids[remove]]
+    require(len(leaving) == 1, f'{remove} is not a pool member')
+    leaving = leaving[0]
+    chunks = state['probe']['chunks']; probe = probe_for(root, chunks)
+    offsets = probe.arrays['offsets']; floor = probe.config['probability_floor']
+    values = stored_values(root, chunks, probe, ids[admit])
+    require(values is not None, f"{admit}'s probabilities on the committed probe are not stored")
+    protected = protected_members(root, pool, ratings)
+    cap = pfsp_pool.capacity(c, games_done)
+    result = copy.deepcopy(pool)
+    result['members'] = [m for m in result['members'] if m['model_id'] != ids[remove]]
+    result.update(generation=generation, planning=None)
+    result['events'].append(dict(generation=generation, kind=f'{label}_restart', candidate=None, admitted=False,
+        evicted=reference(leaving), reason='user_request', max_scored_members=cap, route=None,
+        eviction=dict(reason=reason, x_hat=pfsp_pool.rate(leaving), C=leaving['C'])))
+    staying = [m for m in result['members'] if not bot(m)]
+    cache = {m['model_id']: load_values(root, m, chunks, probe) for m in staying}
+    distances = {mid: divergence(v, values, offsets, floor) for mid, v in cache.items()}
+    nearest = min(distances, key=distances.get)
+    nearest_line = next(list(lineage(m, state.get(LINEAGE_BREAK))) for m in staying if m['model_id'] == nearest)
+    rated, fit = _rated(root, ratings)
+    rank, points = next(((i, v) for i, (v, n) in enumerate(rated, 1) if n == admit), (None, None))
+    member = strength_member(root, run, ratings, dict(name=admit, points=points, rank=rank), generation, c, fit)
+    member['admission_health'] = dict(ok=True, route='user', rating=admit, points=points, rank=rank, fit=fit,
+        reason=reason, scope="The user's choice at a restart: no health, distinctness or strength gate; it replaced "
+                             f'{remove}')
+    member['probe'] = dict(probe_hash=probe_hash(chunks))
+    result['members'].append(member)
+    result['events'].append(dict(generation=generation, kind=f'{label}_readmission', candidate=ids[admit], admitted=True,
+        evicted=None, reason='user_request', max_scored_members=cap, route='user', minimum_kl=distances[nearest],
+        nearest=nearest_line, admitted_member=dict(model_id=ids[admit], generation=member['generation'], rating=admit,
+                                                   points=points, rank=rank)))
+    require(len([m for m in result['members'] if not bot(m)]) <= cap, 'The pool swap exceeds the capacity')
+    for m in result['members']:
+        if not bot(m): m.update(pfsp_pool.prior(c))
+    result['health_window'] = []
+    result['distinctness'][LINEAGE_BREAK] = [*breaks, generation] if breaks else generation
+    pfsp_pool.seal(result); pfsp_pool.validate_state(result, c, generation)
+    receipt = dict(contract=SWAP, generation=generation, games_done=games_done, reason=reason,
+        removed=dict(reference(leaving), rating=remove, x_hat=pfsp_pool.rate(leaving), C=leaving['C'],
+                     protected_top_rated=leaving['model_id'] in protected),
+        admitted=dict(reference(member), rating=admit, points=points, rank=rank, minimum_kl=distances[nearest],
+                      nearest=nearest_line),
+        capacity=cap, protected=sorted(protected), members=len(result['members']), rates='prior',
+        lineage_break=generation, from_digest=state_digest(pool), to_digest=state_digest(result),
+        scope="The user's swap at the restart: one rated checkpoint in, one member out, no gate or eviction rule; PFSP "
+              'rates and the learner health window restart')
+    _retain(result['distinctness'])
+    return result, receipt
+
+
 def summary(pool):
     state = pool.get('distinctness')
     if state is None: return None
