@@ -14,7 +14,7 @@ old state kept as state-before-restart-g8031.json), then deletes the old buffers
 * the teacher beta .010 for the first restart iteration (.015 for the second: teacher_phase.prepare), with its
   adaptive state, qualification and seed cursor kept;
 * the run's own state for the rest, moved to g8031: history, games, seeds, ratings, exploration, the IL-KL limit,
-  the v4 share gate and the backend record (rebound to the new recipe);
+  the v4 share gate and the backend record (rebound to the new recipe, its teacher receipt to the .25 floor);
 * the history pool: the source checkpoint leaves, PFSP rates restart from the prior, and later own checkpoints form
   a new line for the admission threshold (pool_distinctness.restart, label g8031);
 * the recipe of training_revision_g8031: the g8030 recipe with the PPG floor .25.
@@ -51,6 +51,21 @@ def _snapshot(root, state):
     return agent, path, raw
 
 
+def bound_backend(state, config):
+    """The run's backend record bound to the restart recipe (restart_g6190.bound_backend), with the teacher activation
+    receipt's stage schedule and PPG floor rebound as a reviewed transition rebinds them (lab_shadow_config.
+    rebind_backend; teacher_search_retune): lab_teacher_activation.validate_backend checks the receipt's floor against
+    value_phase.beta_clone_min, which the restart moves .1875 -> .25. The rest of the receipt (qualification, beta,
+    tables, generation) stays."""
+    from .restart_g6190 import bound_backend as rebound
+    backend = rebound(state, config)
+    options = config['teacher_phase']['search_value']
+    if backend.get('teacher') is not None and 'schedule' in options:
+        backend['teacher'] = dict(backend['teacher'], stage_schedule=digest(options['schedule']),
+                                  ppg_beta_floor=config['value_phase']['beta_clone_min'])
+    return backend
+
+
 def committed_multiplier(checkpoint):
     """The PPO LR controller multiplier in force at the committed checkpoint."""
     from .lr_controller import KEY, validate_state
@@ -73,7 +88,7 @@ def prepare(root, run, generation):
     from .pool_distinctness import restart as restart_pool
     from .quality_pool import state_digest
     from .ratings import receipt
-    from .restart_g6190 import bound_backend, execution, stamp_adam
+    from .restart_g6190 import execution, stamp_adam
     from .restart_g7119 import move_companion, verify
     from .retention import active, run_lock, update_population
     from .search_value_iteration import stamp
@@ -194,6 +209,8 @@ def prepare(root, run, generation):
                       backup=backup.relative_to(root).as_posix(),
                       teacher_beta=dict(before=beta_before, after=first, warmup=list(g8031.TEACHER_BETA_WARMUP)),
                       ppo_lr_multiplier=multiplier, ppg_beta=phases['beta_clone'],
+                      backend_ppg_floor=dict(before=(state['native_backend'].get('teacher') or {}).get('ppg_beta_floor'),
+                                             after=(backend.get('teacher') or {}).get('ppg_beta_floor')),
                       adam_receipts={phase: sorted(r) for phase, r in receipts.items()}, opponent_pool=pool_receipt)
         state.pop('native_backend_switch', None)
         state.update(signature=signature, iteration=target, history=state['history'] + [entry], recent_training=[],

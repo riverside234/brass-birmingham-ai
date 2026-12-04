@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "60648c7a2af8cccf768fdd356285a2a87af72a45e86bd937d9fcc2b6372cc251",
+  "execution_implementation": "9a8345fe87c61aecec744048cfc528f700386dc3c97fb13e1dc36d0ed283873e",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -998,7 +998,7 @@
     },
     "src/brass_ai/recovery/restart_g8031.py": {
       "before": null,
-      "after": "fd4d8d8fcb0cd85db862a917f2adf6c4e499442b9ebdc964979e28779871ba19"
+      "after": "455b7c161b0d826ba6f83a7ff7b18a60ca81f6c928b4f4aa841b2db6589b0bb9"
     },
     "src/brass_ai/recovery/training_revision_g8031.py": {
       "before": null,
@@ -1006,7 +1006,7 @@
     },
     "tests/Recovery/test_g8031_restart.py": {
       "before": null,
-      "after": "7803d5bec8edd30dbd489ab830cdc7b97f1dd718074b768f106d5da447e71752"
+      "after": "52e132b8bbf197044d61fb46bdeddd3a662f88c04c01b03aedbde5e4cb247847"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1517,6 +1517,11 @@
       "implementation": "9d947c91b5e1f7396f882ec565b1060711d94126e3792a892a102b43f6b32e71",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "2c5b7b027af8671c78cd46f6785c7061ccbe9009d4dbca4c50bce24eedcde5bf"
+    },
+    {
+      "implementation": "60648c7a2af8cccf768fdd356285a2a87af72a45e86bd937d9fcc2b6372cc251",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "7da1491282d335e0680ee7c7c7050bcc2e949bab2792fbd41a4155b1d0d5c911"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2054,6 +2059,10 @@
   },
   "g8031_restart": {
     "scope": "--restart-g7570 (scripts/continue-rust-g6190.py, once at committed g8030) prepares the g8031 restart in place (restart_g8031.prepare): generation-8031.pt from the run's own generation-007570 rating snapshot (weights, soft head, era heads moved by restart_g7119.move_companion), new PPO Adam with the committed LR multiplier and new PPG Adam at the .25 floor with the moot rescale receipts, empty teacher, search-value and PPG buffers (restart_g8031.clean_buffers deletes their files once; pins.json pins kept), teacher beta .010, the source leaving the history pool (pool_distinctness.restart, label g8031, a second lineage break in a list), and the recipe of training_revision_g8031 (block g8031_restart: value_phase.beta_clone_min .1875 -> .25, teacher beta warm-up .010/.015). teacher_phase.prepare writes the warm-up beta over the adaptive controller in the restart's first two iterations. config.py validates the block after g7979 and the g7119 restart; lab_shadow_config peels it innermost and keeps it unchanged (training_revision_g8031.project). export-training-reports skips both restarts' checkpoint-only transitions. No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g8031_restart_backend": {
+    "scope": "The first --restart-g7570 call (2026-12-03, committed f7f063fd, identity 60648c7a) stopped in restart_g7119.verify with 'Teacher stage schedule activation receipt changed' before anything was written: the backend record's teacher activation receipt binds value_phase.beta_clone_min as ppg_beta_floor (.1875), and the restart moved the floor to .25 but rebound only the config digest. restart_g8031.bound_backend now also rebinds the receipt's stage_schedule and ppg_beta_floor to the restart recipe, as a reviewed transition does (lab_shadow_config.rebind_backend; teacher_search_retune). The prepare record gains backend_ppg_floor. No other change.",
     "qualified_implementation_unchanged": true
   }
 }

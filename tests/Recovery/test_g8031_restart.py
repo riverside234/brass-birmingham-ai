@@ -74,6 +74,26 @@ class Recipe(unittest.TestCase):
         self.assertFalse(signature_transition(signature(self.current), signature(self.after)))
         self.assertFalse(signature_transition(signature(self.after), signature(self.current)))
 
+    def test_the_backend_teacher_receipt_follows_the_new_ppg_floor(self):
+        """The first lab call stopped on 'Teacher stage schedule activation receipt changed': the activation receipt
+        binds the PPG floor, which the restart moves .1875 -> .25 (lab_teacher_activation.validate_backend)."""
+        from brass_ai.learning.contracts import digest
+        from brass_ai.recovery.restart_g6190 import bound_backend as config_only
+        from brass_ai.recovery.restart_g8031 import bound_backend
+        schedule = self.after['teacher_phase']['search_value']['schedule']
+        teacher = dict(contract='brass-native-teacher-activation/1.0.0', beta=.0118, generation=7979,
+                       stage_schedule=digest(schedule), ppg_beta_floor=.1875)
+        state = dict(native_backend=dict(mode='rust', config_sha256='old', teacher=teacher))
+        before = copy.deepcopy(state)
+        backend = bound_backend(state, self.after)
+        self.assertEqual(state, before)
+        self.assertEqual(backend['config_sha256'], digest(self.after))
+        self.assertEqual(backend['teacher'], dict(teacher, ppg_beta_floor=.25))  # only the floor moves
+        checked = lambda b: (b['teacher']['stage_schedule'] == digest(schedule)
+                             and b['teacher']['ppg_beta_floor'] == self.after['value_phase']['beta_clone_min'])
+        self.assertEqual((checked(config_only(state, self.after)), checked(backend)), (False, True))
+        self.assertNotIn('teacher', bound_backend(dict(native_backend=dict(mode='rust')), self.after))
+
 
 class Warmup(unittest.TestCase):
     """teacher_phase.prepare writes .010, then .015, over the adaptive controller's beta; the controller goes on."""
