@@ -144,7 +144,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              'Linear(192->1) on the hidden layer of the policy scorer predicts the rebuilt label target at T=4 on the '
              '128 long-label rows per PPO step of the teacher term, weight 8 x beta; 2 head-only iterations, then a '
              '5-iteration trunk ramp. Needs the g3270 teacher revision. Set once (training_revision_g3423).')
-    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 4., 6., 8., 10., 12., 16.),
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 6., 8., 10., 12., 16.),
         help='Set the weight of the adopted soft policy head to this many x beta at this committed generation (8 at '
              'adoption, 6 from g3471); the head, its Adam and warm-up carry over. Each change is kept until the next '
              '(training_revision_g3423).')

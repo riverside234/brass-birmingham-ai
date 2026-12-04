@@ -62,6 +62,13 @@ generation 8031 is those weights (with their soft head and era heads) with new P
 multiplier) and new PPG Adam, empty buffers (their files deleted), the PPG beta floor .25 (training_revision_g8031)
 and the teacher beta .010 in the first restart iteration and .015 in the second, then the adaptive controller. The
 source checkpoint leaves the history pool. Training then continues from g8031. Later calls leave the flag out.
+
+--restart-g8136 (once, with --expected-generation 8135; the user's request of 2026-12-04) restarts this run in place
+again from generation-007570 (ai-research/G8136_RESTART.md, brass_ai.recovery.restart_g8136): generation 8136 is those
+weights with new PPO and PPG Adam and empty buffers (their files deleted), as at g8031, with the PPG clip 3.1 and the
+soft weight 3 (training_revision_g8136), and the teacher beta .024 in the first restart iteration and .030 in the
+second, then the adaptive controller. generation-007570 joins the history pool in place of generation-008110. Training
+then continues from g8136. Later calls leave the flag out.
 """
 
 import argparse
@@ -74,6 +81,7 @@ RUN = Path('artifacts/step5/joint7-v11-2-g6190-soft8-unmasked')
 GENERATION = 6190
 RESTART_AT = 7118  # --restart-g6890: the committed generation the g7119 restart follows
 RESTART_G7570_AT = 8030  # --restart-g7570: the committed generation the g8031 restart follows
+RESTART_G8136_AT = 8135  # --restart-g8136: the committed generation the g8136 restart follows
 CHECKPOINT = (SOURCE / 'population' / 'weights-aa7c4d33aa9c7ad788b021a6d5dddb9340b38d207a8ace37150981805eafc589'
               '-aux-e811f852274b1d85.pt').as_posix()
 sys.path.insert(0, str(ROOT / 'src'))
@@ -140,6 +148,37 @@ def restart_g7570(args, run, state):
     return state
 
 
+def restart_g8136(args, run, state):
+    """--restart-g8136: prepare the g8136 restart at committed g8135 (once), and continue from g8136."""
+    from brass_ai.learning.contracts import require
+    from brass_ai.recovery import training_revision_g8136 as g8136
+    from brass_ai.recovery.restart_g8136 import prepare as prepare_restart
+    config = state['signature']['config']
+    if g8136.applied(config):
+        restarted = config[g8136.KEY]['from_generation']
+        require(state['iteration'] == restarted and not state['recent_training'],
+                f'The g8136 restart is prepared and has trained; continue with --expected-generation '
+                f"{state['iteration']} and without --restart-g8136")
+        print(f'The g8136 restart is already prepared; continuing from g{restarted}.', flush=True)
+    else:
+        require(args.expected_generation == state['iteration'] == RESTART_G8136_AT,
+                f'--restart-g8136 runs once, at committed g{RESTART_G8136_AT} (--expected-generation {RESTART_G8136_AT})')
+        state, summary = prepare_restart(ROOT, run, args.expected_generation)
+        pool = summary['pool']
+        print(f"Prepared the g8136 restart of {summary['run']} from {summary['source']['name']} "
+              f"(model {summary['source']['model_id'][:12]}, {summary['source']['checkpoint']}): {summary['checkpoint']}; "
+              f"new PPO Adam (LR multiplier {summary['ppo_lr_multiplier']:g} after the warm-up) and PPG Adam (beta "
+              f"{summary['ppg_beta']:g}, floor {summary['ppg_floor']:g}, clip {summary['ppg_grad_clip']['before']:g} -> "
+              f"{summary['ppg_grad_clip']['after']:g}), soft weight {summary['soft_weight']['before']:g} -> "
+              f"{summary['soft_weight']['after']:g}, empty buffers, teacher beta {summary['beta_before']:.4g} -> "
+              f"{summary['warmup'][0]:g} (then {summary['warmup'][1]:g} in the second iteration); pool {pool['members']} "
+              f"members (g{pool['admitted']['generation']} in, minimum KL {pool['admitted']['minimum_kl']:.4f}; "
+              f"g{pool['removed']['generation']} out, x_hat {pool['removed']['x_hat']:.3f}; rates from the prior). "
+              f"State backup: {summary['backup']}", flush=True)
+    args.expected_generation = state['iteration']
+    return state
+
+
 def readmit_g6890(args, run, state):
     """--readmit-g6890: re-admit source-generation-006890 to the history pool at this committed generation (once)."""
     from brass_ai.learning.contracts import require
@@ -177,9 +216,10 @@ def main():
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--share-target', type=float, help='Defaults to the current share target in this run')
     parser.add_argument('--workers', type=int, default=64)
-    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 4., 6., 8., 10., 12., 16.),
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 6., 8., 10., 12., 16.),
                         help="The soft head's weight x beta from this committed generation; defaults to the weight in "
-                             'force in this run (8 from the g6190 restart, 4 from the g7119 restart)')
+                             'force in this run (8 from the g6190 restart, 4 from the g7119 restart, 3 from the g8136 '
+                             'restart)')
     parser.add_argument('--pool-revision', action='store_true',
                         help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
     parser.add_argument('--pool-trim', action='store_true',
@@ -194,6 +234,9 @@ def main():
                         help='Restart this run in place from source-generation-006890 as g7119 (once, at committed g7118)')
     parser.add_argument('--restart-g7570', action='store_true',
                         help='Restart this run in place from its own generation-007570 as g8031 (once, at committed g8030)')
+    parser.add_argument('--restart-g8136', action='store_true',
+                        help='Restart this run in place again from its own generation-007570 as g8136 (once, at '
+                             'committed g8135)')
     parser.add_argument('--readmit-g6890', action='store_true',
                         help='Re-admit source-generation-006890 to the history pool at this committed generation (once)')
     parser.add_argument('--teacher-cotton-off', action='store_true',
@@ -230,6 +273,8 @@ def main():
             state = restart_g6890(args, run, state)
         if args.restart_g7570:
             state = restart_g7570(args, run, state)
+        if args.restart_g8136:
+            state = restart_g8136(args, run, state)
         if args.readmit_g6890:
             state = readmit_g6890(args, run, state)
     # The user's request: the g4970 run will not be continued; its own replay buffers go (once, after preparation).
@@ -261,6 +306,18 @@ def main():
         else:
             folders = ', '.join('%s %d' % (name, item['files']) for name, item in removed['folders'].items())
             print(f"Removed the replay buffers of {RUN.as_posix()} before the g8031 restart's first iteration: "
+                  f"{removed['removed_files']} files, {removed['removed_bytes'] / 2**30:.2f} GiB ({folders}); "
+                  f"{removed['kept_pinned']} kept (pinned). Receipt: {removed['receipt']}", flush=True)
+    # The user's request at g8135: the run's own replay buffers go once the g8136 restart state is written.
+    from brass_ai.recovery.restart_g8136 import clean_buffers as clean_g8136_buffers
+    removed = clean_g8136_buffers(ROOT, run)
+    if removed is not None:
+        if removed.get('skipped'):
+            print(f"Kept the replay buffers of {RUN.as_posix()}: {removed['skipped']}. Receipt: {removed['receipt']}",
+                  flush=True)
+        else:
+            folders = ', '.join('%s %d' % (name, item['files']) for name, item in removed['folders'].items())
+            print(f"Removed the replay buffers of {RUN.as_posix()} before the g8136 restart's first iteration: "
                   f"{removed['removed_files']} files, {removed['removed_bytes'] / 2**30:.2f} GiB ({folders}); "
                   f"{removed['kept_pinned']} kept (pinned). Receipt: {removed['receipt']}", flush=True)
     config = state['signature']['config']

@@ -868,6 +868,16 @@ def validate_config(config):
         validate_g8031_restart(config[G8031_RESTART])
         require(G7119_RESTART in config,'The g8031 restart follows the g7119 restart line')
         fields.add(G8031_RESTART)
+    from .training_revision_g8136 import KEY as G8136_RESTART,validate as validate_g8136_restart
+    if G8136_RESTART in config:
+        # g8136 restart (from generation-007570 again): PPG clip 3.1 (in the block), soft weight 3 from g8136 and the
+        # teacher beta warm-up .024/.030; the pool swap lives in the run state.
+        block=validate_g8136_restart(config[G8136_RESTART])
+        from .training_revision_g7770 import KEY as G7770_PPG
+        require(G8031_RESTART in config and G7770_PPG in config and SOFT_HEAD_REVISION in config
+                and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_weight'],
+                'The g8136 restart follows the g8031 restart and holds its soft weight 3')
+        fields.add(G8136_RESTART)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

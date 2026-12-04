@@ -22,6 +22,7 @@ DEFAULT_IL_RUN = 'artifacts/step5/features4-v11-2-batch7-il'
 FORMAT = 'migration-test-nn/1.0.0'
 POINTER = 'migration-test-nn-selection/1.0.0'
 CHUNK = 1024 * 1024
+RATED_GENERATION = re.compile(r'generation-([0-9]{6,})')
 
 
 def require(condition, message):
@@ -115,6 +116,14 @@ def selections(state, choice):
             history = state.get('history')
             entry = history[-1] if history else state.get('last')
             reason = 'committed history[-1]' if history else 'committed last'
+        elif match := RATED_GENERATION.fullmatch(label):
+            agent = state.get('ratings', {}).get('agents', {}).get(label, {})
+            entry = agent.get('checkpoint')
+            require(agent.get('kind') == 'model' and isinstance(entry, dict),
+                    f'No committed rated checkpoint for {label} in the selected run')
+            require(entry.get('generation') == int(match[1]),
+                    f'{label}: checkpoint generation differs from rating registry')
+            reason = f'committed rating checkpoint {label}'
         elif state.get('best'):
             entry, reason = state['best'], 'recorded best'
         elif state.get('champion'):
@@ -368,13 +377,21 @@ def materialize(root, label, *, restore=True):
     return target
 
 
+def selection_argument(value):
+    if value in ('latest', 'best', 'both', 'IL') or RATED_GENERATION.fullmatch(value):
+        return value
+    raise argparse.ArgumentTypeError('choose latest, best, both, IL or generation-NNNNNN')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--run', help='Project-relative run; defaults to the v11.2 self-play run, '
                                     'or the v11.2 IL run for --select IL')
-    parser.add_argument('--select', choices=('latest', 'best', 'both', 'IL'), default='latest',
-                        help='IL selects the upgraded IL candidate or recorded IL best; byte-copy only')
+    parser.add_argument('--select', type=selection_argument, default='latest',
+                        metavar='{latest,best,both,IL,generation-NNNNNN}',
+                        help='Select a committed checkpoint. Use generation-NNNNNN for a rated checkpoint. '
+                             'IL selects the upgraded IL candidate or recorded IL best by byte copy.')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--restore', action='store_true', help='After Git pull: verify and reconstruct checkpoint.pt')
     mode.add_argument('--verify', action='store_true', help='Verify exported bytes without creating checkpoints')

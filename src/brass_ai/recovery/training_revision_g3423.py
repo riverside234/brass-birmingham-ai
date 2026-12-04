@@ -38,7 +38,7 @@ SETTINGS = dict(
 )
 
 
-WEIGHTS = (2., 4., 6., 8., 10., 12., 16.)  # x beta; 8 at adoption
+WEIGHTS = (2., 3., 4., 6., 8., 10., 12., 16.)  # x beta; 8 at adoption (3 from the g8136 restart)
 
 
 def validate(block):
