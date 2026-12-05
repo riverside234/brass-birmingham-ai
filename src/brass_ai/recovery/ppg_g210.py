@@ -598,8 +598,8 @@ def fit(phases,model,preparation_pool):
     require(phases.collection_source is not None,'g210 PPG requires sealed collection provenance')
     began=time.perf_counter();c=phases.options['value_phase'];rate=getattr(phases,'ppo_peak',None)
     from . import training_revision_g5466 as g5466
-    from .training_revision_g8136 import ppg_grad_clip
-    # g5402: PPG's own clip (1.0); g5466: 2.2; g5685: 2.4; g6230: 2.5; g6670: 3.0; g7770: 2.4; g8136: 3.1
+    from .training_revision_g8564 import ppg_grad_clip
+    # g5402: PPG's own clip (1.0); g5466: 2.2; g5685: 2.4; g6230: 2.5; g6670: 3.0; g7770: 2.4; g8136: 3.1; g8564: 3.0
     clip=ppg_grad_clip(phases.config)
     # g5466: the era heads step at the PPO rate (the one PPG's peak is .65 of), fixed for the phase.
     heads_rate=rate['ppo_lr'] if rate is not None and g5466.fixed_head_rate(phases.config) else None

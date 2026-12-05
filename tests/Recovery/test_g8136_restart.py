@@ -59,7 +59,7 @@ class Recipe(unittest.TestCase):
         receipts = fresh_adam_receipts(self.after, 8136)
         self.assertIn(g7770.PPG_GROUP_KEY, receipts['ppg'])  # no rescale at the first resume
         self.assertEqual({r['clip'] for r in receipts['ppg'].values()}, {3.1})
-        self.assertIn('training_revision_g8136 import ppg_grad_clip', inspect.getsource(ppg_g210.fit))
+        self.assertIn('training_revision_g8564 import ppg_grad_clip', inspect.getsource(ppg_g210.fit))  # 3.1 through g8564's reader
 
     def test_the_teacher_beta_warmup_is_two_iterations(self):
         self.assertEqual([R.teacher_beta(self.after, g) for g in (8135, 8136, 8137, 8138)], [None, .024, .03, None])

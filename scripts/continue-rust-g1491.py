@@ -244,6 +244,11 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         help="Adopt the g7979 PPG floor revision at this committed generation (after --ppg-floor-125-clip-24): the "
              "PPG beta floor goes from .125 to .1875 and the restored beta is set to .1875 once (KL trips, Adams, "
              "RNG, replay and cadence kept). Trainer-only; set once (training_revision_g7979).")
+    parser.add_argument('--ppg-clip-30-entropy-0008', action='store_true',
+        help="Adopt the g8564 revision at this committed generation (after the g8136 restart): the PPG clip goes "
+             "from 3.1 to 3.0 (the PPG Adam kept, no rescale) and the PPO entropy weight of every group from .001 to "
+             ".0008 from the next generation (the completed anneal kept). Trainer-only; set once "
+             "(training_revision_g8564).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -330,6 +335,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.teacher_cotton_off = False
         recovery.ppg_floor_125_clip_24 = False
         recovery.ppg_floor_1875 = False
+        recovery.ppg_clip_30_entropy_0008 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

@@ -69,6 +69,11 @@ weights with new PPO and PPG Adam and empty buffers (their files deleted), as at
 soft weight 3 (training_revision_g8136), and the teacher beta .024 in the first restart iteration and .030 in the
 second, then the adaptive controller. generation-007570 joins the history pool in place of generation-008110. Training
 then continues from g8136. Later calls leave the flag out.
+
+--ppg-clip-30-entropy-0008 (once, at the committed generation given by --expected-generation; the user's request at
+g8564) adopts the g8564 revision (ai-research/G8564_PPG_CLIP_AND_ENTROPY.md): PPG clip 3.1 -> 3.0 with the PPG Adam
+kept (no rescale), and the PPO entropy weight of every group .001 -> .0008 from the next generation. Kept afterwards
+without the flag.
 """
 
 import argparse
@@ -248,6 +253,9 @@ def main():
     parser.add_argument('--ppg-floor-1875', action='store_true',
                         help='Adopt the g7979 PPG floor revision (floor .1875, beta set to .1875 once) at this '
                              'committed generation (once, then kept)')
+    parser.add_argument('--ppg-clip-30-entropy-0008', action='store_true',
+                        help='Adopt the g8564 revision (PPG clip 3.0 with the PPG Adam kept; PPO entropy weight .0008 '
+                             'from the next generation) at this committed generation (once, then kept)')
     args = parser.parse_args()
 
     run = ROOT / RUN
@@ -338,6 +346,7 @@ def main():
         *(['--teacher-cotton-off'] if args.teacher_cotton_off else []),
         *(['--ppg-floor-125-clip-24'] if args.ppg_floor_125_clip_24 else []),
         *(['--ppg-floor-1875'] if args.ppg_floor_1875 else []),
+        *(['--ppg-clip-30-entropy-0008'] if args.ppg_clip_30_entropy_0008 else []),
     ], cwd=ROOT)
 
 

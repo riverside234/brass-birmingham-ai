@@ -319,6 +319,13 @@ revision (ai-research/G7770_PPG_FLOOR_AND_CLIP.md); set once, then kept:
 floor revision (ai-research/G7979_PPG_FLOOR_THREE_SIXTEENTHS.md); set once, then kept:
   PPG floor    value_phase.beta_clone_min .125 -> .1875; the restored beta is set to .1875 once (KL
                trips, Adams, RNG, replay and cadence kept).
+
+--ppg-clip-30-entropy-0008 (at a committed generation, after the g8136 restart) adopts the g8564
+revision (ai-research/G8564_PPG_CLIP_AND_ENTROPY.md); set once, then kept:
+  PPG clip     3.1 -> 3.0; the PPG Adam is kept without a rescale (the fit's factors are .9997
+               and .9990).
+  Entropy      the PPO entropy weight of every group .001 -> .0008 from the next generation; the
+               completed anneal, its progress and reward steps are kept.
 """
 import importlib.util
 from pathlib import Path

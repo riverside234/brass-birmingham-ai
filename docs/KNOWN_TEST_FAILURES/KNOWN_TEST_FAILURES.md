@@ -327,3 +327,13 @@ Found while testing the g7979 PPG floor revision. Each fails the same way on a c
 | `test_search_head_refresh.SearchRefresh.test_g2600_recipe_clears_both_buffers_and_keeps_ppg_state` | `ValueError: Incompatible or mixed-version encoded features; explicitly re-encode raw data` | Stale encoded fixture rows; not analysed further |
 | `test_search_head_refresh.SearchRefresh.test_mixed_scale_retune_retires_both_buffers_and_refills_in_stage_c` | same | same |
 | `test_search_head_refresh.SearchRefresh.test_retune_retires_only_teacher_data_and_resumes_a_after_refill` | same | same |
+
+## Entropy-schedule review-bound transitions on unmodified HEAD (found 2026-12-04, still in the tree)
+
+Found while testing the g8564 PPG clip and entropy revision. Each fails the same way on a clean HEAD `821639ac` tree, with every g8564 change and new file stashed (`git stash -u`). It is the same refusal as `test_training_g1120` above.
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_entropy_schedule.Anneal.test_signed_helper_transitions_and_precommit_retry` | `ValueError: This self-play source transition has not been reviewed` | `check_signature(..., reviewed=True)` with today's `implementation_id()` against the g0570 export state; not analysed further |
+| `test_entropy_schedule.Anneal.test_generic_helper_read_only_due_check_and_pending_rejection` | same | same |
+| `test_entropy_schedule.Anneal.test_real_checkpoint_reward_resume_preserves_weights_Adam_RNG_and_progress` | same (in `load_resume`) | same |
