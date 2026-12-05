@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play g7450, g7570, g7490 and g7590 at mixed Rust CPU search tables."""
+"""Play g7570 and the three highest-PL checkpoints from the last 550 iterations."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,17 +28,54 @@ RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
 FORMAT = 'brass-four-checkpoint-arena/1.0.0'
 SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
-AGENTS = ('generation-007450', 'generation-007570',
-          'generation-007490', 'generation-007590')
+ANCHOR_AGENT = 'generation-007570'
+RECENT_ITERATIONS = 550
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
 
-def locate_checkpoints(state):
+def select_agents(state):
+    ratings = state['ratings']
+    receipt = ratings.get('latest_report')
+    require(receipt is not None, 'The run has no committed PL rating report')
+    path = project_path(ROOT, receipt['path'])
+    require(path.is_file() and sha(path) == receipt['sha256'], f'Missing or changed PL rating report: {path}')
+    report = read_json(path)
+    scores = report['ratings']
+    end = state['iteration']
+    start = max(1, end - RECENT_ITERATIONS + 1)
+    ranked = []
+    for name, agent in ratings['agents'].items():
+        if name == ANCHOR_AGENT or agent['kind'] != 'model' or agent.get('reference_role'):
+            continue
+        checkpoint = agent['checkpoint']
+        generation = checkpoint['generation']
+        points = scores.get(name, {}).get('points')
+        if start <= generation <= end and points is not None and math.isfinite(points):
+            ranked.append((points, generation, name, checkpoint['model_id']))
+
+    anchor = ratings['agents'].get(ANCHOR_AGENT, {}).get('checkpoint')
+    anchor = anchor or ratings.get('retired_agents', {}).get(ANCHOR_AGENT, {})
+    seen = {anchor.get('model_id')}
+    agents = [ANCHOR_AGENT]
+    for _, _, name, model_id in sorted(ranked, reverse=True):
+        if model_id in seen:
+            continue
+        agents.append(name)
+        seen.add(model_id)
+        if len(agents) == 4:
+            break
+    require(len(agents) == 4, f'Need three distinct PL-rated opponents from g{start}–g{end}; found {len(agents) - 1}')
+    return agents, dict(anchor=ANCHOR_AGENT, first_generation=start, last_generation=end,
+                        pl_generation=report['generation'], pl_report=receipt,
+                        pl_points={name: scores.get(name, {}).get('points') for name in agents})
+
+
+def locate_checkpoints(state, agents):
     ratings = state['ratings']
     pool = {row['model_id']: row for row in state['quality_pool']['members']}
     located = []
     missing = []
-    for agent in AGENTS:
+    for agent in agents:
         generation = int(agent.rsplit('-', 1)[1])
         rated = ratings['agents'].get(agent, {}).get('checkpoint', {})
         retired = ratings.get('retired_agents', {}).get(agent, {})
@@ -276,7 +313,7 @@ def summarize(games, entries, seed):
                 interval_method='10,000 bootstrap resamples of four-seat setup groups' if draws is not None else None)
 
 
-def run_games(args, state, models, entries, reward):
+def run_games(args, state, models, entries, reward, selection):
     from brass_ai.rust_backend import lab_cpu_models, lab_cpu_runtime, lab_teacher
     from brass_ai.rust_backend.lab_paths import runtime_path
     from brass_ai.rust_backend.lab_shadow import teacher_build
@@ -302,7 +339,8 @@ def run_games(args, state, models, entries, reward):
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     output = ROOT / 'artifacts/experiments/checkpoint-head-to-head' / f'mixed-four-{stamp}'
     output.mkdir(parents=True)
-    report = dict(format=FORMAT, checkpoints=entries, requested_games=args.games, workers=workers, seed=args.seed,
+    report = dict(format=FORMAT, checkpoints=entries, selection=selection,
+                  requested_games=args.games, workers=workers, seed=args.seed,
                   training_generation=state['iteration'], search=dict(budget, w=W), reward=reward,
                   core_sha256=core, status='incomplete')
     write_json(output / 'plan.json', dict(report, jobs=[dict(job_id=j['expected']['job_id'], seed=j['seed'],
@@ -370,7 +408,7 @@ def run_games(args, state, models, entries, reward):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', default=RUN, help='Run containing these four checkpoints in its rating registry')
+    parser.add_argument('--run', default=RUN, help='Run containing g7570 and the latest committed PL ratings')
     parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
     parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
     parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
@@ -392,15 +430,23 @@ def main():
     try:
         path = project_path(ROOT, args.run) / 'state.json'
         state = read_json(path)
-        located = locate_checkpoints(state)
+        agents, selection = select_agents(state)
+        print(f"PL g{selection['pl_generation']} | opponent window g{selection['first_generation']}"
+              f"–g{selection['last_generation']}", flush=True)
+        for agent in agents:
+            points = selection['pl_points'][agent]
+            score = f'{points:.2f}' if points is not None else 'n/a'
+            print(f'  {agent}  PL {score}', flush=True)
+        located = locate_checkpoints(state, agents)
         models, entries = zip(*(load_model(path, receipt) for path, receipt in located), strict=True)
-        require(len({entry['model_id'] for entry in entries}) == len(AGENTS), 'Expected four distinct checkpoints')
+        require(len({entry['model_id'] for entry in entries}) == len(agents), 'Expected four distinct checkpoints')
         reward = models[0].config.utility
         require(all(model.config.utility == reward for model in models),
                 'All checkpoints must use the same search utility reward contract')
     except (FileNotFoundError, ValueError) as error:
         parser.error(str(error))
-    run_games(args, state, models, [dict(entry, agent=agent) for entry, agent in zip(entries, AGENTS, strict=True)], reward)
+    entries = [dict(entry, agent=agent) for entry, agent in zip(entries, agents, strict=True)]
+    run_games(args, state, models, entries, reward, selection)
 
 
 if __name__ == '__main__':
