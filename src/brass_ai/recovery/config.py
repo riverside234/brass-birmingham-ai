@@ -878,6 +878,15 @@ def validate_config(config):
                 and soft_block_at(config['soft_policy'],block['from_generation'])['weight']==block['soft_weight'],
                 'The g8136 restart follows the g8031 restart and holds its soft weight 3')
         fields.add(G8136_RESTART)
+    from .training_revision_g8564 import KEY as G8564_REVISION,validate as validate_g8564,entropy_change
+    if G8564_REVISION in config:
+        # g8564: PPG clip 3.0 (in the block) and the PPO entropy weight .0008 from the next generation, after g8136.
+        block=validate_g8564(config[G8564_REVISION])
+        from .entropy_schedule import KEY as ENTROPY_SCHEDULE,CHANGE as ENTROPY_CHANGE
+        require(G8136_RESTART in config and
+                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==entropy_change(block),
+                'The g8564 revision follows the g8136 restart and holds its entropy change')
+        fields.add(G8564_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

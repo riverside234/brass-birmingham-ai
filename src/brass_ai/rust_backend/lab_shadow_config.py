@@ -58,12 +58,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g7979 import previous as before_g7979_floor
     from brass_ai.recovery.training_revision_g8031 import previous as before_g8031_restart
     from brass_ai.recovery.training_revision_g8136 import previous as before_g8136_restart
+    from brass_ai.recovery.training_revision_g8564 import previous as before_g8564_revision
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(before_g8031_restart(before_g8136_restart(recipe(config)))))))))))))))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(before_g8031_restart(before_g8136_restart(before_g8564_revision(recipe(config))))))))))))))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -273,6 +274,11 @@ def signature_transition(before,after):
     # unchanged; never adopted or dropped by a transition.
     from brass_ai.recovery import training_revision_g8136 as g8136
     old=g8136.project(old,new)
+    if old is None:return False
+    # g8564 revision: PPG clip 3.1 -> 3.0 (PPG Adam kept, no rescale) and the PPO entropy weight .001 -> .0008 from the
+    # next generation; adopted once, then kept; trainer-only.
+    from brass_ai.recovery import training_revision_g8564 as g8564
+    old=g8564.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False

@@ -106,7 +106,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
-            teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False):
+            teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -308,6 +308,11 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         if ppg_floor_1875:
             # PPG beta floor .125 -> .1875; the first resume sets beta to .1875 once.
             config=g7979.configure(config,state['iteration'])
+        from brass_ai.recovery import training_revision_g8564 as g8564
+        if ppg_clip_30_entropy_0008:
+            # PPG clip 3.1 -> 3.0 (the PPG Adam kept, no rescale) and the PPO entropy weight .001 -> .0008 from the next
+            # generation; the committed entropy schedule takes the change at this resume.
+            config=g8564.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -474,6 +479,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         from brass_ai.recovery import training_revision_g8136 as g8136
         if g8136.applied(config):
             prefix=prefix.replace('-share', '-'+g8136.tag(config)+'-share');stages.append(prefix)
+        if g8564.applied(config):
+            prefix=prefix.replace('-share', '-'+g8564.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -645,6 +652,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'teacher_cotton_off',False):kwargs['teacher_cotton_off']=True
         if getattr(args,'ppg_floor_125_clip_24',False):kwargs['ppg_floor_125_clip_24']=True
         if getattr(args,'ppg_floor_1875',False):kwargs['ppg_floor_1875']=True
+        if getattr(args,'ppg_clip_30_entropy_0008',False):kwargs['ppg_clip_30_entropy_0008']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -934,6 +942,13 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"beta {w[0]:g} in iteration g{r['from_generation']} and {w[1]:g} in g{r['from_generation']+1}, then "
                   f"the adaptive controller (share target {options['teacher_phase']['term']['share_target']:g}); "
                   f"{o['admitted']} in the history pool in place of {o['removed']}.",flush=True)
+        from brass_ai.recovery import training_revision_g8564 as g8564
+        if g8564.applied(options):
+            report['g8564_revision']=g8564.summary(options)
+            r=report['g8564_revision']
+            print(f"g8564 revision (from g{r['from_generation']}): PPG grad clip {r['ppg_grad_clip']:g} (was 3.1; the PPG "
+                  f"Adam is kept, no rescale); PPO entropy weight {r['entropy_weight']:g} in every group (was .001) from "
+                  f"the iteration that commits g{r['from_generation']+1}.",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),
