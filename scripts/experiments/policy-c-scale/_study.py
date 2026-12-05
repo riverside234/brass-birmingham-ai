@@ -52,6 +52,29 @@ def generation_entry(state, generation):
     return rows[0]
 
 
+def model_checkpoint(state, generation):
+    entry = generation_entry(state, generation)
+    agent = state.get('ratings', {}).get('agents', {}).get(f'generation-{generation:06d}', {})
+    # The full resume file can retire while the rated weights remain pinned.
+    candidates = [entry, agent.get('checkpoint', {}), *state.get('quality_pool', {}).get('members', ())]
+    for candidate in candidates:
+        if (candidate.get('model_id') == entry['model_id'] and candidate.get('generation') == generation
+                and project_path(ROOT, candidate['path']).is_file()):
+            return candidate
+    raise FileNotFoundError(f'Missing checkpoint g{generation} and matching retained weights: {entry["path"]}')
+
+
+def checked_checkpoint(entry):
+    path = project_path(ROOT, entry['path'])
+    require(path.is_file() and sha(path) == entry['sha256'], f'Missing or changed checkpoint: {path}')
+    return path
+
+
+def value_receipts(saved):
+    buffer = saved.get('buffer') or {}
+    return buffer.get('receipts', ())
+
+
 def source_collections(run, entries):
     archive = None
     for entry in entries:
@@ -81,7 +104,7 @@ def source_collections(run, entries):
         yield collection
 
 
-def source_roots(run, incoming, saved, reward_id, report):
+def source_roots(run, incoming, value_shards, reward_id, report):
     generation = incoming['generation']
     actions = report['teacher_actions']['per_table']
     metrics = report.get('collection_metrics') or []
@@ -95,7 +118,7 @@ def source_roots(run, incoming, saved, reward_id, report):
         tables['teacher/' + job] = (table['split'], group)
     require(len(tables) == len(actions), 'Duplicate teacher table')
 
-    receipts = [receipt for receipt in saved['buffer']['receipts']
+    receipts = [receipt for receipt in value_shards
                 if receipt['generation'] == generation and receipt['reward_id'] == reward_id]
     require(receipts, f'The checkpoint needs retained g{generation} search-value shards for the selected reward')
     zero_spent = set()
@@ -131,17 +154,17 @@ def source_roots(run, incoming, saved, reward_id, report):
                     groups[group].append((group, row))
 
     rng = random.Random(generation)
-    require(all(groups.values()), f'g{generation} has no eligible zero-spend roots in one or both groups')
+    require(any(groups.values()), f'g{generation} has no eligible zero-spend roots')
     for rows in groups.values():
         rng.shuffle(rows)
     return groups
 
 
-def pooled_roots(run, entries, saved, reward_id):
+def pooled_roots(run, entries, value_shards, reward_id):
     groups = {group: [] for group in GROUPS[1:]}
     source_counts = {}
     for entry, report in zip(entries, source_collections(run, entries), strict=True):
-        rows = source_roots(run, entry, saved, reward_id, report)
+        rows = source_roots(run, entry, value_shards, reward_id, report)
         source_counts[entry['generation']] = {group: len(values) for group, values in rows.items()}
         for group, values in rows.items():
             groups[group].extend(values)
@@ -158,8 +181,9 @@ def interleave(groups):
 
 
 def sample_targets(rows, limit, targets=TARGETS):
+    targets = {group: target if rows[group] else 0 for group, target in targets.items()}
     if limit == 0:
-        return {group: len(positions) for group, positions in rows.items()}
+        return {group: len(positions) if targets[group] else 0 for group, positions in rows.items()}
     if limit is None or limit >= sum(targets.values()):
         return targets.copy()
     # An explicit small smoke run sees both groups before either quota fills.
@@ -215,7 +239,7 @@ class DiagnosticTurn:
     def __init__(self, job, profile):
         self.job, self.profile = job, profile
 
-    def verify(self, frame, _received):
+    def verify(self, frame, _received, *, raw=None):
         require(frame['job'] == self.job and frame['diagnostic'] is True
                 and frame['profile'] == self.profile, 'Mismatched diagnostic turn')
 
@@ -372,6 +396,7 @@ def compare_roots(sampler, rows, probes, targets, compare, scales, lanes):
     positions = {group: iter(values) for group, values in rows.items()}
     valid = {group: [] for group in rows}
     attempts = Counter()
+    by_generation = Counter()
     with ThreadPoolExecutor(max_workers=lanes) as pool:
         while True:
             pending = [islice(positions[group], targets[group] - len(valid[group])) for group in rows]
@@ -392,11 +417,12 @@ def compare_roots(sampler, rows, probes, targets, compare, scales, lanes):
                 for task in work:
                     task.cancel()
                 raise
-            for (group, _, _), result in zip(cases, results, strict=True):
+            for (group, row, _), result in zip(cases, results, strict=True):
                 attempts[group] += 1
                 if result is not None:
                     valid[group].append(result)
-    return valid, attempts
+                    by_generation[row['teacher']['generation'], group] += 1
+    return valid, attempts, by_generation
 
 
 def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_choices=None,
@@ -407,8 +433,11 @@ def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_cho
     parser.add_argument('--run', default=default_run, help=f'Training run (default: {default_run})')
     parser.add_argument('--generation', type=int, default=os.getenv('GEN'),
                         help='Frozen checkpoint (default: GEN or the latest committed generation in the run)')
-    parser.add_argument('--collected-generation', '--collected-generations', type=int, nargs='+',
-                        help=f'Archived source generations to pool (default: the preceding {SOURCE_ITERATIONS} iterations)')
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument('--collected-generation', '--collected-generations', type=int, nargs='+',
+                         help=f'Archived source generations to pool (default: the {SOURCE_ITERATIONS} iterations before the checkpoint)')
+    sources.add_argument('--recent-iterations', type=int,
+                         help='Pool positions from this many iterations before the run\'s latest commit')
     parser.add_argument('--lanes', type=int, default=int(os.getenv('LANES', str(DEFAULT_LANES))),
                         help=f'Concurrent CPU workers (default: {DEFAULT_LANES} or LANES)')
     parser.add_argument('--ref-scale', type=float, choices=(0.1, 1.0), default=float(os.getenv('REF_SCALE', '0.1')))
@@ -419,7 +448,7 @@ def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_cho
     parser.add_argument('--normal-positions', type=int, default=default_targets['normal'],
                         help=f'Normal position target (default: {default_targets["normal"]})')
     parser.add_argument('--cotton-positions', type=int, default=default_targets['cotton'],
-                        help=f'Cotton position target (default: {default_targets["cotton"]})')
+                        help=f'Cotton position target, or 0 to skip cotton (default: {default_targets["cotton"]})')
     parser.add_argument('--limit', type=int, default=os.getenv('LIMIT'),
                         help='Cap the combined normal/cotton position targets, or 0 for all available positions')
     parser.add_argument('--scales', type=float, nargs='+', default=default_scales)
@@ -439,26 +468,29 @@ def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_cho
     state = read_json(run / 'state.json')
     if args.generation is None:
         args.generation = state['iteration']
-    referenced = (list(range(args.generation - SOURCE_ITERATIONS, args.generation))
-                  if args.collected_generation is None else sorted(args.collected_generation))
+    if args.recent_iterations is not None:
+        if not 1 <= args.recent_iterations <= state['iteration']:
+            parser.error('--recent-iterations must be positive and within the committed run.')
+        referenced = list(range(state['iteration'] - args.recent_iterations, state['iteration']))
+    elif args.collected_generation is not None:
+        referenced = sorted(args.collected_generation)
+    else:
+        referenced = list(range(args.generation - SOURCE_ITERATIONS, args.generation))
     if not (0 <= args.generation <= state['iteration']
-            and len(set(referenced)) == len(referenced) and all(0 <= g < args.generation for g in referenced)
+            and len(set(referenced)) == len(referenced) and all(0 <= g < state['iteration'] for g in referenced)
             and args.lanes > 0 and (args.limit is None or args.limit >= 0)
-            and args.normal_positions > 0 and args.cotton_positions > 0
+            and args.normal_positions > 0 and args.cotton_positions >= 0
             and args.ref_scale in (0.1, 1.0)
             and len(set(args.scales)) == len(args.scales) and all(0 < scale <= 1 for scale in args.scales)):
-        parser.error('Use distinct committed source generations, positive lane/position counts, and distinct C_scale values in (0, 1].')
+        parser.error('Use distinct committed source generations, valid lane/position counts, and distinct C_scale values in (0, 1].')
 
     import torch
     from brass_ai.learning.checkpoint import load_checkpoint
 
-    entry = generation_entry(state, args.generation)
+    entry = model_checkpoint(state, args.generation)
     incoming = [generation_entry(state, generation) for generation in referenced]
-    checkpoint = project_path(ROOT, entry['path'])
-    require(checkpoint.is_file() and sha(checkpoint) == entry['sha256'],
-            f'Missing or changed checkpoint g{args.generation}: {checkpoint}')
     torch.set_num_threads(2)
-    model, raw = load_checkpoint(checkpoint)
+    model, raw = load_checkpoint(checked_checkpoint(entry))
     model.eval()
     require(raw['step'] == args.generation and raw['model_id'] == entry['model_id'],
             'Loaded checkpoint does not match the committed generation')
@@ -467,10 +499,19 @@ def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_cho
         args.w = float(has_search_head)
     if args.w > 0 and not has_search_head:
         parser.error('This checkpoint has no search value head. Use --w 0.')
-    saved = raw['training']['search_value']
-    job = diagnostic_job(state['signature']['config'], state, entry, saved,
+    saved = raw['training'].get('search_value') or {}
+    job = diagnostic_job(state['signature']['config'], state, entry, saved or state.get('search_value', {}),
                          raw['training'].get('utility_calibration'), weight=args.w)
-    rows, source_counts = pooled_roots(run, incoming, saved, job['expected']['reward_id'])
+    receipts = value_receipts(saved)
+    if args.generation != state['iteration'] and not set(referenced).issubset(r['generation'] for r in receipts):
+        # The latest resume checkpoint owns receipts for positions collected after
+        # the tested weights. Map its tensors without loading a second model.
+        latest = generation_entry(state, state['iteration'])
+        latest_raw = torch.load(checked_checkpoint(latest), map_location='cpu', weights_only=True, mmap=True)
+        receipts = [*receipts, *value_receipts(latest_raw['training'].get('search_value') or {})]
+        receipts = list({receipt['file']: receipt for receipt in receipts}.values())
+        del latest_raw
+    rows, source_counts = pooled_roots(run, incoming, receipts, job['expected']['reward_id'])
     targets = sample_targets(rows, args.limit, dict(normal=args.normal_positions, cotton=args.cotton_positions))
     build = lab_cpu_runtime.resolve(ROOT)
     core = build['teacher_execution_core']
@@ -504,19 +545,26 @@ def main(kind, default_scales, compare, summarize, *, candidate_n, candidate_cho
         del raw, model
         probes = Probes(binary, core, job, inference, args.ref_scale, Event(), reference_n=reference_n,
                         fast_n=candidate_n if kind == 'short' else SHORT_N)
-        results, attempts = compare_roots(sampler, rows, probes, targets, compare, args.scales, args.lanes)
+        results, attempts, by_generation = compare_roots(sampler, rows, probes, targets, compare, args.scales, args.lanes)
         worker_sha = sha(binary)
 
     results['total'] = [*results['normal'], *results['cotton']]
     attempts['total'] = sum(attempts.values())
     targets['total'] = sum(targets.values())
     groups = {}
-    for group in GROUPS:
+    sampled_groups = [group for group in GROUPS[1:] if targets[group]]
+    for group in ('total', *sampled_groups):
         valid = results[group]
         groups[group] = dict(roots=attempts[group], valid=len(valid), requested=targets[group], **summarize(valid, args.scales))
         if len(valid) < targets[group]:
             print(f'{group}: {len(valid)}/{targets[group]} requested valid positions after exhausting the archived roots', flush=True)
-    source_context = dict(collected_generations=referenced, source_positions=source_counts)
+    source_valid = {generation: {group: by_generation[generation, group] for group in sampled_groups}
+                    for generation in referenced}
+    print('Valid positions by source iteration')
+    for generation, counts in source_valid.items():
+        print(f'  {generation}  ' + ' '.join(f'{group}={count}' for group, count in counts.items()))
+    source_context = dict(collected_generations=referenced, source_positions=source_counts,
+                          source_valid_positions=source_valid)
     if len(referenced) == 1:
         source_context['collected_generation'] = referenced[0]
     print_and_save(kind, dict(run=str(run), generation=args.generation, **source_context,
