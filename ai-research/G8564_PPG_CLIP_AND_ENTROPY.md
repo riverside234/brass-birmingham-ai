@@ -96,6 +96,6 @@ Later continuations leave out `--ppg-clip-30-entropy-0008`, for example `--expec
   - **Transitions:** adopted once, kept, never dropped or moved.
   - **Wrappers:** the flag is passed from the g6190 wrapper through g1491 to the shadow continuation.
 - `test_g8136_restart` now checks that the PPG phase reads the clip through g8564's reader.
-- **With the neighbouring tests** (g8136, g8031, g7979, g7770, g7160, g7119, g6690, g6430, g6370, g6190, pool, quality pool, teacher phase, entropy schedule, export reports): the known failures in `docs/KNOWN_TEST_FAILURES/KNOWN_TEST_FAILURES.md`. Three `test_entropy_schedule` errors ("This self-play source transition has not been reviewed") fail the same way on HEAD `821639ac` with every change stashed, and are now listed there.
+- **With the neighbouring tests** (g8136, g8031, g7979, g7770, g7160, g7119, g6690, g6430, g6370, g6190, pool, quality pool, teacher phase, entropy schedule, export reports): 223 tests. The 8 failures are all listed in `docs/KNOWN_TEST_FAILURES/KNOWN_TEST_FAILURES.md`: `DistinctUsageTests` x3, the `test_pfsp_pool` message, the `test_quality_pool` defaults, and three new entries. The three `test_entropy_schedule` errors ("This self-play source transition has not been reviewed") fail the same way on HEAD `821639ac` with every change stashed, and are now listed there.
 
 Execution identity `4dd1f5b90478e3f3a9f6039b301c211991f4e85d3fa406d79a11174daf51bb8e` (predecessor `052b6eb6…`), entry `g8564_revision`.
