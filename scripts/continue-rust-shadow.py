@@ -106,7 +106,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             teacher_training_revision=False,table_revision=False,era_head_revision=False,rail_end_weight=None,
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
-            teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False):
+            teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False,
+            readmit_top3_entropy_00064=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -313,6 +314,11 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             # PPG clip 3.1 -> 3.0 (the PPG Adam kept, no rescale) and the PPO entropy weight .001 -> .0008 from the next
             # generation; the committed entropy schedule takes the change at this resume.
             config=g8564.configure(config,state)
+        from brass_ai.recovery import training_revision_g8994 as g8994
+        if readmit_top3_entropy_00064:
+            # The history pool's strength route readmits evicted top-3 checkpoints, and the PPO entropy weight .0008 ->
+            # .00064 from the next generation; the committed entropy schedule takes the new step at this resume.
+            config=g8994.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -481,6 +487,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g8136.tag(config)+'-share');stages.append(prefix)
         if g8564.applied(config):
             prefix=prefix.replace('-share', '-'+g8564.tag(config)+'-share');stages.append(prefix)
+        if g8994.applied(config):
+            prefix=prefix.replace('-share', '-'+g8994.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -586,7 +594,17 @@ def parser(*,default_mode='shadow',default_stage_revision=False,workers=64,teach
         help='Gumbel c_scale for count-budget teacher searches (committed value or 0.1 by default)')
     p.add_argument('--no-overlap',action='store_true',help='Run teacher tables before ordinary games instead of beside them')
     p.add_argument('--readers',type=int,default=24,help='Replay reader processes on the CPU path')
+    p.add_argument('--gpu-memory-cap-gib',type=gpu_cap_arg,
+        help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap). Never below the "
+             "training floor of 8 GiB (a smaller value is raised to it); optional device rows fit themselves under it.")
     return p
+
+
+def gpu_cap_arg(text):
+    import math
+    value=float(text)
+    if not math.isfinite(value) or value<=0:raise argparse.ArgumentTypeError('expected a positive number of GiB')
+    return value
 
 
 def main(*,default_mode='shadow',default_stage_revision=False):
@@ -653,6 +671,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_floor_125_clip_24',False):kwargs['ppg_floor_125_clip_24']=True
         if getattr(args,'ppg_floor_1875',False):kwargs['ppg_floor_1875']=True
         if getattr(args,'ppg_clip_30_entropy_0008',False):kwargs['ppg_clip_30_entropy_0008']=True
+        if getattr(args,'readmit_top3_entropy_00064',False):kwargs['readmit_top3_entropy_00064']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -949,11 +968,26 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             print(f"g8564 revision (from g{r['from_generation']}): PPG grad clip {r['ppg_grad_clip']:g} (was 3.1; the PPG "
                   f"Adam is kept, no rescale); PPO entropy weight {r['entropy_weight']:g} in every group (was .001) from "
                   f"the iteration that commits g{r['from_generation']+1}.",flush=True)
+        from brass_ai.recovery import training_revision_g8994 as g8994
+        if g8994.applied(options):
+            report['g8994_revision']=g8994.summary(options)
+            r=report['g8994_revision']
+            print(f"g8994 revision (from g{r['from_generation']}): the history pool's strength route admits a PL top-3 "
+                  f"checkpoint even if it was evicted before (half-threshold distinctness and eviction rule unchanged); "
+                  f"PPO entropy weight {r['entropy_weight']:g} in every group (was .0008) from the iteration that "
+                  f"commits g{r['from_generation']+1}.",flush=True)
+        cap=getattr(args,'gpu_memory_cap_gib',None)
+        report['gpu_memory_cap_gib']=cap
+        if cap is not None:
+            from brass_ai.recovery.gpu_memory import FLOOR_GIB
+            print(f"GPU memory cap for this call: {max(cap,FLOOR_GIB):g} GiB of reserved memory"
+                  +(f" (requested {cap:g}, raised to the training floor)" if cap<FLOOR_GIB else "")+".",flush=True)
         print('Collector runtime: '+str(report['collector_runtime'])+' (training config)',flush=True)
         if remaining:
             argv=[sys.executable,'-u',str(ROOT/'scripts/step5.py'),'--root',str(ROOT),'--config',str(config),
                 '--device',args.device,'--mono',args.mono,'train','--run',args.run,'--expected-generation',str(state['iteration']),
-                '--iterations',str(remaining),'--imitation-run',state['signature']['imitation_source']['bc_run'],'--resume-reviewed-source']
+                '--iterations',str(remaining),'--imitation-run',state['signature']['imitation_source']['bc_run'],'--resume-reviewed-source',
+                *(['--gpu-memory-cap-gib',f'{cap:g}'] if cap is not None else [])]
             report['training_command']=argv;write_json(out/'qualification.json',report)
             run_training(argv,out/'training.log')
         state=read(project_path(ROOT,args.run)/'state.json')

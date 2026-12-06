@@ -81,7 +81,7 @@ def replace_hooks(path, replacements):
     path.write_text(text, encoding='utf-8', newline='\n')
 
 
-def patch_worker(directory):
+def patch_worker(directory, *, custom_c_scale=False):
     # The build is private to this experiment. The original worker is a single-model teacher.
     single_model = '''    check(
         job["seats"]
@@ -116,7 +116,13 @@ def patch_worker(directory):
          '"c_scale":turn_work.c_scale,"model_id":root.context.model_id,\n'
          '                    "w":peer.search_value.as_ref().map(|value| &value["w"])}));'),
     ))
-    replace_hooks(directory / 'cpu_eval.rs', (
+    cpu_eval = directory / 'cpu_eval.rs'
+    if custom_c_scale:
+        replace_hooks(cpu_eval, (
+            ('[DEFAULT_C_SCALE, 0.15, 0.20, 0.5, 0.6, 0.7, 1.0].contains(&c_scale)',
+             'c_scale.is_finite() && c_scale > 0.0'),
+        ))
+    replace_hooks(cpu_eval, (
         ('struct Teacher {\n    model: Model,',
          'struct Teacher {\n    model: Model,\n    opponent_model: Model,\n    opponent_positions: u64,'),
         ('    let budget = budget(&block["budget"])?;', '''    let opponent_model = Model::load(&block["opponent_bundle"])?;
@@ -144,7 +150,7 @@ def patch_worker(directory):
     ))
 
 
-def build_worker(build, scratch, toolchain):
+def build_worker(build, scratch, toolchain, *, custom_c_scale=False):
     from brass_ai.rust_backend.lab_contract import native_fingerprint
     from brass_ai.rust_backend.lab_paths import runtime_path
 
@@ -158,11 +164,11 @@ def build_worker(build, scratch, toolchain):
     for name in ('native', 'lab-native'):
         shutil.copytree(checkout / name, scratch / name,
                         ignore=shutil.ignore_patterns('target', '.git', '__pycache__'))
-    patch_worker(scratch / 'lab-native/src')
+    patch_worker(scratch / 'lab-native/src', custom_c_scale=custom_c_scale)
     return build_binary(scratch / 'lab-native/Cargo.toml', scratch / 'target', 'brass-lab-teacher', toolchain, teacher=True)
 
 
-def plan_jobs(entries, reward, games, seed):
+def plan_jobs(entries, reward, games, seed, *, budget=BUDGET):
     from brass_ai.learning.search_value import binding
     from brass_ai.recovery.search_value_config import fast_profile
     from brass_ai.recovery.teacher_phase import readiness, reserved_rounds
@@ -189,7 +195,7 @@ def plan_jobs(entries, reward, games, seed):
         reservations = {str(seat): reserved_rounds(setup, sampling_seed, seat) for seat in range(4)}
         for a_seats in A_SEAT_PAIRS:
             models = [a['model_id'] if seat in a_seats else b['model_id'] for seat in range(4)]
-            job_id = digest([FORMAT, a['sha256'], b['sha256'], setup, sampling_seed, a_seats, BUDGET, W])
+            job_id = digest([FORMAT, a['sha256'], b['sha256'], setup, sampling_seed, a_seats, budget, W])
             jobs.append(dict(template, expected=dict(expected, job_id=job_id, game_id=f'arena/{job_id}'),
                              seed=setup, sampling_seed=sampling_seed, reservations=reservations, seats=models))
     return jobs
@@ -209,17 +215,17 @@ class ArenaTurns:
                 and row['search_value'] == self.job['search_value'], 'Checkpoint arena turn binding differs')
 
 
-def score_game(job, result):
+def score_game(job, result, *, budget=BUDGET):
     metrics = result['metrics']
     inference = metrics['cpu_inference']
     a_id, b_id = job['expected']['model_id'], job['opponent_model_id']
-    require(inference['budget'] == BUDGET and inference['model']['model_id'] == a_id
+    require(inference['budget'] == budget and inference['model']['model_id'] == a_id
             and inference['opponent_model']['model_id'] == b_id
             and 0 < inference['opponent_positions'] < inference['positions'], 'Checkpoint arena CPU binding differs')
     searches = metrics['searches']
-    require(searches and all(s['profile'] == 'full' and 1 <= s['effective_k'] <= K and not s['deadline_hit']
-                            and s['completed'] == s['frozen_n'] == SIMULATIONS
-                            and s['c_scale'] == C_SCALE and s['w'] == W and s['model_id'] == job['seats'][s['seat']]
+    require(searches and all(s['profile'] == 'full' and 1 <= s['effective_k'] <= budget['full_k'] and not s['deadline_hit']
+                            and s['completed'] == s['frozen_n'] == budget['full']
+                            and s['c_scale'] == budget['c_scale'] and s['w'] == W and s['model_id'] == job['seats'][s['seat']]
                             for s in searches), f"Search settings or quota differ in game {job['expected']['job_id']}")
     terminal = result['result']
     seats = terminal['seats']
@@ -246,7 +252,7 @@ def play(job, *, binary, core, bootstrap, inference, timing, cancel):
     request = dict(contract=lab_teacher.CONTRACT, op='run', job=job, origin=origin, core_source=core,
                    inference=inference, turn_handoff=lab_teacher.STREAM_TURNS, **timing)
     worker = lab_teacher.Worker(binary, request, None, cancel)
-    return score_game(job, worker.collect(job['expected'], core, verifier=ArenaTurns(job)))
+    return score_game(job, worker.collect(job['expected'], core, verifier=ArenaTurns(job)), budget=inference['budget'])
 
 
 def summarize(games, entries, seed):
@@ -286,7 +292,7 @@ def summarize(games, entries, seed):
                 interval_method='10,000 bootstrap resamples of full six-game setup groups' if interval is not None else None)
 
 
-def run_games(args, state, models, entries, reward):
+def run_games(args, state, models, entries, reward, *, budget=BUDGET):
     from brass_ai.rust_backend import lab_cpu_models, lab_cpu_runtime, lab_teacher
     from brass_ai.rust_backend.lab_paths import runtime_path
     from brass_ai.rust_backend.lab_shadow import teacher_build
@@ -297,7 +303,7 @@ def run_games(args, state, models, entries, reward):
     bootstrap = [str(runtime_path(teacher_build(state)['bootstrap']['binary']['path']))]
     if os.name != 'nt':
         bootstrap.insert(0, args.mono)
-    jobs = plan_jobs(entries, reward, args.games, args.seed)
+    jobs = plan_jobs(entries, reward, args.games, args.seed, budget=budget)
     workers = min(len(jobs), args.workers)
     lab_cpu_runtime.raise_open_file_limit()
     cores = lab_cpu_runtime.core_allocation(workers)
@@ -306,16 +312,21 @@ def run_games(args, state, models, entries, reward):
         core_queue.put(core_id)
     pin = (lambda: lab_cpu_runtime.pin_process(core_queue.get_nowait())) if cores else None
 
-    label = f"g{entries[0]['generation']}-vs-g{entries[1]['generation']}"
+    labels = [f"g{entry['generation']}" for entry in entries]
+    for index, entry in enumerate(entries):
+        if entry.get('agent', '').startswith('source-generation-'):
+            labels[index] = f'source-{labels[index]}'
+    label = '-vs-'.join(labels)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     output = project_path(ROOT, f'artifacts/experiments/{EXPERIMENT}/{label}-{stamp}')
     output.mkdir(parents=True)
     report = dict(format=FORMAT, checkpoints=entries, requested_games=args.games, workers=workers, seed=args.seed,
-                  simulations=SIMULATIONS, c_scale=C_SCALE, k=K, w=W, reward=reward, core_sha256=core,
+                  simulations=budget['full'], c_scale=budget['c_scale'], k=budget['full_k'], w=W, reward=reward, core_sha256=core,
                   exploration='Search selection with no opening or cotton overrides', status='incomplete')
     write_json(output / 'plan.json', dict(report, jobs=[dict(job_id=j['expected']['job_id'], seed=j['seed'],
                sampling_seed=j['sampling_seed'], model_ids=j['seats']) for j in jobs]))
-    print(f'{label} | {len(jobs)} games | {workers} workers | N={SIMULATIONS} C_scale={C_SCALE:g} K={K} w={W:g}', flush=True)
+    print(f"{label} | {len(jobs)} games | {workers} workers | N={budget['full']} "
+          f"C_scale={budget['c_scale']:g} K={budget['full_k']} w={W:g}", flush=True)
     print(f'Results: {output}', flush=True)
     began = monotonic()
     games = []
@@ -324,7 +335,7 @@ def run_games(args, state, models, entries, reward):
         with TemporaryDirectory(prefix='arena-', dir=project_path(ROOT, 'artifacts'),
                                 ignore_cleanup_errors=os.name == 'nt') as directory:
             scratch = Path(directory)
-            binary = build_worker(build, scratch, args.toolchain)
+            binary = build_worker(build, scratch, args.toolchain, custom_c_scale=budget['c_scale'] != C_SCALE)
             report['worker_sha256'] = sha(binary)
             bundles = []
             for side, model, entry in zip(('a', 'b'), models, entries, strict=True):
@@ -336,7 +347,7 @@ def run_games(args, state, models, entries, reward):
                 bundles.append(dict(manifest=str(path), sha256=sha(path)))
             inference = dict(contract=lab_cpu_runtime.CONTRACT,
                              runtime=dict(path=str(runtime_path(build['runtime']['path'])), sha256=build['runtime']['sha256']),
-                             bundle=bundles[0], opponent_bundle=bundles[1], budget=BUDGET)
+                             bundle=bundles[0], opponent_bundle=bundles[1], budget=budget)
             calibration = lab_teacher.count_calibration(core, jobs[0])
             timing = dict(estimate_ns=calibration['estimate_ns'], calibration_id=digest(calibration))
             one = partial(play, binary=binary, core=core, bootstrap=bootstrap, inference=inference, timing=timing, cancel=cancel)
@@ -363,9 +374,10 @@ def run_games(args, state, models, entries, reward):
     finally:
         write_json(output / 'report.json', dict(report, wall_seconds=monotonic() - began))
 
-    print('Side  Checkpoint   Win share   Mean VP   Mean rank   Top two   Fourth')
-    for side in report['by_checkpoint']:
-        print(f'{side["side"].upper():>4}  g{side["checkpoint"]["generation"]:<9} {2*side["seat_win_share"]:>9.1%}'
+    width = max(10, *(len(label) for label in labels))
+    print(f"Side  {'Checkpoint':<{width}}   Win share   Mean VP   Mean rank   Top two   Fourth")
+    for side, label in zip(report['by_checkpoint'], labels, strict=True):
+        print(f'{side["side"].upper():>4}  {label:<{width}} {2*side["seat_win_share"]:>9.1%}'
               f'   {side["mean_vp"]:>7.2f}   {side["mean_rank"]:>9.3f}   {side["top_two_rate"]:>7.1%}'
               f'   {side["last_place_rate"]:>6.1%}')
     interval = report['win_share_a_ci95']

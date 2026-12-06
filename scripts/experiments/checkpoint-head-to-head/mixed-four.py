@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic
 
+import run as two_checkpoint_arena
 from run import ArenaTurns, ROOT, load_model, replace_hooks
 
 from brass_ai.bank import sha
@@ -30,6 +31,7 @@ SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
 ANCHOR_AGENTS = ('generation-007450', 'generation-007570')
 FIXED_AGENTS = (*ANCHOR_AGENTS, 'generation-008550', 'generation-008770')
+TWO_CHECKPOINT_AGENTS = ('generation-008770', 'source-generation-006630')
 RECENT_ITERATIONS = 550
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
@@ -68,7 +70,7 @@ def recent_pl_agents(state, scores):
                         first_generation=start, last_generation=end)
 
 
-def select_agents(state, *, recent_top_pl=False):
+def select_agents(state, *, recent_top_pl=False, two_checkpoint_match=False):
     receipt = state['ratings'].get('latest_report')
     report = {}
     if receipt is not None:
@@ -82,6 +84,8 @@ def select_agents(state, *, recent_top_pl=False):
     if recent_top_pl:
         require(report, 'The run has no committed PL rating report')
         agents, selection = recent_pl_agents(state, scores)
+    elif two_checkpoint_match:
+        agents, selection = list(TWO_CHECKPOINT_AGENTS), dict(mode='g8770-vs-source-g6630')
     else:
         agents, selection = list(FIXED_AGENTS), dict(mode='fixed')
     selection.update(pl_generation=report.get('generation'), pl_report=receipt if report else None,
@@ -123,7 +127,8 @@ def locate_checkpoints(state, agents):
         retired = ratings.get('retired_agents', {}).get(agent, {})
         model_id = rated.get('model_id') or retired.get('model_id')
         candidates = [rated, pool.get(model_id, {})]
-        if agent in FIXED_AGENTS:
+        fixed = agent in FIXED_AGENTS or agent in TWO_CHECKPOINT_AGENTS
+        if fixed:
             candidates.extend(entry for entry in state.get('history', [])
                               if entry['generation'] == generation and entry['model_id'] == model_id)
         for entry in candidates:
@@ -135,7 +140,7 @@ def locate_checkpoints(state, agents):
                 located.append((path, dict(entry, generation=generation)))
                 break
         else:
-            exported = exported_checkpoint(agent, generation, model_id) if agent in FIXED_AGENTS else None
+            exported = exported_checkpoint(agent, generation, model_id) if fixed else None
             if exported is not None and (not rated or exported[1]['sha256'] == rated['sha256']):
                 located.append(exported)
                 continue
@@ -530,17 +535,23 @@ def print_results(report, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', default=RUN, help='Run containing the checkpoint receipts and committed PL ratings')
-    parser.add_argument('--recent-top-pl', action='store_true',
-                        help=f'Use g7450 and g7570 plus the two highest-PL opponents in the last {RECENT_ITERATIONS} iterations')
-    parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
+    matchup = parser.add_mutually_exclusive_group()
+    matchup.add_argument('--recent-top-pl', action='store_true',
+                         help=f'Use g7450 and g7570 plus the two highest-PL opponents in the last {RECENT_ITERATIONS} iterations')
+    matchup.add_argument('--g8770-vs-source-g6630', action='store_true',
+                         help='Play g8770 against the imported source g6630, with two seats per checkpoint')
+    parser.add_argument('--games', type=int, default=120,
+                        help='Positive multiple of four for a four-model lineup or six for the 2v2 matchup (default: 120)')
     parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
     parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
     parser.add_argument('--seed', type=int, default=45_510_128)
     parser.add_argument('--mono', default='mono')
     parser.add_argument('--toolchain', default='1.99.1')
     args = parser.parse_args()
-    if args.games <= 0 or args.games % 4 or args.workers <= 0:
-        parser.error('Use a positive multiple of four games and at least one worker.')
+    two_checkpoint_match = args.g8770_vs_source_g6630
+    rotations = len(two_checkpoint_arena.A_SEAT_PAIRS) if two_checkpoint_match else 4
+    if args.games <= 0 or args.games % rotations or args.workers <= 0:
+        parser.error(f'Use a positive multiple of {rotations} games and at least one worker.')
     if not math.isfinite(args.c_scale) or args.c_scale <= 0:
         parser.error('C_scale must be positive and finite.')
     if not 0 <= args.seed < 2**31:
@@ -551,29 +562,38 @@ def main():
 
     torch.set_num_threads(1)
     try:
-        from brass_ai.recovery.plackett_luce import check_dependencies
-
         path = project_path(ROOT, args.run) / 'state.json'
         state = read_json(path)
-        agents, selection = select_agents(state, recent_top_pl=args.recent_top_pl)
-        check_dependencies()
+        agents, selection = select_agents(state, recent_top_pl=args.recent_top_pl,
+                                         two_checkpoint_match=two_checkpoint_match)
+        if not two_checkpoint_match:
+            from brass_ai.recovery.plackett_luce import check_dependencies
+
+            check_dependencies()
         if args.recent_top_pl:
             print(f"Recent PL g{selection['pl_generation']} | opponent window g{selection['first_generation']}"
                   f"–g{selection['last_generation']}", flush=True)
+        elif two_checkpoint_match:
+            print('Fixed 2v2 matchup', flush=True)
         else:
             print('Fixed checkpoint lineup', flush=True)
         for agent in agents:
             print(f"  {agent}  Training PL {format_score(selection['pl_points'][agent])}", flush=True)
         located = locate_checkpoints(state, agents)
         models, entries = zip(*(load_model(path, receipt) for path, receipt in located), strict=True)
-        require(len({entry['model_id'] for entry in entries}) == len(agents), 'Expected four distinct checkpoints')
+        require(len({entry['model_id'] for entry in entries}) == len(agents),
+                f'Expected {len(agents)} distinct checkpoints')
         reward = models[0].config.utility
         require(all(model.config.utility == reward for model in models),
                 'All checkpoints must use the same search utility reward contract')
     except (FileNotFoundError, ValueError) as error:
         parser.error(str(error))
     entries = [dict(entry, agent=agent) for entry, agent in zip(entries, agents, strict=True)]
-    run_games(args, state, models, entries, reward, selection)
+    if two_checkpoint_match:
+        budget = dict(two_checkpoint_arena.BUDGET, c_scale=args.c_scale)
+        two_checkpoint_arena.run_games(args, state, models, entries, reward, budget=budget)
+    else:
+        run_games(args, state, models, entries, reward, selection)
 
 
 if __name__ == '__main__':

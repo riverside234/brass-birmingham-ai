@@ -39,6 +39,9 @@ def parser():
     run.add_argument('--resume-reviewed-source',action='store_true',
                      help='Continue this same PPO run across a pinned source/budget review; keep optimizer/counters')
     run.add_argument('--demonstrations',help='Audited heuristic manifest for fresh in-run imitation and rehearsal')
+    run.add_argument('--gpu-memory-cap-gib',type=float,
+                     help="Cap the trainer's reserved GPU memory at this many GiB (default: no cap); never below the "
+                          "training floor (recovery.gpu_memory.FLOOR_GIB, 8). Optional GPU stores then fit under it.")
     demos = sub.add_parser('demo-generate')
     demos.add_argument('--output',default='artifacts/demonstrations/v3')
     demos.add_argument('--games',type=int,default=1000)
@@ -104,6 +107,15 @@ def main(argv=None):
         print(f'CUDA selection: logical {selected["logical_device"]}; '
             f'CUDA_VISIBLE_DEVICES={selected["visible_devices"]!r}; selected token={selected["selected_token"]!r}; '
             f'UUID={selected["uuid"]}. Logical cuda:0 is the first visible GPU.',flush=True)
+    if getattr(a,'gpu_memory_cap_gib',None) is not None:
+        # g8994: before any training tensor; the caching allocator returns its free blocks before passing the cap.
+        from brass_ai.recovery.gpu_memory import set_cap
+        capped=set_cap(a.device,a.gpu_memory_cap_gib)
+        print(f'GPU memory cap: reserved memory at most {capped["cap_bytes"]/2**30:g} GiB on {capped["device"]} '
+              f'(requested {capped["requested_gib"]:g} GiB'+(f', raised to the training floor {capped["floor_gib"]:g} GiB'
+              if capped['raised_to_floor'] else f'; training floor {capped["floor_gib"]:g} GiB')+
+              f'; device total {capped["total_bytes"]/2**30:.1f} GiB). Optional device rows are staged only with '
+              f'{capped["headroom_bytes"]/2**30:g} GiB left under the cap.',flush=True)
     inference_devices=None
     if a.inference_devices is not None:
         require(a.command in ('train','evaluate'),'--inference-devices applies only to train/evaluate')
