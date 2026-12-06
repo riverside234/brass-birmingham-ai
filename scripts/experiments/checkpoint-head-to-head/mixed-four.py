@@ -337,6 +337,47 @@ def fit_arena_pl(games, entries, config):
     return dict(baseline=entries[0]['agent'], points=points)
 
 
+def checkpoint_statistics(games, entries, win_shares, bounds):
+    by_game = []
+    for game in games:
+        seats_by_model = {}
+        for model, seat in zip(game['model_ids'], game['seats'], strict=True):
+            seats_by_model.setdefault(model, []).append(seat)
+        by_game.append(seats_by_model)
+    # The terminal result uses competition ranks, so a shared last place can have rank 3.
+    last_ranks = [max(seat['rank'] for seat in game['seats']) for game in games]
+    rows, outranks = [], {}
+    for entry in entries:
+        model = entry['model_id']
+        sides = [game[model] for game in by_game]
+        seats = [seat for side in sides for seat in side]
+        # In 2v2, compare the best seat of each checkpoint on the table.
+        margins = [max(seat['vp'] for seat in side)
+                   - max(seat['vp'] for other, opponents in game.items() if other != model for seat in opponents)
+                   for game, side in zip(by_game, sides, strict=True)]
+        won = [any(seat['utility'] > 0 for seat in side) for side in sides]
+        win_leads = [margin for margin, win in zip(margins, won, strict=True) if win]
+        loss_gaps = [-margin for margin, win in zip(margins, won, strict=True) if not win]
+        seat_win_shares = [mean(seat['utility'] for seat in seats if seat['seat'] == position)
+                           for position in range(4)]
+        rows.append(dict(checkpoint=entry, win_share=win_shares[model], win_share_ci95=bounds.get(model),
+                         mean_vp=mean(seat['vp'] for seat in seats), mean_rank=mean(seat['rank'] for seat in seats),
+                         top_two_rate=mean(seat['rank'] <= 2 for seat in seats),
+                         last_place_rate=mean(seat['rank'] == last
+                                              for side, last in zip(sides, last_ranks, strict=True) for seat in side),
+                         mean_win_vp_lead=mean(win_leads) if win_leads else None,
+                         mean_loss_vp_gap=mean(loss_gaps) if loss_gaps else None,
+                         seat_win_shares=seat_win_shares))
+        outranks[entry['agent']] = {
+            other['agent']: mean(.5 if seat['rank'] == opponent['rank'] else float(seat['rank'] < opponent['rank'])
+                                 for game, side in zip(by_game, sides, strict=True)
+                                 for seat in side for opponent in game[other['model_id']])
+            for other in entries if other['model_id'] != model
+        }
+    rows.sort(key=lambda row: (-row['win_share'], row['mean_rank'], -row['mean_vp']))
+    return rows, outranks
+
+
 def summarize(games, entries, seed, rating_config):
     import numpy as np
 
@@ -348,7 +389,6 @@ def summarize(games, entries, seed, rating_config):
                            all(set(occupants) == set(ids) for occupants in zip(*(g['model_ids'] for g in group)))
                            for group in groups.values()), 'Each setup needs four balanced seat rotations')
 
-    by_game = [{model: seat for model, seat in zip(game['model_ids'], game['seats'], strict=True)} for game in games]
     wins = {model: [] for model in ids}
     for _, group in sorted(groups.items()):
         for model in ids:
@@ -365,33 +405,7 @@ def summarize(games, entries, seed, rating_config):
             batch[:] = setup_wins[choices].mean(axis=1)
         bounds = dict(zip(ids, np.quantile(draws, (.025, .975), axis=0).T.tolist(), strict=True))
 
-    # The terminal result uses competition ranks, so a shared last place can have rank 3.
-    last_ranks = [max(seat['rank'] for seat in game.values()) for game in by_game]
-    rows, outranks = [], {}
-    for entry in entries:
-        model = entry['model_id']
-        seats = [game[model] for game in by_game]
-        margins = [seat['vp'] - max(opponent['vp'] for other, opponent in game.items() if other != model)
-                   for game, seat in zip(by_game, seats, strict=True)]
-        win_leads = [margin for seat, margin in zip(seats, margins, strict=True) if seat['utility'] > 0]
-        loss_gaps = [-margin for seat, margin in zip(seats, margins, strict=True) if seat['utility'] == 0]
-        seat_win_shares = [mean(seat['utility'] for seat in seats if seat['seat'] == position)
-                           for position in range(4)]
-        rows.append(dict(checkpoint=entry, win_share=mean(wins[model]), win_share_ci95=bounds.get(model),
-                         mean_vp=mean(seat['vp'] for seat in seats), mean_rank=mean(seat['rank'] for seat in seats),
-                         top_two_rate=mean(seat['rank'] <= 2 for seat in seats),
-                         last_place_rate=mean(seat['rank'] == last
-                                              for seat, last in zip(seats, last_ranks, strict=True)),
-                         mean_win_vp_lead=mean(win_leads) if win_leads else None,
-                         mean_loss_vp_gap=mean(loss_gaps) if loss_gaps else None,
-                         seat_win_shares=seat_win_shares))
-        outranks[entry['agent']] = {
-            other['agent']: mean(.5 if seat['rank'] == game[other['model_id']]['rank']
-                                 else float(seat['rank'] < game[other['model_id']]['rank'])
-                                 for game, seat in zip(by_game, seats, strict=True))
-            for other in entries if other['model_id'] != model
-        }
-    rows.sort(key=lambda row: (-row['win_share'], row['mean_rank'], -row['mean_vp']))
+    rows, outranks = checkpoint_statistics(games, entries, {model: mean(wins[model]) for model in ids}, bounds)
     leader = rows[0]['checkpoint']['agent']
     lead_interval = None
     if draws is not None:
@@ -403,6 +417,22 @@ def summarize(games, entries, seed, rating_config):
                 point_leader=leader, leader_vs_best_other_win_share_ci95=lead_interval,
                 winner=leader if lead_interval is not None and lead_interval[0] > 0 else None,
                 interval_method='10,000 bootstrap resamples of four-seat setup groups' if draws is not None else None)
+
+
+def summarize_two_checkpoints(games, entries, seed, *, rating_config, selection):
+    report = two_checkpoint_arena.summarize(games, entries, seed)
+    a, b = (entry['model_id'] for entry in entries)
+    a_interval = report['win_share_a_ci95']
+    bounds = {a: a_interval, b: [1. - a_interval[1], 1. - a_interval[0]] if a_interval is not None else None}
+    rows, outranks = checkpoint_statistics(games, entries, {a: report['win_share_a'], b: report['win_share_b']}, bounds)
+    leader = rows[0]['checkpoint']['agent']
+    interval = rows[0]['win_share_ci95']
+    winner_side = report['winner_side']
+    report.update(standings=rows, pairwise_outrank=outranks, selection=selection,
+                  arena_pl=fit_arena_pl(games, entries, rating_config), point_leader=leader,
+                  leader_vs_best_other_win_share_ci95=[2. * end - 1. for end in interval] if interval else None,
+                  winner={'a': entries[0]['agent'], 'b': entries[1]['agent']}.get(winner_side))
+    return report
 
 
 def run_games(args, state, models, entries, reward, selection):
@@ -508,12 +538,16 @@ def print_results(report, output):
 
     agents = [row['checkpoint']['agent'] for row in rows]
     labels = [f"g{row['checkpoint']['generation']}" for row in rows]
+    for i, agent in enumerate(agents):
+        if agent.startswith('source-generation-'):
+            labels[i] = f'source-{labels[i]}'
+    width = max(9, 1 + max(map(len, labels)))
     print('\nPairwise outrank rate by opponent (ties count as half)')
-    print(f"{'Checkpoint':<26}" + ''.join(f'{label:>9}' for label in labels))
+    print(f"{'Checkpoint':<26}" + ''.join(f'{label:>{width}}' for label in labels))
     for agent in agents:
         rates = report['pairwise_outrank'][agent]
         cells = [f'{rates[opponent]:.1%}' if opponent != agent else '-' for opponent in agents]
-        print(f'{agent:<26}' + ''.join(f'{cell:>9}' for cell in cells))
+        print(f'{agent:<26}' + ''.join(f'{cell:>{width}}' for cell in cells))
 
     selection = report['selection']
     arena = report['arena_pl']
@@ -562,14 +596,13 @@ def main():
 
     torch.set_num_threads(1)
     try:
+        from brass_ai.recovery.plackett_luce import check_dependencies
+
         path = project_path(ROOT, args.run) / 'state.json'
         state = read_json(path)
         agents, selection = select_agents(state, recent_top_pl=args.recent_top_pl,
                                          two_checkpoint_match=two_checkpoint_match)
-        if not two_checkpoint_match:
-            from brass_ai.recovery.plackett_luce import check_dependencies
-
-            check_dependencies()
+        check_dependencies()
         if args.recent_top_pl:
             print(f"Recent PL g{selection['pl_generation']} | opponent window g{selection['first_generation']}"
                   f"–g{selection['last_generation']}", flush=True)
@@ -591,7 +624,10 @@ def main():
     entries = [dict(entry, agent=agent) for entry, agent in zip(entries, agents, strict=True)]
     if two_checkpoint_match:
         budget = dict(two_checkpoint_arena.BUDGET, c_scale=args.c_scale)
-        two_checkpoint_arena.run_games(args, state, models, entries, reward, budget=budget)
+        summarize_results = partial(summarize_two_checkpoints, rating_config=state['ratings']['config'],
+                                    selection=selection)
+        two_checkpoint_arena.run_games(args, state, models, entries, reward, budget=budget,
+                                       summarize_results=summarize_results, result_printer=print_results)
     else:
         run_games(args, state, models, entries, reward, selection)
 
