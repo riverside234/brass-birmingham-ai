@@ -337,3 +337,15 @@ Found while testing the g8564 PPG clip and entropy revision. Each fails the same
 | `test_entropy_schedule.Anneal.test_signed_helper_transitions_and_precommit_retry` | `ValueError: This self-play source transition has not been reviewed` | `check_signature(..., reviewed=True)` with today's `implementation_id()` against the g0570 export state; not analysed further |
 | `test_entropy_schedule.Anneal.test_generic_helper_read_only_due_check_and_pending_rejection` | same | same |
 | `test_entropy_schedule.Anneal.test_real_checkpoint_reward_resume_preserves_weights_Adam_RNG_and_progress` | same (in `load_resume`) | same |
+
+## Single-GPU performance fixtures on unmodified HEAD (found 2026-12-06, still in the tree)
+
+Found while testing the g8994 revision and GPU memory cap. Each fails the same way on a clean HEAD `21dbfa31` tree, with every g8994 change and new file stashed (`git stash -u`).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_single_gpu_performance.SingleGPUPerformanceTests.test_bound_but_unvalidated_game_still_runs_full_schema_checks` | `ValueError: V11 link topology differs: CanalBelperDerby` | The fixture game's board links differ from today's v11 topology (`board_topology.admit_topology`); not analysed further |
+| `test_single_gpu_performance.SingleGPUPerformanceTests.test_changed_input_label_context_and_metadata_cannot_use_proof` | same | same |
+| `test_single_gpu_performance.SingleGPUPerformanceTests.test_writer_reuses_checked_inputs_after_verifying_seals` | same (in `replay.check_game`) | same |
+| `test_single_gpu_performance.SingleGPUPerformanceTests.test_previous_source_resumes_identical_weights_optimizer_and_counters` | `ValueError: This self-play source transition has not been reviewed` | The same refusal as the entropy-schedule entries above; not analysed further |
+| `test_single_gpu_performance.SingleGPUPerformanceTests.test_retention_resolves_repeated_dependencies_once_but_refreshes_next_pass` | `KeyError: WindowsPath('.../artifacts/run/keep.pt')` | The retention fixture's dependency map; not analysed further |

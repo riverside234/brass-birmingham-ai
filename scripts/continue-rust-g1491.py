@@ -249,6 +249,11 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              "from 3.1 to 3.0 (the PPG Adam kept, no rescale) and the PPO entropy weight of every group from .001 to "
              ".0008 from the next generation (the completed anneal kept). Trainer-only; set once "
              "(training_revision_g8564).")
+    parser.add_argument('--readmit-top3-entropy-00064', action='store_true',
+        help="Adopt the g8994 revision at this committed generation (after the g8564 revision): the history pool's "
+             "strength route admits a top-3 checkpoint of the latest PL fit even if it was evicted before, and the PPO "
+             "entropy weight of every group goes from .0008 to .00064 from the next generation. Trainer-only; set once "
+             "(training_revision_g8994).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -336,6 +341,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.ppg_floor_125_clip_24 = False
         recovery.ppg_floor_1875 = False
         recovery.ppg_clip_30_entropy_0008 = False
+        recovery.readmit_top3_entropy_00064 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

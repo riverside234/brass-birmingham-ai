@@ -141,5 +141,5 @@ def probe_device_limit(device):
         return PROBE_CACHE_BYTES
     # Leave space for activations, Adam and other models; do not reserve a
     # fraction of total VRAM that may already belong to another process.
-    free, _ = torch.cuda.mem_get_info(device)
-    return min(PROBE_CACHE_BYTES, free // 8)
+    from .gpu_memory import free_bytes  # g8994: bounded by the GPU memory cap
+    return min(PROBE_CACHE_BYTES, free_bytes(device) // 8)

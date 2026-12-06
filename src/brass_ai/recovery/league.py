@@ -804,9 +804,11 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                     from brass_ai.learning.batching import model_id
                     pending_entry=dict(path=output.relative_to(root).as_posix(),sha256='pending',
                         model_id=model_id(model),generation=iteration+1)
+                    from .training_revision_g8994 import readmit_evicted
                     next_quality,pool_admission=quality_pool.finish(root,run,next_quality,model,pending_entry,
                         fixed_probe,config['update'],limit_report,probabilities=final_probabilities,
-                        compute_fingerprints=not observations_off,positions=pool_positions,ratings=state.get('ratings'))
+                        compute_fingerprints=not observations_off,positions=pool_positions,ratings=state.get('ratings'),
+                        readmit_evicted=readmit_evicted(config))
                     del pool_positions
                     quality_pool.finish_report(quality_report,next_quality,pool_admission)
                 diagnostics_finished=time.monotonic()

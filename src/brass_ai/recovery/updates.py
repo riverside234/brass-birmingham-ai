@@ -200,6 +200,10 @@ class DeviceRows:
         if not dataset.encoded: self.failed = 'empty'; return False
         if self.metrics['bytes'] + self._estimate(dataset, not value_only) > self.LIMIT_BYTES:
             self.failed = 'over_limit'; return False
+        from .gpu_memory import room
+        space = room(self.device)
+        if space is not None and self._estimate(dataset, not value_only) > space:
+            self.failed = 'memory_cap'; return False  # g8994: no room under the GPU memory cap
         began = time.perf_counter()
         from brass_ai.learning.features import check_encoded
         from brass_ai.learning.local_entities import check_action_selectors

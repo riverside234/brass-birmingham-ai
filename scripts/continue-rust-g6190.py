@@ -74,6 +74,14 @@ then continues from g8136. Later calls leave the flag out.
 g8564) adopts the g8564 revision (ai-research/G8564_PPG_CLIP_AND_ENTROPY.md): PPG clip 3.1 -> 3.0 with the PPG Adam
 kept (no rescale), and the PPO entropy weight of every group .001 -> .0008 from the next generation. Kept afterwards
 without the flag.
+
+--readmit-top3-entropy-00064 (once, at the committed generation given by --expected-generation; the user's request at
+g8994) adopts the g8994 revision (ai-research/G8994_POOL_READMIT_ENTROPY_GPU_CAP.md): the history pool's strength
+route admits a top-3 checkpoint of the latest PL fit even if it was evicted before, and the PPO entropy weight of
+every group .0008 -> .00064 from the next generation. Kept afterwards without the flag.
+
+--gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB for that call,
+never below the 8 GiB training floor. Pass it on every call that should be capped.
 """
 
 import argparse
@@ -256,7 +264,15 @@ def main():
     parser.add_argument('--ppg-clip-30-entropy-0008', action='store_true',
                         help='Adopt the g8564 revision (PPG clip 3.0 with the PPG Adam kept; PPO entropy weight .0008 '
                              'from the next generation) at this committed generation (once, then kept)')
+    parser.add_argument('--readmit-top3-entropy-00064', action='store_true',
+                        help='Adopt the g8994 revision (the pool readmits evicted top-3 checkpoints; PPO entropy weight '
+                             '.00064 from the next generation) at this committed generation (once, then kept)')
+    parser.add_argument('--gpu-memory-cap-gib', type=float,
+                        help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap; "
+                             'never below the 8 GiB training floor)')
     args = parser.parse_args()
+    if args.gpu_memory_cap_gib is not None and not args.gpu_memory_cap_gib > 0:
+        parser.error('--gpu-memory-cap-gib expects a positive number of GiB')
 
     run = ROOT / RUN
     state_path = run / 'state.json'
@@ -347,6 +363,8 @@ def main():
         *(['--ppg-floor-125-clip-24'] if args.ppg_floor_125_clip_24 else []),
         *(['--ppg-floor-1875'] if args.ppg_floor_1875 else []),
         *(['--ppg-clip-30-entropy-0008'] if args.ppg_clip_30_entropy_0008 else []),
+        *(['--readmit-top3-entropy-00064'] if args.readmit_top3_entropy_00064 else []),
+        *(['--gpu-memory-cap-gib', f'{args.gpu_memory_cap_gib:g}'] if args.gpu_memory_cap_gib is not None else []),
     ], cwd=ROOT)
 
 

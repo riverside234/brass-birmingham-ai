@@ -151,7 +151,9 @@ class StagedRows:
         if any(len(v) != len(r.label['target']) for vectors in (extras or {}).values() for r, v in zip(rows, vectors, strict=True)):
             return None
         size = sum(len(r.encoded.choice_ids) for r in rows) * rows[0].encoded.actions.shape[-1] * 4
-        return cls(rows, device, audit, values, extras) if size <= cls.LIMIT_BYTES else None
+        from .gpu_memory import room
+        space = room(device)  # g8994: and room under the GPU memory cap
+        return cls(rows, device, audit, values, extras) if size <= cls.LIMIT_BYTES and (space is None or size <= space) else None
 
     def _index(self, indices):
         width = max(self.widths[i] for i in indices)

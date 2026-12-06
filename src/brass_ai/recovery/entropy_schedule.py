@@ -30,6 +30,9 @@ RAISE_ITERATIONS=100
 # anneal (g8564: .001 -> .0008, training_revision_g8564).
 CHANGE='coefficient_change'
 CHANGE_CONTRACT='entropy-coefficient-change/1.0.0'
+# g8994: the same field as a list of such steps, oldest first; a later step is appended prospectively and the earlier
+# ones stay (g8994: .0008 -> .00064, training_revision_g8994).
+STEPS_CONTRACT='entropy-coefficient-changes/2.0.0'
 
 
 def extended(c):
@@ -56,19 +59,44 @@ def validate_raise(c):
         c['contract']==AUTO_CONTRACT and c['mode']=='on','Invalid one-time entropy raise')
 
 
+def _step_ok(r,c):
+    return (type(r['start_generation']) is int and r['start_generation']>=1 and type(r['final']) is dict and
+        set(r['final'])==set(GROUPS) and all(type(v) is float and math.isfinite(v) and 0<v<=c['start'][g]
+                                             for g,v in r['final'].items()))
+
+
+def change_steps(r):
+    """The coefficient change's steps, oldest first, as dict(start_generation, final) (one for the 1.0.0 field)."""
+    if r['contract']==CHANGE_CONTRACT:return [dict(start_generation=r['start_generation'],final=r['final'])]
+    return r['steps']
+
+
 def validate_change(c):
     r=c[CHANGE]
+    if type(r) is dict and r.get('contract')==STEPS_CONTRACT:
+        steps=r.get('steps')
+        require(set(r)=={'contract','steps'} and type(steps) is list and len(steps)>=2 and
+            all(type(s) is dict and set(s)=={'start_generation','final'} and _step_ok(s,c) for s in steps) and
+            all(a['start_generation']<b['start_generation'] for a,b in zip(steps,steps[1:])) and c['mode']=='on',
+            'Invalid entropy coefficient changes')
+        return
     require(type(r) is dict and set(r)=={'contract','start_generation','final'} and r['contract']==CHANGE_CONTRACT and
-        type(r['start_generation']) is int and r['start_generation']>=1 and type(r['final']) is dict and
-        set(r['final'])==set(GROUPS) and all(type(v) is float and math.isfinite(v) and 0<v<=c['start'][g]
-                                             for g,v in r['final'].items()) and c['mode']=='on',
-        'Invalid entropy coefficient change')
+        _step_ok(r,c) and c['mode']=='on','Invalid entropy coefficient change')
 
 
 def coefficient_change(start_generation,value):
     """The field that sets every group's PPO entropy weight to `value` from generation `start_generation` (the first
     iteration trained under it)."""
     return dict(contract=CHANGE_CONTRACT,start_generation=start_generation,final=dict.fromkeys(GROUPS,float(value)))
+
+
+def later_change(r,start_generation,value):
+    """Change `r` with one more step: every group's weight `value` from generation `start_generation`, after its last
+    step (the 2.0.0 list; the earlier steps unchanged)."""
+    steps=copy.deepcopy(change_steps(r))
+    require(start_generation>steps[-1]['start_generation'],'A later entropy coefficient step starts after the last one')
+    return dict(contract=STEPS_CONTRACT,steps=steps+[dict(start_generation=start_generation,
+                                                          final=dict.fromkeys(GROUPS,float(value)))])
 
 
 def validate_update(update):
@@ -157,7 +185,9 @@ def raise_step(c,generation):
 def weights(c,k,generation):
     if c['mode']=='off' or generation<c['start_generation']:return copy.deepcopy(c['start'])
     change=c.get(CHANGE)
-    if change is not None and generation>=change['start_generation']:return copy.deepcopy(change['final'])
+    if change is not None:
+        active=[s for s in change_steps(change) if generation>=s['start_generation']]
+        if active:return copy.deepcopy(active[-1]['final'])
     fraction=min(1.,k/c['ramp_iterations'])
     annealed={g:c['final'][g] if fraction==1 else c['start'][g]+(c['final'][g]-c['start'][g])*fraction for g in GROUPS}
     step=raise_step(c,generation)
@@ -226,8 +256,17 @@ def restore(config,saved,generation):
             'The one-time entropy raise starts prospectively, after the completed anneal')
     if not same and CHANGE in c and CHANGE not in old:
         same=immutable(old)==immutable({k:v for k,v in c.items() if k!=CHANGE})
-        require(not same or (s['progress']==c['ramp_iterations'] and not waiting(s) and c[CHANGE]['start_generation']>generation),
+        require(not same or (s['progress']==c['ramp_iterations'] and not waiting(s) and
+                             all(x['start_generation']>generation for x in change_steps(c[CHANGE]))),
             'The entropy coefficient change starts prospectively, after the completed anneal')
+    if not same and CHANGE in c and CHANGE in old:
+        # g8994: later steps appended to an adopted change; its own steps stay exactly as they were.
+        a,b=change_steps(old[CHANGE]),change_steps(c[CHANGE])
+        same=(immutable({k:v for k,v in old.items() if k!=CHANGE})==immutable({k:v for k,v in c.items() if k!=CHANGE})
+              and len(b)>len(a) and b[:len(a)]==a)
+        require(not same or (s['progress']==c['ramp_iterations'] and not waiting(s) and
+                             all(x['start_generation']>generation for x in b[len(a):])),
+            'A later entropy coefficient step starts prospectively, after the completed anneal')
     require(same,'Cannot silently alter an adopted entropy ramp or reward plan')
     reset=c['reset_generation']!=old['reset_generation']
     if reset:
@@ -335,11 +374,18 @@ def advance(s,config,*,generation,healthy):
         **({RAISE:dict(contract=c[RAISE]['contract'],start_generation=c[RAISE]['start_generation'],
             step=raise_step(c,generation),next_step=raise_step(c,generation+1),ramp_iterations=c[RAISE]['ramp_iterations'],
             scope='Counts committed iterations, healthy or not; the anneal itself is complete')} if RAISE in c else {}),
-        **({CHANGE:dict(contract=c[CHANGE]['contract'],start_generation=c[CHANGE]['start_generation'],
-            final=copy.deepcopy(c[CHANGE]['final']),active=generation>=c[CHANGE]['start_generation'])} if CHANGE in c else {}),
+        **({CHANGE:change_report(c[CHANGE],generation)} if CHANGE in c else {}),
         scope=('Loss coefficients used this iteration; progress commits with the checkpoint. Due reward stages apply automatically before the next collection, with incompatible replay retired.'
             if automatic(config) else 'Loss coefficients used this iteration; progress commits with the checkpoint. Reward changes require a reviewed restart, never a live automatic edit.'))
     return s,report
+
+
+def change_report(r,generation):
+    """The step in force at `generation` (else the first one), whether one is, and for the 2.0.0 list every step."""
+    steps=change_steps(r);active=[s for s in steps if generation>=s['start_generation']]
+    step=active[-1] if active else steps[0]
+    return dict(contract=r['contract'],start_generation=step['start_generation'],final=copy.deepcopy(step['final']),
+        active=bool(active),**({'steps':copy.deepcopy(steps)} if r['contract']==STEPS_CONTRACT else {}))
 
 
 def measurement_due(config,generation):

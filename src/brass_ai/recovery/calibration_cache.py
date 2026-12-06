@@ -23,7 +23,8 @@ class FrozenUtilityInputs:
                 if self.columns is None:
                     size=sum(v[0].numel()*v.element_size()*len(indices) for v in values if v is not None)
                     storage=inputs[0].device
-                    if storage.type=='cuda' and size>min(1024**3,torch.cuda.mem_get_info(storage)[0]//8):
+                    from .gpu_memory import free_bytes  # g8994: bounded by the GPU memory cap
+                    if storage.type=='cuda' and size>min(1024**3,free_bytes(storage)//8):
                         storage=torch.device('cpu')
                     self.columns=tuple(None if v is None else torch.empty((len(indices),*v.shape[1:]),dtype=v.dtype,device=storage) for v in values)
                     self.storage=storage;self.bytes=size

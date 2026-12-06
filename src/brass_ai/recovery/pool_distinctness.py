@@ -27,7 +27,9 @@ Strength route  when the boundary admitted nothing: a rated checkpoint among the
                 fit (by points, among all rated model checkpoints), not in the pool and never evicted from it, whose
                 weights are still kept, enters if its divergence to its nearest member is at least half the threshold.
                 Its pool generation is its own (an imported 'source-' checkpoint keeps fresh_selfplay's imported
-                convention); it is admitted at the boundary, with the PFSP prior.
+                convention); it is admitted at the boundary, with the PFSP prior. g8994 (training_revision_g8994):
+                with readmit_evicted, a top-3 checkpoint evicted before is eligible again (its rows keep
+                evicted_before=True); the half-threshold distinctness and the kept weights still apply.
 Eviction        unchanged (an easy and redundant member among the eligible ones), with redundancy measured by the
                 same divergence on the current probe.
 Files           content-addressed under opponent-pool/self-play-probe (draw-*, chunk-*/members), so an
@@ -445,9 +447,10 @@ def protected_members(root, pool, ratings):
     return frozenset(m['model_id'] for m in pool['members'] if m['model_id'] in top)
 
 
-def strength_candidates(root, pool, ratings, top_k):
+def strength_candidates(root, pool, ratings, top_k, readmit_evicted=False):
     """The latest PL fit's top `top_k` rated model checkpoints (by points; not IL or the trained-start baseline)
-    that are not pool members, each with its status. Returns (rows, fit)."""
+    that are not pool members, each with its status. Returns (rows, fit). g8994: with `readmit_evicted` a checkpoint
+    evicted before is not refused for it; its row says evicted_before=True."""
     rated, fit = _rated(root, ratings)
     if fit is None: return [], None
     agents = ratings['agents']
@@ -457,10 +460,11 @@ def strength_candidates(root, pool, ratings, top_k):
     for rank, (value, name) in enumerate(rated[:top_k], 1):
         checkpoint = agents[name]['checkpoint']
         if checkpoint['model_id'] in present: continue
-        status = ('evicted_before' if checkpoint['model_id'] in evicted else
+        before = checkpoint['model_id'] in evicted
+        status = ('evicted_before' if before and not readmit_evicted else
                   'weights_removed' if not project_path(root, checkpoint['path']).is_file() else 'eligible')
         rows.append(dict(name=name, generation=checkpoint['generation'], model_id=checkpoint['model_id'], points=value,
-                         rank=rank, status=status))
+                         rank=rank, status=status, **({'evicted_before': before} if readmit_evicted else {})))
     return rows, fit
 
 
@@ -547,10 +551,11 @@ def _probe_step(root, run, pool, model, positions, update, event):
     return rolled, after, cache, candidate
 
 
-def finish(root, run, pool, model, entry, update, limit_report, *, positions=None, ratings=None):
+def finish(root, run, pool, model, entry, update, limit_report, *, positions=None, ratings=None, readmit_evicted=False):
     """The admission boundary of committed generation pool['generation'] (the caller's checkpoint `entry`, still
     pending). `positions` (sample_positions of draw_size) are required at every boundary; `ratings` is the
-    committed rating state (strength route)."""
+    committed rating state (strength route); `readmit_evicted` (g8994, from the recipe) lets the strength route
+    admit a top-3 checkpoint evicted before."""
     from .pfsp_pool import capacity, prior, seal
     from .v4_history import bot
     pool = copy.deepcopy(pool); c = pool['config']; s = c['distinctness']; g = pool['generation']
@@ -590,7 +595,7 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
         pool['members'].append(member); state['last_distinct_admission'] = g
         event.update(admitted=True, reason='healthy_and_distinct', route='distinct')
     if not event['admitted'] and event['reason'] != 'no_eligible_eviction' and threshold is not None:
-        rows, fit = strength_candidates(root, pool, ratings, s['strength']['top_k'])
+        rows, fit = strength_candidates(root, pool, ratings, s['strength']['top_k'], readmit_evicted)
         floor_kl = s['strength']['min_distinctness_factor'] * threshold
         for row in rows:
             if row['status'] != 'eligible': continue
@@ -607,7 +612,8 @@ def finish(root, run, pool, model, entry, update, limit_report, *, positions=Non
             event.update(admitted=True, route='strength', admitted_member=dict(model_id=member['model_id'],
                 generation=member['generation'], rating=row['name'], points=row['points'], rank=row['rank']))
             break
-        event['strength'] = dict(top_k=s['strength']['top_k'], minimum_kl=floor_kl, fit=fit, candidates=rows)
+        event['strength'] = dict(top_k=s['strength']['top_k'], minimum_kl=floor_kl, fit=fit, candidates=rows,
+                                 **({'readmit_evicted': True} if readmit_evicted else {}))
     pool['events'].append(copy.deepcopy(event)); seal(pool); _retain(state)
     return pool, event
 

@@ -883,10 +883,23 @@ def validate_config(config):
         # g8564: PPG clip 3.0 (in the block) and the PPO entropy weight .0008 from the next generation, after g8136.
         block=validate_g8564(config[G8564_REVISION])
         from .entropy_schedule import KEY as ENTROPY_SCHEDULE,CHANGE as ENTROPY_CHANGE
-        require(G8136_RESTART in config and
-                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==entropy_change(block),
+        from .training_revision_g8994 import KEY as G8994_REVISION
+        # g8994 appends a second step to this change; its own field check is below.
+        require(G8136_RESTART in config and (G8994_REVISION in config or
+                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==entropy_change(block)),
                 'The g8564 revision follows the g8136 restart and holds its entropy change')
         fields.add(G8564_REVISION)
+    from .training_revision_g8994 import KEY as G8994_REVISION,validate as validate_g8994,entropy_change as g8994_change
+    if G8994_REVISION in config:
+        # g8994: the pool's strength route readmits evicted top-3 checkpoints (in the block), and the PPO entropy weight
+        # .00064 from the next generation as a second step after g8564's.
+        block=validate_g8994(config[G8994_REVISION])
+        from .entropy_schedule import KEY as ENTROPY_SCHEDULE,CHANGE as ENTROPY_CHANGE
+        from .pool_distinctness import configured as distinctness_pool
+        require(G8564_REVISION in config and distinctness_pool(config.get('opponent_pool')) and
+                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==g8994_change(config,block),
+                'The g8994 revision follows the g8564 revision on a distinctness pool and holds its entropy step')
+        fields.add(G8994_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

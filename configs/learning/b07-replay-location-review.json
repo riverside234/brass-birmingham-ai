@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "4dd1f5b90478e3f3a9f6039b301c211991f4e85d3fa406d79a11174daf51bb8e",
+  "execution_implementation": "bffe1afffbc9a6e3293f14fecdc25b84ece17c07230351047e8a82a248d7921d",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -62,7 +62,7 @@
     },
     "src/brass_ai/recovery/batch_cache.py": {
       "before": "ba8b9731fad113547788104d63372460a2405c26a15c2cc0c2eed0782837f2f4",
-      "after": "a2389b825387afea61c9276d863fd33c75c667dc12bdd6d00c2596864e53ed6c"
+      "after": "ff62b30bb1c3981c691de76293a81a094358f91bb8615089d56ece836b91cca2"
     },
     "src/brass_ai/recovery/branching.py": {
       "before": "f2c42a03eedcb826e259a41e665936bc0e4d4b2527661492cb1af2f0876fe818",
@@ -74,11 +74,11 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "f5ea12cc42df06ce505d8d69180da469a2e4a8b5410d38764993306e3149437d"
+      "after": "eca04248683c1968ce40da65cd4849afcab27c5560dbcc2abea2bd8fde6f8da3"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
-      "after": "5284fb0bc723f455b4e216e089f8b176c2c1c937d94a74f3bba5e9492855bf77"
+      "after": "ae51f9565a8b1e86ec6dd4bbb56ecbe2b2ded6668abfd9bc422fae9438e03396"
     },
     "src/brass_ai/recovery/execution.py": {
       "before": "ba3d8043033b7064ea754e8d2d5d64896a491b64dccb296c2c71a9d6e92ec102",
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "1a9753a307fe48b4d4235fa62bba872ca0dfe9bf7ed239f257d827811b111b95"
+      "after": "a088c1f2a00b0d5cdd30d22ec1072db334a398270e182e3ff46e94c764b6e993"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -130,7 +130,7 @@
     },
     "src/brass_ai/recovery/ppg_policy_cache.py": {
       "before": "1724b71a097795cd34961dd81fd99cf25f4c94cf1860b1269b7327203f0684b4",
-      "after": "b2dbb645c9f0b112d36c756a2e935bd2f754bdb8e6cc298ce9ca92ade9263063"
+      "after": "0cd32330f8c55a9924de4d3a21078598aba6c79ee2f82c335a149018745577f2"
     },
     "src/brass_ai/recovery/ppg_replay.py": {
       "before": "d0de1159db478c3a86275910717c7b0471597d8852eb5576916e5f99acb55efc",
@@ -198,7 +198,7 @@
     },
     "src/brass_ai/recovery/teacher_term.py": {
       "before": "750f69097b19f230db5ee7f68de342ce96919953e288ace145eb57e8e8de8da8",
-      "after": "13285b30849c338b4bdbfc3d692c351ba1d837b12141775440c896f2dc096317"
+      "after": "623aa80e1c4b2b9c2e1cb51bb34c760449682ecf60c453d6ede53f5d3790d19d"
     },
     "src/brass_ai/recovery/teacher_value.py": {
       "before": "b77180209a7f14bc3df6e49e119f524a7b339f8212558c572fb04dd3bf6aadff",
@@ -214,7 +214,7 @@
     },
     "src/brass_ai/recovery/updates.py": {
       "before": "74c4a7c3a92a2b8a7cb0de2eef5ebd8f58feb1d0c6798f1f86a281c4f6872628",
-      "after": "a10f392d3ce2e33fdcb880edd9a54da0709fe990ef05763e98a8cfa06544d20e"
+      "after": "eecbef0e7d071f1e70306f976496e0250e5c9054c1a1da7b9eabf0090616a876"
     },
     "src/brass_ai/recovery/utility.py": {
       "before": "27a29ef4cf15ddadf03bf393c88c37f941f81bae926d35bed72acb50a67e257c",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "ee0ce5efe0b66769a5605dd7d17fece7ac3482c3a2249377ce2f8f08dab2558c"
+      "after": "90fc1be1aa00c0404415ab66e84e655abd7fac6e438d23f47b1e0b71cfed134a"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "8b4e16030fc2c0827297f7e7ce9b63597ababc6211448df0ba122bbf7ad65525"
+      "after": "398c437f918d3a68e88d19387215f35cc75a61c643a3e5827d3ed7d6f0e392b8"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "c18c0c640ef1bfab24f48867e23aed6c3f8767ee6bf197b16cfef6bd39608c3d"
+      "after": "50a5fa86c9fa1d53919ad11d22d5494bdb7f287761ec6bd01b85a433e0d13f9e"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "565a1a9641462cb62b194327fd7d65aadfc59f5f1680722f88f5b91128c6d6af"
+      "after": "7e105a93d531651410ef297f8403ae29dafb33efb2ece14e340021042aa6f15b"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -826,7 +826,7 @@
     },
     "src/brass_ai/recovery/gpu_memory.py": {
       "before": null,
-      "after": "a0bacac92db6cec9c32881dd404a743794c4e28f82b95611bd0d903b5621ec98"
+      "after": "8aa9fafcd18894c034206abe8efb8e60d42f491655bcd6c5e651f629eb24ebe6"
     },
     "src/brass_ai/recovery/canonical_inputs.py": {
       "before": "75575fe275cc8e2178f8b574bf43384d6863cfbee0862b9444f11aea43b8531f",
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "07bb1af750397c94d9a45c5d9c8a7e5259e768a3b2505f21f8ee9aae3e930df3"
+      "after": "a4d52002283ec1e815369e559adeaf1ecea579cd6ae6713e0b022d35b1d4d068"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -894,11 +894,11 @@
     },
     "src/brass_ai/recovery/pool_distinctness.py": {
       "before": null,
-      "after": "fd05af383de5f713a9f1a290f4e7ae2a6a44c9cfbb1ec177e4b759daa351eed5"
+      "after": "a5254ed9752af98a5e9587d4ae7d1267c742f99627cc7386578246fa493e7f5e"
     },
     "src/brass_ai/recovery/quality_pool.py": {
       "before": "50a4e2ebe5d814b5f1ac2ea8ac9d8747c6c65ec6e777e100c3bdc1e60c5ecda3",
-      "after": "769b84f972657994cbbf07e0386453e599cef666a9e29268abddb566c1f4a857"
+      "after": "7952e37316966972bfe52ed81871ccadfb61da74b48e122135448285a2828c09"
     },
     "src/brass_ai/recovery/training_revision_g6370.py": {
       "before": null,
@@ -1027,6 +1027,22 @@
     "tests/Recovery/test_g8564_revision.py": {
       "before": null,
       "after": "db354cdb282fcfeaa5b977ca4501dd2db6b4fa6cdd9b07302a71af1c0c7bd0f3"
+    },
+    "src/brass_ai/recovery/calibration_cache.py": {
+      "before": "4b70035a13717fe5db366f334c39394a23836571cfdbc3393df8f47db7b41a80",
+      "after": "8afa482df8a8a29f3b3485ffd3e35c695dd59465519e692e87fa145c9f6d98c7"
+    },
+    "src/brass_ai/recovery/training_revision_g8994.py": {
+      "before": null,
+      "after": "c069f0d0a8c22ad6971f6852a538bd5a7a7d7b78857aa9374b6e7b865e0d0116"
+    },
+    "src/brass_ai/step5/cli.py": {
+      "before": "af4178b6527c92f1426da10a5c6d83c34880cc4e44de012b846b56b59b7da258",
+      "after": "7057d0f0da81d504cf8251dfffd19dfb34671463776a78b019bcc06658c01009"
+    },
+    "tests/Recovery/test_g8994_revision.py": {
+      "before": null,
+      "after": "65ee7ab00137533c41d0162f4f5d15427044da0b4675e4d2c9f7566cdf179903"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1552,6 +1568,11 @@
       "implementation": "052b6eb63950e762f1ab0c3a918bb49acee21366149482d1ae6da8d37a12bc30",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "b44f1b91ffb36f0140788ee8632523800cad490b98ac586f794b0f7aff1e0d80"
+    },
+    {
+      "implementation": "4dd1f5b90478e3f3a9f6039b301c211991f4e85d3fa406d79a11174daf51bb8e",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "786760d6d4d8abc85696420064abf237a8fa9178a22d066b6b108eddcb9d7f5a"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2101,6 +2122,10 @@
   },
   "g8564_revision": {
     "scope": "--ppg-clip-30-entropy-0008 (scripts/continue-rust-g6190.py, once at a committed generation after the g8136 restart) adopts training_revision_g8564 (block g8564_revision): the PPG clip 3.1 -> 3.0 (ppg_g210.fit and fresh_adam_receipts read training_revision_g8564.ppg_grad_clip; the PPG Adam is kept without a moment rescale) and the PPO entropy weight of every group .001 -> .0008 from the generation after the adoption, as entropy_schedule's new optional coefficient_change field (validated with the schedule, applied by weights() and adopted prospectively by restore() only after the completed anneal). config.py validates the block after the g8136 restart; lab_shadow_config peels it innermost and adopts it once (training_revision_g8564.project). No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g8994_revision": {
+    "scope": "--readmit-top3-entropy-00064 (scripts/continue-rust-g6190.py, once at a committed generation after the g8564 revision) adopts training_revision_g8994 (block g8994_revision): the history pool's strength route (pool_distinctness.finish, via quality_pool.finish from league with training_revision_g8994.readmit_evicted) no longer refuses a PL top-3 checkpoint evicted before (its row keeps evicted_before=True); and the PPO entropy weight of every group .0008 -> .00064 from the generation after the adoption, as a second step of entropy_schedule's coefficient_change (new 2.0.0 list of steps; restore() appends a step only prospectively after the completed anneal and keeps the earlier steps). config.py validates the block after the g8564 revision; lab_shadow_config peels it innermost and adopts it once (training_revision_g8994.project). --gpu-memory-cap-gib (step5 train, per call, default none) caps the trainer's reserved GPU memory (gpu_memory.set_cap: torch.cuda.set_per_process_memory_fraction, floor 8 GiB); DeviceRows and teacher StagedRows are staged only with room under the cap, and the free-memory-sized caches read gpu_memory.free_bytes. Without the cap nothing changes. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

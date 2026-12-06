@@ -326,6 +326,16 @@ revision (ai-research/G8564_PPG_CLIP_AND_ENTROPY.md); set once, then kept:
                and .9990).
   Entropy      the PPO entropy weight of every group .001 -> .0008 from the next generation; the
                completed anneal, its progress and reward steps are kept.
+
+--readmit-top3-entropy-00064 (at a committed generation, after the g8564 revision) adopts the g8994
+revision (ai-research/G8994_POOL_READMIT_ENTROPY_GPU_CAP.md); set once, then kept:
+  Pool         the history pool's strength route admits a PL top-3 checkpoint even if it was
+               evicted before; its distinctness check and the eviction rule are unchanged.
+  Entropy      the PPO entropy weight of every group .0008 -> .00064 from the next generation (a
+               second coefficient step; the g8564 step and the completed anneal are kept).
+
+--gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB,
+never below the 8 GiB training floor; the optional device rows fit themselves under the cap.
 """
 import importlib.util
 from pathlib import Path

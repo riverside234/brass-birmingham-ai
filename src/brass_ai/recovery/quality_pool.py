@@ -207,11 +207,14 @@ def admission(pool,entry,health,distances,pair_distance):
 
 
 def finish(root,run,pool,model,entry,probe,update,limit_report,*,probabilities=None,compute_fingerprints=True,
-           positions=None,ratings=None):
+           positions=None,ratings=None,readmit_evicted=False):
     from . import pool_distinctness
     if pool_distinctness.configured(pool['config']):
         # g6370: self-play distinctness and PL strength; the fixed IL probe and its probabilities are not used.
-        return pool_distinctness.finish(root,run,pool,model,entry,update,limit_report,positions=positions,ratings=ratings)
+        # g8994: readmit_evicted (from the recipe) lets the strength route take a top-3 checkpoint evicted before.
+        return pool_distinctness.finish(root,run,pool,model,entry,update,limit_report,positions=positions,ratings=ratings,
+                                        readmit_evicted=readmit_evicted)
+    require(not readmit_evicted,'Readmitting evicted top-rated checkpoints needs the distinctness pool')
     pool=copy.deepcopy(pool);c=pool['config'];health=limit_report['health']
     pool['health_window']=(pool['health_window']+[health['ok'] is True])[-c['admit_health_iterations']:]
     distances=None;values=None;cache={}

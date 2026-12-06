@@ -19,7 +19,8 @@ class PolicyInputs:
         width=rows[0].actions.shape[1];state_width=len(rows[0].state)
         self.bytes=len(ids)*(state_width*4+4*8+2*8)+total*(width+1)*4
         self.storage=self.device
-        if self.device.type=='cuda' and self.bytes>min(8*1024**3,torch.cuda.mem_get_info(self.device)[0]//3):
+        from .gpu_memory import free_bytes  # g8994: bounded by the GPU memory cap
+        if self.device.type=='cuda' and self.bytes>min(8*1024**3,free_bytes(self.device)//3):
             self.storage=torch.device('cpu')
         self.states=torch.empty((len(ids),state_width),dtype=torch.float32,device=self.storage)
         self.mapping=torch.empty((len(ids),4),dtype=torch.long,device=self.storage)
