@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play g7450, g7570 and the two highest-PL checkpoints from the last 550 iterations."""
+"""Play g7450, g7570, g8550 and g8770 in a seat-balanced four-player arena."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -29,18 +29,13 @@ FORMAT = 'brass-four-checkpoint-arena/1.0.0'
 SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
 ANCHOR_AGENTS = ('generation-007450', 'generation-007570')
+FIXED_AGENTS = (*ANCHOR_AGENTS, 'generation-008550', 'generation-008770')
 RECENT_ITERATIONS = 550
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
 
-def select_agents(state):
+def recent_pl_agents(state, scores):
     ratings = state['ratings']
-    receipt = ratings.get('latest_report')
-    require(receipt is not None, 'The run has no committed PL rating report')
-    path = project_path(ROOT, receipt['path'])
-    require(path.is_file() and sha(path) == receipt['sha256'], f'Missing or changed PL rating report: {path}')
-    report = read_json(path)
-    scores = report['ratings']
     end = state['iteration']
     start = max(1, end - RECENT_ITERATIONS + 1)
     ranked = []
@@ -69,12 +64,32 @@ def select_agents(state):
             break
     require(len(agents) == 4,
             f'Need two distinct PL-rated opponents from g{start}–g{end}; found {len(agents) - len(ANCHOR_AGENTS)}')
-    return agents, dict(anchors=list(ANCHOR_AGENTS), first_generation=start, last_generation=end,
-                        pl_generation=report['generation'], pl_report=receipt,
-                        pl_points={name: scores.get(name, {}).get('points') for name in agents})
+    return agents, dict(mode='recent-top-pl', anchors=list(ANCHOR_AGENTS),
+                        first_generation=start, last_generation=end)
 
 
-def exported_anchor(agent, generation, model_id):
+def select_agents(state, *, recent_top_pl=False):
+    receipt = state['ratings'].get('latest_report')
+    report = {}
+    if receipt is not None:
+        path = project_path(ROOT, receipt['path'])
+        verified = path.is_file() and sha(path) == receipt['sha256']
+        if recent_top_pl:
+            require(verified, f'Missing or changed PL rating report: {path}')
+        if verified:
+            report = read_json(path)
+    scores = report.get('ratings', {})
+    if recent_top_pl:
+        require(report, 'The run has no committed PL rating report')
+        agents, selection = recent_pl_agents(state, scores)
+    else:
+        agents, selection = list(FIXED_AGENTS), dict(mode='fixed')
+    selection.update(pl_generation=report.get('generation'), pl_report=receipt if report else None,
+                     pl_points={name: scores.get(name, {}).get('points') for name in agents})
+    return agents, selection
+
+
+def exported_checkpoint(agent, generation, model_id):
     """Read an exact test_nn export even after its rating or pool entry retires."""
     directory = ROOT / 'test_nn'
     pointer_path = directory / f'{agent}.json'
@@ -108,7 +123,7 @@ def locate_checkpoints(state, agents):
         retired = ratings.get('retired_agents', {}).get(agent, {})
         model_id = rated.get('model_id') or retired.get('model_id')
         candidates = [rated, pool.get(model_id, {})]
-        if agent in ANCHOR_AGENTS:
+        if agent in FIXED_AGENTS:
             candidates.extend(entry for entry in state.get('history', [])
                               if entry['generation'] == generation and entry['model_id'] == model_id)
         for entry in candidates:
@@ -120,7 +135,7 @@ def locate_checkpoints(state, agents):
                 located.append((path, dict(entry, generation=generation)))
                 break
         else:
-            exported = exported_anchor(agent, generation, model_id) if agent in ANCHOR_AGENTS else None
+            exported = exported_checkpoint(agent, generation, model_id) if agent in FIXED_AGENTS else None
             if exported is not None and (not rated or exported[1]['sha256'] == rated['sha256']):
                 located.append(exported)
                 continue
@@ -294,7 +309,30 @@ def play(job, *, binary, core, bootstrap, inference, timing, cancel):
     return score_game(job, worker.collect(job['expected'], core, verifier=ArenaTurns(job)), inference['budget'])
 
 
-def summarize(games, entries, seed):
+def fit_arena_pl(games, entries, config):
+    import numpy as np
+
+    from brass_ai.recovery.plackett_luce import fit_encoded
+
+    model_indices = {entry['model_id']: index for index, entry in enumerate(entries)}
+    seat_orders = tuple(permutations(range(4)))
+    ordered_models, ordered_seats, weights = [], [], []
+    for game in sorted(games, key=lambda game: game['job_id']):
+        ranks = tuple(seat['rank'] for seat in game['seats'])
+        ranked = tuple(sorted(ranks))
+        orders = [order for order in seat_orders if tuple(ranks[seat] for seat in order) == ranked]
+        models = [model_indices[model_id] for model_id in game['model_ids']]
+        # A tied game carries one game's weight across all compatible orders.
+        ordered_models.extend(tuple(models[seat] for seat in order) for order in orders)
+        ordered_seats.extend(orders)
+        weights.extend([1. / len(orders)] * len(orders))
+    theta, _, _ = fit_encoded(np.asarray(ordered_models), np.asarray(ordered_seats),
+                             len(entries), config, weights=weights)
+    points = {entry['agent']: float(value * config['elo_scale']) for entry, value in zip(entries, theta, strict=True)}
+    return dict(baseline=entries[0]['agent'], points=points)
+
+
+def summarize(games, entries, seed, rating_config):
     import numpy as np
 
     ids = [entry['model_id'] for entry in entries]
@@ -322,12 +360,26 @@ def summarize(games, entries, seed):
             batch[:] = setup_wins[choices].mean(axis=1)
         bounds = dict(zip(ids, np.quantile(draws, (.025, .975), axis=0).T.tolist(), strict=True))
 
+    # The terminal result uses competition ranks, so a shared last place can have rank 3.
+    last_ranks = [max(seat['rank'] for seat in game.values()) for game in by_game]
     rows, outranks = [], {}
     for entry in entries:
         model = entry['model_id']
         seats = [game[model] for game in by_game]
+        margins = [seat['vp'] - max(opponent['vp'] for other, opponent in game.items() if other != model)
+                   for game, seat in zip(by_game, seats, strict=True)]
+        win_leads = [margin for seat, margin in zip(seats, margins, strict=True) if seat['utility'] > 0]
+        loss_gaps = [-margin for seat, margin in zip(seats, margins, strict=True) if seat['utility'] == 0]
+        seat_win_shares = [mean(seat['utility'] for seat in seats if seat['seat'] == position)
+                           for position in range(4)]
         rows.append(dict(checkpoint=entry, win_share=mean(wins[model]), win_share_ci95=bounds.get(model),
-                         mean_vp=mean(seat['vp'] for seat in seats), mean_rank=mean(seat['rank'] for seat in seats)))
+                         mean_vp=mean(seat['vp'] for seat in seats), mean_rank=mean(seat['rank'] for seat in seats),
+                         top_two_rate=mean(seat['rank'] <= 2 for seat in seats),
+                         last_place_rate=mean(seat['rank'] == last
+                                              for seat, last in zip(seats, last_ranks, strict=True)),
+                         mean_win_vp_lead=mean(win_leads) if win_leads else None,
+                         mean_loss_vp_gap=mean(loss_gaps) if loss_gaps else None,
+                         seat_win_shares=seat_win_shares))
         outranks[entry['agent']] = {
             other['agent']: mean(.5 if seat['rank'] == game[other['model_id']]['rank']
                                  else float(seat['rank'] < game[other['model_id']]['rank'])
@@ -342,6 +394,7 @@ def summarize(games, entries, seed):
         gap = draws[:, first] - np.delete(draws, first, axis=1).max(axis=1)
         lead_interval = np.quantile(gap, (.025, .975)).tolist()
     return dict(games=len(games), setup_seeds=len(groups), standings=rows, pairwise_outrank=outranks,
+                arena_pl=fit_arena_pl(games, entries, rating_config),
                 point_leader=leader, leader_vs_best_other_win_share_ci95=lead_interval,
                 winner=leader if lead_interval is not None and lead_interval[0] > 0 else None,
                 interval_method='10,000 bootstrap resamples of four-seat setup groups' if draws is not None else None)
@@ -422,19 +475,53 @@ def run_games(args, state, models, entries, reward, selection):
                     for task in futures:
                         task.cancel()
                     raise
-        report.update(summarize(games, entries, args.seed), status='complete')
+        report.update(summarize(games, entries, args.seed, state['ratings']['config']), status='complete')
     except BaseException as error:
         report.update(error=str(error), games=len(games))
         raise
     finally:
         write_json(output / 'report.json', dict(report, wall_seconds=monotonic() - began))
 
-    print('Checkpoint                     Win share (95% CI)   Mean VP   Mean rank')
-    for row in report['standings']:
+    print_results(report, output)
+
+
+def format_score(value):
+    return f'{value:.2f}' if value is not None else 'n/a'
+
+
+def print_results(report, output):
+    rows = report['standings']
+    print(f"\n{'Checkpoint':<26} {'Win share (95% CI)':<25} {'Mean VP':>7} {'Mean rank':>9}"
+          f" {'Top 2':>7} {'Last':>7} {'Win VP lead':>11} {'Loss VP gap':>11}")
+    for row in rows:
         interval = row['win_share_ci95']
         confidence = f'[{interval[0]:.1%}, {interval[1]:.1%}]' if interval is not None else '-'
-        print(f"{row['checkpoint']['agent']:<26} {row['win_share']:>7.1%} {confidence:<16}"
-              f" {row['mean_vp']:>7.2f}   {row['mean_rank']:>9.3f}")
+        win_share = f"{row['win_share']:.1%} {confidence}"
+        print(f"{row['checkpoint']['agent']:<26} {win_share:<25} {row['mean_vp']:>7.2f} {row['mean_rank']:>9.3f}"
+              f" {row['top_two_rate']:>7.1%} {row['last_place_rate']:>7.1%}"
+              f" {format_score(row['mean_win_vp_lead']):>11} {format_score(row['mean_loss_vp_gap']):>11}")
+
+    agents = [row['checkpoint']['agent'] for row in rows]
+    labels = [f"g{row['checkpoint']['generation']}" for row in rows]
+    print('\nPairwise outrank rate by opponent (ties count as half)')
+    print(f"{'Checkpoint':<26}" + ''.join(f'{label:>9}' for label in labels))
+    for agent in agents:
+        rates = report['pairwise_outrank'][agent]
+        cells = [f'{rates[opponent]:.1%}' if opponent != agent else '-' for opponent in agents]
+        print(f'{agent:<26}' + ''.join(f'{cell:>9}' for cell in cells))
+
+    selection = report['selection']
+    arena = report['arena_pl']
+    training_slot = selection['pl_generation']
+    training_label = f'Train PL g{training_slot}' if training_slot is not None else 'Train PL'
+    print(f"\nWin share by seat and PL (arena baseline {arena['baseline']} = 0)")
+    print(f"{'Checkpoint':<26} {'Seat 0':>8} {'Seat 1':>8} {'Seat 2':>8} {'Seat 3':>8}"
+          f" {'Arena PL':>10} {training_label:>15}")
+    for row, agent in zip(rows, agents, strict=True):
+        seats = ' '.join(f'{share:>8.1%}' for share in row['seat_win_shares'])
+        print(f"{agent:<26} {seats} {format_score(arena['points'][agent]):>10}"
+              f" {format_score(selection['pl_points'][agent]):>15}")
+
     winner = report['winner'] or 'inconclusive'
     print(f"Point leader: {report['point_leader']} | Win-share result: {winner}")
     print(f'Report: {output / "report.json"}', flush=True)
@@ -442,7 +529,9 @@ def run_games(args, state, models, entries, reward, selection):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', default=RUN, help='Run containing the g7450/g7570 receipts and committed PL ratings')
+    parser.add_argument('--run', default=RUN, help='Run containing the checkpoint receipts and committed PL ratings')
+    parser.add_argument('--recent-top-pl', action='store_true',
+                        help=f'Use g7450 and g7570 plus the two highest-PL opponents in the last {RECENT_ITERATIONS} iterations')
     parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
     parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
     parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
@@ -462,15 +551,19 @@ def main():
 
     torch.set_num_threads(1)
     try:
+        from brass_ai.recovery.plackett_luce import check_dependencies
+
         path = project_path(ROOT, args.run) / 'state.json'
         state = read_json(path)
-        agents, selection = select_agents(state)
-        print(f"PL g{selection['pl_generation']} | opponent window g{selection['first_generation']}"
-              f"–g{selection['last_generation']}", flush=True)
+        agents, selection = select_agents(state, recent_top_pl=args.recent_top_pl)
+        check_dependencies()
+        if args.recent_top_pl:
+            print(f"Recent PL g{selection['pl_generation']} | opponent window g{selection['first_generation']}"
+                  f"–g{selection['last_generation']}", flush=True)
+        else:
+            print('Fixed checkpoint lineup', flush=True)
         for agent in agents:
-            points = selection['pl_points'][agent]
-            score = f'{points:.2f}' if points is not None else 'n/a'
-            print(f'  {agent}  PL {score}', flush=True)
+            print(f"  {agent}  Training PL {format_score(selection['pl_points'][agent])}", flush=True)
         located = locate_checkpoints(state, agents)
         models, entries = zip(*(load_model(path, receipt) for path, receipt in located), strict=True)
         require(len({entry['model_id'] for entry in entries}) == len(agents), 'Expected four distinct checkpoints')
