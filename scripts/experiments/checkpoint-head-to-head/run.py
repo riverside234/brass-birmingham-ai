@@ -292,7 +292,7 @@ def summarize(games, entries, seed):
                 interval_method='10,000 bootstrap resamples of full six-game setup groups' if interval is not None else None)
 
 
-def run_games(args, state, models, entries, reward, *, budget=BUDGET):
+def run_games(args, state, models, entries, reward, *, budget=BUDGET, summarize_results=summarize, result_printer=None):
     from brass_ai.rust_backend import lab_cpu_models, lab_cpu_runtime, lab_teacher
     from brass_ai.rust_backend.lab_paths import runtime_path
     from brass_ai.rust_backend.lab_shadow import teacher_build
@@ -367,12 +367,16 @@ def run_games(args, state, models, entries, reward, *, budget=BUDGET):
                     for task in futures:
                         task.cancel()
                     raise
-        report.update(summarize(games, entries, args.seed), status='complete')
+        report.update(summarize_results(games, entries, args.seed), status='complete')
     except BaseException as error:
         report.update(error=str(error), games=len(games))
         raise
     finally:
         write_json(output / 'report.json', dict(report, wall_seconds=monotonic() - began))
+
+    if result_printer is not None:
+        result_printer(report, output)
+        return report
 
     width = max(10, *(len(label) for label in labels))
     print(f"Side  {'Checkpoint':<{width}}   Win share   Mean VP   Mean rank   Top two   Fourth")
