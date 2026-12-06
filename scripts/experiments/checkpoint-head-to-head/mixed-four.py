@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play g7570 and the three highest-PL checkpoints from the last 550 iterations."""
+"""Play g7450, g7570 and the two highest-PL checkpoints from the last 550 iterations."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -28,7 +28,7 @@ RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
 FORMAT = 'brass-four-checkpoint-arena/1.0.0'
 SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
-ANCHOR_AGENT = 'generation-007570'
+ANCHOR_AGENTS = ('generation-007450', 'generation-007570')
 RECENT_ITERATIONS = 550
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
@@ -45,7 +45,7 @@ def select_agents(state):
     start = max(1, end - RECENT_ITERATIONS + 1)
     ranked = []
     for name, agent in ratings['agents'].items():
-        if name == ANCHOR_AGENT or agent['kind'] != 'model' or agent.get('reference_role'):
+        if name in ANCHOR_AGENTS or agent['kind'] != 'model' or agent.get('reference_role'):
             continue
         checkpoint = agent['checkpoint']
         generation = checkpoint['generation']
@@ -53,10 +53,13 @@ def select_agents(state):
         if start <= generation <= end and points is not None and math.isfinite(points):
             ranked.append((points, generation, name, checkpoint['model_id']))
 
-    anchor = ratings['agents'].get(ANCHOR_AGENT, {}).get('checkpoint')
-    anchor = anchor or ratings.get('retired_agents', {}).get(ANCHOR_AGENT, {})
-    seen = {anchor.get('model_id')}
-    agents = [ANCHOR_AGENT]
+    seen = set()
+    for name in ANCHOR_AGENTS:
+        checkpoint = (ratings['agents'].get(name, {}).get('checkpoint')
+                      or ratings.get('retired_agents', {}).get(name, {}))
+        if checkpoint.get('model_id'):
+            seen.add(checkpoint['model_id'])
+    agents = list(ANCHOR_AGENTS)
     for _, _, name, model_id in sorted(ranked, reverse=True):
         if model_id in seen:
             continue
@@ -64,10 +67,34 @@ def select_agents(state):
         seen.add(model_id)
         if len(agents) == 4:
             break
-    require(len(agents) == 4, f'Need three distinct PL-rated opponents from g{start}–g{end}; found {len(agents) - 1}')
-    return agents, dict(anchor=ANCHOR_AGENT, first_generation=start, last_generation=end,
+    require(len(agents) == 4,
+            f'Need two distinct PL-rated opponents from g{start}–g{end}; found {len(agents) - len(ANCHOR_AGENTS)}')
+    return agents, dict(anchors=list(ANCHOR_AGENTS), first_generation=start, last_generation=end,
                         pl_generation=report['generation'], pl_report=receipt,
                         pl_points={name: scores.get(name, {}).get('points') for name in agents})
+
+
+def exported_anchor(agent, generation, model_id):
+    """Read an exact test_nn export even after its rating or pool entry retires."""
+    directory = ROOT / 'test_nn'
+    pointer_path = directory / f'{agent}.json'
+    if not pointer_path.is_file():
+        return None
+    pointer = read_json(pointer_path)
+    if (pointer.get('selection'), pointer.get('generation'), pointer.get('model_id')) != (agent, generation, model_id):
+        return None
+    bundle = project_path(ROOT, pointer['bundle'], base=directory)
+    manifest_path = bundle / 'manifest.json'
+    require(sha(manifest_path) == pointer['manifest_sha256'], f'Export manifest changed: {manifest_path}')
+    manifest = read_json(manifest_path)
+    checksum = manifest['checkpoint']['sha256']
+    require(checksum == pointer['checkpoint_sha256'], f'Export checkpoint differs: {manifest_path}')
+    path = project_path(ROOT, manifest['checkpoint']['path'], base=bundle)
+    if not path.is_file() and len(manifest['parts']) == 1:
+        path = project_path(ROOT, manifest['parts'][0]['path'], base=bundle)
+    if path.is_file():
+        return path, dict(generation=generation, model_id=model_id, sha256=checksum)
+    return None
 
 
 def locate_checkpoints(state, agents):
@@ -81,6 +108,9 @@ def locate_checkpoints(state, agents):
         retired = ratings.get('retired_agents', {}).get(agent, {})
         model_id = rated.get('model_id') or retired.get('model_id')
         candidates = [rated, pool.get(model_id, {})]
+        if agent in ANCHOR_AGENTS:
+            candidates.extend(entry for entry in state.get('history', [])
+                              if entry['generation'] == generation and entry['model_id'] == model_id)
         for entry in candidates:
             if not entry.get('path') or (rated and entry['sha256'] != rated['sha256']):
                 continue
@@ -90,6 +120,10 @@ def locate_checkpoints(state, agents):
                 located.append((path, dict(entry, generation=generation)))
                 break
         else:
+            exported = exported_anchor(agent, generation, model_id) if agent in ANCHOR_AGENTS else None
+            if exported is not None and (not rated or exported[1]['sha256'] == rated['sha256']):
+                located.append(exported)
+                continue
             paths = ', '.join(dict.fromkeys(row['path'] for row in candidates if row.get('path')))
             missing.append(f"{agent}: {paths or 'no checkpoint path registered'}")
     if missing:
@@ -408,7 +442,7 @@ def run_games(args, state, models, entries, reward, selection):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run', default=RUN, help='Run containing g7570 and the latest committed PL ratings')
+    parser.add_argument('--run', default=RUN, help='Run containing the g7450/g7570 receipts and committed PL ratings')
     parser.add_argument('--games', type=int, default=120, help='Positive multiple of four (default: 120)')
     parser.add_argument('--c-scale', type=float, default=DEFAULT_C_SCALE, help='Positive search C_scale (default: 0.6)')
     parser.add_argument('--workers', type=int, default=16, help='Concurrent games (default: 16)')
