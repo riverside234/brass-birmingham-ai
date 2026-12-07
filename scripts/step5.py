@@ -40,6 +40,15 @@ def main():
     # (a blocked worker join) writes its thread stacks and is ended, so it never keeps its GPU memory.
     from brass_ai.step5.exit_guard import guarded
     guarded(run)
+    # g9114: a command that returned leaves no frozen heap to the interpreter's shutdown, which never frees frozen
+    # cycles (onnxsim's nanobind types then reported "leaked"). Not after an exception or a stop: guarded re-raises.
+    from brass_ai.recovery.collection_gc import thaw
+    thawed = thaw()
+    if thawed is not None:
+        freed = thawed['unreachable']
+        print(f'Exit: the iteration GC policy was still in force; unfroze {thawed["frozen_objects"]} objects and one '
+              f'full pass freed {"an unknown number of" if freed is None else freed} cyclic objects in '
+              f'{thawed["seconds"]:.1f} s', flush=True)
 
 
 if __name__ == '__main__':

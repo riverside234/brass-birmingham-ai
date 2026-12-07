@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "bffe1afffbc9a6e3293f14fecdc25b84ece17c07230351047e8a82a248d7921d",
+  "execution_implementation": "f9567fd60032e1af9a868aba14ab7afe2dd588bf6866421f15beaae8140dee06",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "8c5b3e80310c669f55d83f5e40dafa4fb27dd79d8289e25b73b34d05545eff28"
+      "after": "912a8dc0d87f4c35b47d89445511b0c7a7de6423aafc70e128d87a89e1747b8c"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -1043,6 +1043,14 @@
     "tests/Recovery/test_g8994_revision.py": {
       "before": null,
       "after": "65ee7ab00137533c41d0162f4f5d15427044da0b4675e4d2c9f7566cdf179903"
+    },
+    "scripts/step5.py": {
+      "before": "1438cdb8d629cce7b1a46b47ca0d7b016c12436a9117abb660e333553c1200cd",
+      "after": "f73064531312bffc2b467143f91d65a862e9bb81f4acfa88d95fb3dce24aed64"
+    },
+    "tests/Recovery/test_exit_thaw_g9114.py": {
+      "before": null,
+      "after": "c4b02034ac80d8c75c1fcda87aa09f9810d02298e75a4f494abbbc365ddad2e3"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1573,6 +1581,11 @@
       "implementation": "4dd1f5b90478e3f3a9f6039b301c211991f4e85d3fa406d79a11174daf51bb8e",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "786760d6d4d8abc85696420064abf237a8fa9178a22d066b6b108eddcb9d7f5a"
+    },
+    {
+      "implementation": "bffe1afffbc9a6e3293f14fecdc25b84ece17c07230351047e8a82a248d7921d",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "184ab183828b26f5c9fb1187464c7d527c3c92d40aae74967914b278b9d5114f"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2126,6 +2139,10 @@
   },
   "g8994_revision": {
     "scope": "--readmit-top3-entropy-00064 (scripts/continue-rust-g6190.py, once at a committed generation after the g8564 revision) adopts training_revision_g8994 (block g8994_revision): the history pool's strength route (pool_distinctness.finish, via quality_pool.finish from league with training_revision_g8994.readmit_evicted) no longer refuses a PL top-3 checkpoint evicted before (its row keeps evicted_before=True); and the PPO entropy weight of every group .0008 -> .00064 from the generation after the adoption, as a second step of entropy_schedule's coefficient_change (new 2.0.0 list of steps; restore() appends a step only prospectively after the completed anneal and keeps the earlier steps). config.py validates the block after the g8564 revision; lab_shadow_config peels it innermost and adopts it once (training_revision_g8994.project). --gpu-memory-cap-gib (step5 train, per call, default none) caps the trainer's reserved GPU memory (gpu_memory.set_cap: torch.cuda.set_per_process_memory_fraction, floor 8 GiB); DeviceRows and teacher StagedRows are staged only with room under the cap, and the free-memory-sized caches read gpu_memory.free_bytes. Without the cap nothing changes. No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g9114_exit_thaw": {
+    "scope": "Code-only, no recipe or config change. The iteration GC policy (collection_gc) keeps the heap frozen between full passes, and since g7972 a call usually ends between two (the g8994 call ended 15 iterations after its last pass); CPython's shutdown never collects frozen objects, so onnxsim's nanobind extension printed 'nanobind: leaked 1 instances! leaked 4 types! ...' after the trainer's summary. collection_gc.thaw() settles a policy still in force, unfreezes the heap and runs one timed full pass; scripts/step5.py calls it after the command returned (not after an exception or a stop) and prints one 'Exit:' line. Training, replay and reports unchanged. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }
