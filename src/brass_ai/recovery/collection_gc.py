@@ -67,6 +67,13 @@ finish(device_bytes=)) runs the pass at once, so a new cycle source cannot pile 
 reference counting now frees moved from the pass to the iteration's final diagnostics (0.76 -> 2.93 s, every
 iteration); Deferred frees them during the next collection, while the main thread waits.
 
+g9114: the policy keeps the heap frozen between full passes, and since g7972 a call usually ends between two: the
+120-iteration g8994 call ended 15 iterations after its last pass. CPython's shutdown never collects the permanent
+generation, so every object still in a cycle at exit outlived the interpreter. onnxsim's nanobind extension (imported by
+every CPU-bundle export) checks at exit that its types and instances were freed, and printed "nanobind: leaked 1
+instances! leaked 4 types! ..." after the trainer's summary. thaw(), called once the command has returned
+(scripts/step5.py), settles the policy, unfreezes the heap and runs one timed full pass, so the shutdown frees the rest.
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
@@ -283,6 +290,21 @@ def settle():
     window._detach(); window.active = window.tail = False
     gc.set_threshold(*thresholds); gc.unfreeze(); gc.enable()
     return True
+
+
+def thaw():
+    """g9114: the command returned; undo a policy still in force and unfreeze the heap before the interpreter exits.
+
+    CPython's shutdown never collects frozen objects (gc.freeze), so a cycle the policy froze outlived the interpreter,
+    and a nanobind extension (onnxsim) reported its types and instances as leaked. Not for an exception or a stop: the
+    traceback still holds the training state, and a pass over it would delay the exit.
+    Returns None when no policy was in force (the last iteration ran its pass, or none ran), else frozen_objects
+    (alive in the permanent generation before the thaw), unreachable (cyclic objects the pass freed; None if another
+    thread kept the collector busy) and seconds (the pass)."""
+    frozen = gc.get_freeze_count()
+    if not settle(): return None
+    began = time.perf_counter(); unreachable, _ = _full_pass()
+    return dict(frozen_objects=frozen, unreachable=unreachable, seconds=time.perf_counter() - began)
 
 
 class Window:
