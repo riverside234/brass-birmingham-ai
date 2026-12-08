@@ -107,7 +107,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
             teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False,
-            readmit_top3_entropy_00064=False):
+            readmit_top3_entropy_00064=False,entropy_0005=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -319,6 +319,11 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             # The history pool's strength route readmits evicted top-3 checkpoints, and the PPO entropy weight .0008 ->
             # .00064 from the next generation; the committed entropy schedule takes the new step at this resume.
             config=g8994.configure(config,state)
+        from brass_ai.recovery import training_revision_g9403 as g9403
+        if entropy_0005:
+            # The PPO entropy weight .00064 -> .0005 from the next generation; the committed entropy schedule takes the
+            # third step at this resume.
+            config=g9403.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -489,6 +494,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g8564.tag(config)+'-share');stages.append(prefix)
         if g8994.applied(config):
             prefix=prefix.replace('-share', '-'+g8994.tag(config)+'-share');stages.append(prefix)
+        if g9403.applied(config):
+            prefix=prefix.replace('-share', '-'+g9403.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -672,6 +679,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_floor_1875',False):kwargs['ppg_floor_1875']=True
         if getattr(args,'ppg_clip_30_entropy_0008',False):kwargs['ppg_clip_30_entropy_0008']=True
         if getattr(args,'readmit_top3_entropy_00064',False):kwargs['readmit_top3_entropy_00064']=True
+        if getattr(args,'entropy_0005',False):kwargs['entropy_0005']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -976,6 +984,12 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                   f"checkpoint even if it was evicted before (half-threshold distinctness and eviction rule unchanged); "
                   f"PPO entropy weight {r['entropy_weight']:g} in every group (was .0008) from the iteration that "
                   f"commits g{r['from_generation']+1}.",flush=True)
+        from brass_ai.recovery import training_revision_g9403 as g9403
+        if g9403.applied(options):
+            report['g9403_revision']=g9403.summary(options)
+            r=report['g9403_revision']
+            print(f"g9403 revision (from g{r['from_generation']}): PPO entropy weight {r['entropy_weight']:g} in every "
+                  f"group (was .00064) from the iteration that commits g{r['from_generation']+1}.",flush=True)
         cap=getattr(args,'gpu_memory_cap_gib',None)
         report['gpu_memory_cap_gib']=cap
         if cap is not None:
