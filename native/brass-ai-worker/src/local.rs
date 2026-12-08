@@ -662,6 +662,7 @@ mod industry_focus_tests {
             max_candidate_cells: 8192,
             flush_us: 2000,
             distinct_roots: true,
+            untimed: false,
         };
         assert!(validate_batch(shipped).is_ok());
         assert!(validate_batch(BatchPolicy::default()).is_ok());

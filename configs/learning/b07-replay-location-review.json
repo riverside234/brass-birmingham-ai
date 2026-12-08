@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "f9567fd60032e1af9a868aba14ab7afe2dd588bf6866421f15beaae8140dee06",
+  "execution_implementation": "22992b3855d73619c4725f89395f56a4fcc85e3297b0f7764be1fe9985c4b05f",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -350,7 +350,7 @@
     },
     "src/brass_ai/rust_backend/lab_cpu_overlay.py": {
       "before": "e7fa0229a185321c91a6dfbb9c513ae50800ac201544e9e0c12812fff204ef21",
-      "after": "5ed42dde04d91200679aeae337b5067f38807f5b30253919816e73da67683547"
+      "after": "48cf946ed3431748adb41f782ac0fd31c86ef7916a3d9519bbf8511ad031018b"
     },
     "src/brass_ai/rust_backend/lab_cpu_runtime.py": {
       "before": "71895897093679de776ad5a98a245f6dfca69a8ea7a0035ec7a310f0adb343c4",
@@ -1586,6 +1586,11 @@
       "implementation": "bffe1afffbc9a6e3293f14fecdc25b84ece17c07230351047e8a82a248d7921d",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "184ab183828b26f5c9fb1187464c7d527c3c92d40aae74967914b278b9d5114f"
+    },
+    {
+      "implementation": "f9567fd60032e1af9a868aba14ab7afe2dd588bf6866421f15beaae8140dee06",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "2e81e96381e5fec43603f1aa977629fd6121d200b737204221ea5e4067d1285a"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2143,6 +2148,10 @@
   },
   "g9114_exit_thaw": {
     "scope": "Code-only, no recipe or config change. The iteration GC policy (collection_gc) keeps the heap frozen between full passes, and since g7972 a call usually ends between two (the g8994 call ended 15 iterations after its last pass); CPython's shutdown never collects frozen objects, so onnxsim's nanobind extension printed 'nanobind: leaked 1 instances! leaked 4 types! ...' after the trainer's summary. collection_gc.thaw() settles a policy still in force, unfreezes the heap and runs one timed full pass; scripts/step5.py calls it after the command returned (not after an exception or a stop) and prints one 'Exit:' line. Training, replay and reports unchanged. No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g9385_teacher_waves": {
+    "scope": "Code-only, no recipe or config change; CPU teacher only (ai-research/G9385_TEACHER_WAVES.md). A fixed-count CPU teacher search scores its leaves in root-distinct waves of up to four, in one ONNX forward per wave (cpu_eval.teacher_wave_*: padded to the widest leaf, padded candidates masked and checked to be -inf). The waves come from the shared core's cooperative scheduler (evaluation.rs, search/session/clock.rs and cooperative.rs join lab_cpu_overlay.TEACHER_CORE_FILES; TEACHER_CORE_PATCHES add the root-distinct rule to the teacher's halving.rs and a session batch policy to its session/mod.rs, set by the CPU teacher after enable_teacher_exports). Waves are untimed (BatchPolicy.untimed: closed only by count, the root-distinct rule or the budget), so a table forms the same waves under any load and repeats exactly. The search equals the one-at-a-time search apart from batched-forward rounding (roots and one-leaf waves keep the singleton forward, so the label root logits checked against the GPU are unchanged). The teacher receipt adds forward_calls. The overlay fingerprint changes, so the next continuation rebuilds the CPU teacher once (ensure_cpu). The GPU binaries, the ordinary collector and the replay are unchanged.",
     "qualified_implementation_unchanged": true
   }
 }

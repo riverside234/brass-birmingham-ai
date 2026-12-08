@@ -282,6 +282,7 @@ fn fixed_wave_interleaving_is_repeatable_and_deduplicates_expansions() {
         flush_us: 2000,
         max_candidate_cells: 32768,
         distinct_roots: false,
+        untimed: false,
     };
     let run = || {
         let (mut s, r) = prepared(config.clone());
@@ -361,6 +362,7 @@ fn root_distinct_waves_equal_the_one_at_a_time_search() {
             flush_us: 2000,
             max_candidate_cells: 32768,
             distinct_roots: true,
+            untimed: false,
         });
         assert_eq!(one.completed, simulations);
         assert_eq!(batched.completed, simulations);
@@ -377,6 +379,66 @@ fn root_distinct_waves_equal_the_one_at_a_time_search() {
             assert_eq!(a.unwrap(), b.unwrap());
         }
     }
+}
+/// A clock that moves 0.7 ms at every read, like a loaded machine: a 2 ms wave
+/// timer closes waves after a few traversals.
+#[derive(Default)]
+struct Ticking(AtomicU64);
+impl Clock for Ticking {
+    fn now_ns(&self) -> u64 {
+        self.0.fetch_add(700_000, Ordering::Relaxed)
+    }
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+#[test]
+fn untimed_waves_repeat_whatever_the_clock_and_equal_the_one_at_a_time_search() {
+    let config = Config {
+        simulations: 96,
+        k: 8,
+        ..Default::default()
+    };
+    let run = |policy: BatchPolicy, ticking: bool| {
+        let (mut s, r) = prepared(config.clone());
+        let (fixed, moving) = (Fake::default(), Ticking::default());
+        if ticking {
+            s.decide_cooperative(&identity(), 1, input(), 40_000_000_000, Mode::Count, &moving, &mut Varied, None, &r, policy)
+        } else {
+            s.decide_cooperative(&identity(), 1, input(), 40_000_000_000, Mode::Count, &fixed, &mut Varied, None, &r, policy)
+        }
+        .unwrap()
+    };
+    let untimed = BatchPolicy {
+        cap: 4,
+        pending_limit: 4,
+        flush_us: 0,
+        max_candidate_cells: 8192,
+        distinct_roots: true,
+        untimed: true,
+    };
+    let timed = BatchPolicy { flush_us: 2000, untimed: false, ..untimed };
+    let one = run(BatchPolicy::default(), false);
+    let still = run(untimed, false);
+    let loaded = run(untimed, true);
+    let cut = run(timed, true);
+    for out in [&still, &loaded] {
+        assert_eq!(out.completed, 96);
+        assert_eq!(out.schedule.expansion_followers, 0);
+        assert_eq!(one.gumbels, out.gumbels);
+        assert_eq!(one.action_ids, out.action_ids);
+        assert_eq!(serde_json::to_value(&one.snapshot).unwrap(), serde_json::to_value(&out.snapshot).unwrap());
+        assert_eq!(serde_json::to_value(&one.actions).unwrap(), serde_json::to_value(&out.actions).unwrap());
+    }
+    // The same waves under either clock; the 2 ms timer would have split them.
+    assert_eq!((still.schedule.waves, still.schedule.max_pending), (loaded.schedule.waves, loaded.schedule.max_pending));
+    assert_eq!(still.schedule.max_pending, 4);
+    assert!(cut.schedule.waves > loaded.schedule.waves);
+    // An untimed policy needs root-distinct waves and no timer.
+    let check = |p: BatchPolicy| brass_ai_core::search::session::cooperative::validate_policy(p).is_ok();
+    assert!(check(untimed));
+    assert!(!check(BatchPolicy { flush_us: 2000, ..untimed }));
+    assert!(!check(BatchPolicy { distinct_roots: false, ..untimed }));
 }
 #[test]
 fn peek_names_the_next_reservation() {
@@ -425,6 +487,7 @@ fn late_batch_has_no_counts_no_plan_support_and_no_reservation_leak() {
                 flush_us: 2000,
                 max_candidate_cells: 32768,
                 distinct_roots: false,
+                untimed: false,
             },
         )
         .unwrap();

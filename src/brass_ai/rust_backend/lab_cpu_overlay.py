@@ -22,8 +22,73 @@ TEACHER_CORE_FILES = tuple('brass-ai-core/src/' + name for name in
                             'search/brass.rs', 'search/reward.rs',
                             'state/dto.rs', 'state/catalog.rs', 'state/belief.rs', 'state/chance.rs',
                             'state/initial.rs', 'state/phases.rs', 'state/simulation.rs', 'state/indexes.rs',
-                            'features/mod.rs', 'features/board.rs', 'features/derived.rs'))
+                            'features/mod.rs', 'features/board.rs', 'features/derived.rs',
+                            # g9385 teacher waves (ai-research/G9385_TEACHER_WAVES.md): the batch policy, the wave
+                            # admission and the cooperative scheduler, which the teacher's copies lacked only in these.
+                            'evaluation.rs', 'search/session/clock.rs', 'search/session/cooperative.rs'))
 REWARD_FILE = 'brass-ai-core/src/search/reward.rs'
+# g9385: exact patches on the teacher's own halving.rs and session/mod.rs, which carry the teacher and cotton
+# overlays: the root-distinct wave rule (halving.rs, as in native/), and a session batch policy that sends a
+# fixed-count teacher search through cooperative::run with its own root and draws.
+TEACHER_CORE_PATCHES = {
+    'brass-ai-core/src/search/halving.rs': (
+        ('    /// FIFO reservations, round-robin launches, barrier before elimination.\n'
+         '    pub fn reserve(&mut self) -> Result<Option<usize>> {\n'
+         '        let issued = self.issued.len() as u64;\n',
+         '    /// The edge the next `reserve` would issue, without issuing it.\n'
+         '    pub fn peek(&self) -> Option<usize> {\n'
+         '        let issued = self.issued.len() as u64;\n'),
+        ('        if issued >= remaining {\n'
+         '            return Ok(None);\n'
+         '        }\n'
+         '        let edge = self.survivors[(self.round_done + issued) as usize % self.survivors.len()];\n'
+         '        self.issued.push_back(edge);\n'
+         '        Ok(Some(edge))\n'
+         '    }\n',
+         '        if issued >= remaining {\n'
+         '            return None;\n'
+         '        }\n'
+         '        Some(self.survivors[(self.round_done + issued) as usize % self.survivors.len()])\n'
+         '    }\n'
+         '    /// Whether the next reservation repeats an edge still pending (issued, not\n'
+         '    /// yet completed): the root-distinct wave rule.\n'
+         '    pub fn next_is_pending(&self) -> bool {\n'
+         '        self.peek().is_some_and(|next| self.issued.contains(&next))\n'
+         '    }\n'
+         '    /// FIFO reservations, round-robin launches, barrier before elimination.\n'
+         '    pub fn reserve(&mut self) -> Result<Option<usize>> {\n'
+         '        let Some(edge) = self.peek() else {\n'
+         '            return Ok(None);\n'
+         '        };\n'
+         '        self.issued.push_back(edge);\n'
+         '        Ok(Some(edge))\n'
+         '    }\n'),
+    ),
+    'brass-ai-core/src/search/session/mod.rs': (
+        ('    teacher: Option<teacher::Exports>,\n',
+         '    teacher: Option<teacher::Exports>,\n'
+         '    batch: Option<crate::evaluation::BatchPolicy>,\n'),
+        ('            teacher: None,\n            cotton: None,\n',
+         '            teacher: None,\n            cotton: None,\n            batch: None,\n'),
+        ('    pub fn take_teacher_export(&mut self) -> Option<teacher::Evidence> {\n'
+         '        self.teacher.as_mut().and_then(|t| t.current.take())\n'
+         '    }\n',
+         '    pub fn take_teacher_export(&mut self) -> Option<teacher::Evidence> {\n'
+         '        self.teacher.as_mut().and_then(|t| t.current.take())\n'
+         '    }\n'
+         '    /// g9385 CPU teacher waves: this session\'s searches run through cooperative::run\n'
+         '    /// with their own root evaluation and draws, scoring root-distinct leaves together.\n'
+         '    pub fn set_teacher_batch(&mut self, policy: crate::evaluation::BatchPolicy) -> Result<()> {\n'
+         '        check(self.request == 0 && self.teacher.is_some(), "teacher batch admission")?;\n'
+         '        cooperative::validate_policy(policy)?;\n'
+         '        check(policy.distinct_roots && policy.untimed, "teacher waves must be root-distinct and untimed")?;\n'
+         '        self.batch = Some(policy);\n'
+         '        Ok(())\n'
+         '    }\n'),
+        ('            if let Some((_, policy)) = cooperative {\n',
+         '            if let Some(policy) = cooperative.map(|(_, p)| p).or(self.batch) {\n'),
+    ),
+}
 
 PATCHES = {
     'Cargo.toml': (
@@ -321,6 +386,54 @@ PATCHES = {
         ('"input_bytes":peer.bytes,"elapsed_ns":clock.now_ns(),"root_value_sources":root_value_sources},',
          '"input_bytes":peer.bytes,"elapsed_ns":clock.now_ns(),"root_value_sources":root_value_sources,\n'
          '            "cpu_inference":crate::cpu_eval::teacher_receipt()},'),
+        # g9385 teacher waves: a CPU count search scores each root-distinct wave's leaves in one forward
+        # (cpu_eval::teacher_wave_*). Each leaf is encoded as evaluate_inner encodes it; roots stay singletons.
+        ('    fn evaluate_inner(&mut self, info: &Info<Key, String>) -> Result<Statistics> {\n',
+         '    fn evaluate_wave(&mut self, infos: &[&Info<Key, String>]) -> Result<Vec<Statistics>> {\n'
+         '        if infos.len() < 2 || !crate::cpu_eval::teacher_enabled() {\n'
+         '            return infos.iter().map(|info| self.evaluate_inner(info)).collect();\n'
+         '        }\n'
+         '        check(self.clock.now_ns() < self.deadline, "evaluation deadline")?;\n'
+         '        let width = infos.iter().map(|info| info.actions.len()).max().unwrap_or(0);\n'
+         '        crate::cpu_eval::teacher_wave_start(width, infos.len())?;\n'
+         '        for info in infos {\n'
+         '            self.sequence += 1;\n'
+         '            let start = Instant::now();\n'
+         '            let view = info.key.information.observation.view.as_ref().ok_or("missing permitted view")?;\n'
+         '            self.encoder.encode(view, &info.key.choices, &info.key.context, &mut || Ok(()))?;\n'
+         '            let tensors = self.encoder.tensors().ok_or("missing tensors")?;\n'
+         '            check(tensors.legal_mask.len() == info.actions.len(), "CPU wave legal width")?;\n'
+         '            crate::cpu_eval::teacher_wave_push(tensors)?;\n'
+         '            self.encoding_ns += start.elapsed().as_nanos() as u64;\n'
+         '        }\n'
+         '        let began = Instant::now();\n'
+         '        let replies = crate::cpu_eval::teacher_wave_evaluate(self.search_value.as_ref())?;\n'
+         '        self.wait_ns += began.elapsed().as_nanos() as u64;\n'
+         '        self.requests += infos.len() as u64;\n'
+         '        check(self.clock.now_ns() < self.deadline, "expired/cancelled CPU reply")?;\n'
+         '        infos.iter().zip(replies).map(|(info, (logits, utility))| {\n'
+         '            check(logits.len() == info.actions.len(), "CPU legal width differs")?;\n'
+         '            let stats = Statistics::new(logits, utility)?;\n'
+         '            if self.root_watch.as_ref() == Some(*info) { self.root_stats = Some(stats.clone()); }\n'
+         '            Ok(stats)\n'
+         '        }).collect()\n'
+         '    }\n\n'
+         '    fn evaluate_inner(&mut self, info: &Info<Key, String>) -> Result<Statistics> {\n'),
+        ('        self.evaluate_inner(info)\n'
+         '            .map_err(|e| search::invalid(e.to_string()))\n'
+         '    }\n'
+         '}\n',
+         '        self.evaluate_inner(info)\n'
+         '            .map_err(|e| search::invalid(e.to_string()))\n'
+         '    }\n'
+         '    fn evaluate_batch(&mut self, infos: &[&Info<Key, String>]) -> search::Result<Vec<Statistics>> {\n'
+         '        self.evaluate_wave(infos)\n'
+         '            .map_err(|e| search::invalid(e.to_string()))\n'
+         '    }\n'
+         '}\n'),
+        ('            owner.enable_teacher_exports()?;\n',
+         '            owner.enable_teacher_exports()?;\n'
+         '            if let Some(policy) = crate::cpu_eval::teacher_batch_policy() { owner.set_teacher_batch(policy)?; }\n'),
     ),
 }
 
@@ -344,7 +457,8 @@ def fingerprint(root=SOURCE_ROOT):
     return digest(dict(contract=CONTRACT, patches=PATCHES, cotton_patches=cotton_patches,
         base={name: _normalized(root/'lab-native'/name) for name in names},
         overlay={p.relative_to(root/OVERLAY_DIR).as_posix(): _normalized(p) for p in overlay_files(root)},
-        teacher_core={name: _normalized(root/'native'/name) for name in TEACHER_CORE_FILES}))
+        teacher_core={name: _normalized(root/'native'/name) for name in TEACHER_CORE_FILES},
+        teacher_core_patches=TEACHER_CORE_PATCHES))
 
 
 def apply_teacher_performance(directory, root=SOURCE_ROOT):
@@ -356,6 +470,13 @@ def apply_teacher_performance(directory, root=SOURCE_ROOT):
     zero_cost = b'post_transfer_reward_tests' in (directory/REWARD_FILE).read_bytes()
     for name in TEACHER_CORE_FILES:
         (directory/name).write_bytes((root/'native'/name).read_bytes().replace(b'\r\n', b'\n'))
+    for name, changes in TEACHER_CORE_PATCHES.items():
+        path = directory/name
+        text = path.read_bytes().replace(b'\r\n', b'\n').decode('utf-8')
+        for before, after in changes:
+            require(text.count(before) == 1, 'Teacher core drift in '+name+': '+before[:60])
+            text = text.replace(before, after)
+        path.write_bytes(text.encode('utf-8'))
     if zero_cost:
         from .lab_reward_runtime import patch
         patch(directory)
