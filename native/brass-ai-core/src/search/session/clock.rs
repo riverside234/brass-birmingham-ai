@@ -115,6 +115,11 @@ impl Costs {
     pub fn admit(&self, remaining: u64) -> bool {
         remaining > 0 && remaining >= self.estimate().unwrap_or(0)
     }
+    /// The `n`th trajectory of one wave: the wave completes together, after
+    /// about `n` estimates (amortized wave costs). `n == 1` is `admit`.
+    pub fn admit_wave(&self, remaining: u64, n: u64) -> bool {
+        remaining > 0 && remaining >= self.estimate().unwrap_or(0).saturating_mul(n.max(1))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -96,8 +96,8 @@ impl Tournament {
         self.issued.clear();
         n
     }
-    /// FIFO reservations, round-robin launches, barrier before elimination.
-    pub fn reserve(&mut self) -> Result<Option<usize>> {
+    /// The edge the next `reserve` would issue, without issuing it.
+    pub fn peek(&self) -> Option<usize> {
         let issued = self.issued.len() as u64;
         let remaining = if self.survivors.len() > 1 {
             let quota =
@@ -107,9 +107,20 @@ impl Tournament {
             self.budget - self.completed
         };
         if issued >= remaining {
-            return Ok(None);
+            return None;
         }
-        let edge = self.survivors[(self.round_done + issued) as usize % self.survivors.len()];
+        Some(self.survivors[(self.round_done + issued) as usize % self.survivors.len()])
+    }
+    /// Whether the next reservation repeats an edge still pending (issued, not
+    /// yet completed): the root-distinct wave rule.
+    pub fn next_is_pending(&self) -> bool {
+        self.peek().is_some_and(|next| self.issued.contains(&next))
+    }
+    /// FIFO reservations, round-robin launches, barrier before elimination.
+    pub fn reserve(&mut self) -> Result<Option<usize>> {
+        let Some(edge) = self.peek() else {
+            return Ok(None);
+        };
         self.issued.push_back(edge);
         Ok(Some(edge))
     }

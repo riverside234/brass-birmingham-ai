@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +70,7 @@ namespace BrassLegacyAI.Native
                     throw new IOException("Native startup search/delivery budget mismatch");
                 if(!JToken.DeepEquals(Readiness["industry_focuses"],new JArray(package.ModelSpec.Focuses)))
                     throw new IOException("Native industry focus support differs");
+                NativeCpu.KeepGameOffPerformanceCores(Readiness["cpu"]);
             } catch {Dispose();throw;}
         }
         JObject Read()
@@ -127,6 +129,35 @@ namespace BrassLegacyAI.Native
         }
         void Terminate() {try {if(!process.HasExited)process.Kill();process.WaitForExit();}catch{} }
         public void Dispose() {Terminate();process.Dispose();}
+    }
+
+    // 1.4.64: on a hybrid CPU the native worker pins itself to the performance cores at High QoS and reports
+    // the masks. The game then keeps its own threads on the other cores, so they never compete with a search.
+    // This is the game's one direct Windows call. It only narrows this process's affinity, applies once per
+    // game session and never fails the game. A worker started later inherits this mask and pins itself again.
+    public static class NativeCpu
+    {
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetProcessAffinityMask(IntPtr process,UIntPtr mask);
+        static bool applied;
+        // The game's mask: every logical processor except the worker's, or null when the worker is not pinned.
+        public static ulong? GameMask(JToken cpu)
+        {
+            var o=cpu as JObject;
+            if(o==null || (bool?)o["pinned"]!=true)return null;
+            ulong performance,system;
+            try {performance=(ulong)o["performance_mask"];system=(ulong)o["system_mask"];} catch(Exception) {return null;}
+            ulong rest=system&~performance;
+            if(performance==0 || (performance&~system)!=0 || rest==0)return null;
+            return rest;
+        }
+        public static void KeepGameOffPerformanceCores(JToken cpu)
+        {
+            if(applied)return;
+            var mask=GameMask(cpu);
+            if(mask==null)return;
+            try {applied=SetProcessAffinityMask(GetCurrentProcess(),new UIntPtr(mask.Value));} catch(Exception) {}
+        }
     }
 
     public sealed class NativeJob : IAiExecutionBackend

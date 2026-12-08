@@ -266,11 +266,21 @@ pub struct Decision {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focused_lanes: Option<[Lane; 2]>,
 }
+/// Engine state an owner has finished with, freed by the reclaimer thread.
+type Spent = Vec<Box<dyn Send>>;
 pub struct Pair {
     owners: [Owner; 2],
     binding: Option<Binding>,
     active: Option<Active>,
     sequence: u64,
+    // 1.4.64: frees each search's decision cache and tree (15-47 ms at local
+    // quotas) after the owner has replied, off the delivery path.
+    reclaim: Option<Sender<Spent>>,
+    reclaimer: Option<JoinHandle<()>>,
+    // 1.4.64: an owner signals here after each reply, so a waiting caller
+    // polls at once instead of at its next timer tick (15.6 ms on Windows).
+    // The kept sender means the channel never disconnects while Pair lives.
+    wake: (Sender<()>, Receiver<()>),
 }
 impl Pair {
     /// Evaluators are created and destroyed on their eventual compute thread.
@@ -279,12 +289,24 @@ impl Pair {
         factory: F,
     ) -> Result<Self> {
         let factory = Arc::new(factory);
+        let (reclaim, garbage) = crossbeam_channel::unbounded::<Spent>();
+        let reclaimer = thread::Builder::new()
+            .name("brass-reclaim".into())
+            .spawn(move || {
+                while let Ok(spent) = garbage.recv() {
+                    drop(spent);
+                }
+            })
+            .map_err(|e| search::invalid(e.to_string()))?;
+        let wake = bounded::<()>(1);
         let mut owners = Vec::new();
         for lane in 0..2 {
             let (tx, commands) = bounded(1);
             let (responses, rx) = bounded(1);
             let (ready, initial) = bounded(1);
             let factory = factory.clone();
+            let owner_reclaim = reclaim.clone();
+            let owner_wake = wake.0.clone();
             let join = thread::Builder::new()
                 .name(format!("brass-search-{lane}"))
                 .spawn(move || {
@@ -300,9 +322,16 @@ impl Pair {
                     };
                     let mut buffers = Buffers::default();
                     let mut session: Option<Session> = None;
+                    // Focus-pass sessions wait here for the same off-path free.
+                    let mut held: Spent = Vec::new();
                     while let Ok(command) = commands.recv() {
                         if matches!(command, Command::Stop) {
                             break;
+                        }
+                        let finishing = matches!(command, Command::Finish { .. });
+                        if !finishing {
+                            // A search that never reached Finish still frees off-path.
+                            reclaim_spent(&mut session, &mut held, &owner_reclaim);
                         }
                         let result =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(
@@ -314,6 +343,7 @@ impl Pair {
                                             &mut session,
                                             &mut evaluator,
                                             &mut buffers,
+                                            &owner_reclaim,
                                         )
                                         .map(Box::new),
                                     ),
@@ -326,8 +356,9 @@ impl Pair {
                                                 cancelled: run.binding.clock.cancelled.clone(), probe: None });
                                             original.projected_owner_reusing(&run.input, first, &run.binding.clock)?
                                         } else { original.projected_owner(&run.input)? });
-                                        let result = run_lane(*run, lane, &mut projected, &mut evaluator, &mut buffers);
+                                        let result = run_lane(*run, lane, &mut projected, &mut evaluator, &mut buffers, &owner_reclaim);
                                         original.recover_projected_cache(projected.as_mut().unwrap());
+                                        held.extend(projected.take().map(|p| Box::new(p) as Box<dyn Send>));
                                         result.map(Box::new)
                                     })()),
                                     Command::Finish {
@@ -386,8 +417,15 @@ impl Pair {
                             ));
                         let fatal = result.is_err();
                         let reply = result.unwrap_or(Reply::Lane(Err(CoreError::SessionFailed)));
-                        if responses.send(reply).is_err() || fatal {
+                        let sent = responses.send(reply).is_ok();
+                        let _ = owner_wake.try_send(());
+                        if !sent || fatal {
                             break;
+                        }
+                        if finishing {
+                            // Delivered: free the search's state elsewhere. Waiting
+                            // for Finish keeps the frees off the adopt step too.
+                            reclaim_spent(&mut session, &mut held, &owner_reclaim);
                         }
                     }
                 })
@@ -404,6 +442,8 @@ impl Pair {
                         let _ = j.join();
                     }
                 }
+                drop(reclaim);
+                let _ = reclaimer.join();
                 return Err(e);
             }
         }
@@ -412,7 +452,15 @@ impl Pair {
             binding: None,
             active: None,
             sequence: 0,
+            reclaim: Some(reclaim),
+            reclaimer: Some(reclaimer),
+            wake,
         })
+    }
+    /// Ready after an owner replies; a caller waits on it (with its control
+    /// channel) and then polls. A token may be stale: polling is idempotent.
+    pub fn wakeup(&self) -> &Receiver<()> {
+        &self.wake.1
     }
     pub fn busy(&self) -> bool {
         self.active.is_some()
@@ -822,6 +870,21 @@ impl Drop for Pair {
                 let _ = join.join();
             }
         }
+        // Owners have exited with their senders; close the channel and drain.
+        self.reclaim.take();
+        if let Some(join) = self.reclaimer.take() {
+            let _ = join.join();
+        }
+    }
+}
+/// Hands an owner's finished-search state to the reclaimer thread.
+fn reclaim_spent(session: &mut Option<Session>, held: &mut Spent, reclaim: &Sender<Spent>) {
+    let mut spent = std::mem::take(held);
+    if let Some(s) = session.as_mut() {
+        spent.append(&mut s.take_spent());
+    }
+    if !spent.is_empty() {
+        let _ = reclaim.send(spent);
     }
 }
 fn run_lane<E: Evaluator>(
@@ -830,6 +893,7 @@ fn run_lane<E: Evaluator>(
     session: &mut Option<Session>,
     evaluator: &mut E,
     buffers: &mut Buffers,
+    reclaim: &Sender<Spent>,
 ) -> Result<Lane> {
     let b = &run.binding;
     let clock = &b.clock;
@@ -844,7 +908,7 @@ fn run_lane<E: Evaluator>(
         config.seed ^= 0xd1b54a32d192ed03;
     }
     if b.reset {
-        *session = Some(Session::new(
+        let fresh = Session::new(
             b.identity.clone(),
             &run.input,
             Settings {
@@ -852,7 +916,11 @@ fn run_lane<E: Evaluator>(
                 ..Default::default()
             },
             b.budget,
-        )?);
+        )?;
+        // The previous turn's session (its NN cache) is freed off this turn's clock.
+        if let Some(old) = session.replace(fresh) {
+            let _ = reclaim.send(vec![Box::new(old)]);
+        }
         if b.method == session::focus::Method::SearchV2 {
             session.as_mut().unwrap().enable_descendant_reuse()?;
         }

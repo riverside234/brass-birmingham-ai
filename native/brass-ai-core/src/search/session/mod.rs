@@ -282,6 +282,11 @@ pub struct Session {
     continuation: Option<Outcome>,
     expected_after: Option<Info<Key, String>>,
     retired: bool,
+    /// 1.4.64: the last search's engine state (its decision cache and tree).
+    /// Freeing thousands of cached decisions took 15-47 ms after the plan was
+    /// ready, so a caller can take it and free it off the reply path
+    /// (`take_spent`); otherwise the next search frees it first.
+    spent: Vec<Box<dyn Send>>,
 }
 fn same_context(a: &FeatureContext, b: &FeatureContext) -> bool {
     let mut a = a.clone();
@@ -339,6 +344,7 @@ impl Session {
             continuation: None,
             expected_after: None,
             retired: false,
+            spent: Vec::new(),
         })
     }
     pub fn budget(&self) -> Budget {
@@ -417,6 +423,10 @@ impl Session {
     }
     pub fn recall(&self) -> &Recall {
         &self.recall
+    }
+    /// The last search's engine state, for the caller to free later.
+    pub fn take_spent(&mut self) -> Vec<Box<dyn Send>> {
+        std::mem::take(&mut self.spent)
     }
     pub fn retire(&mut self) {
         self.retained = None;
@@ -817,7 +827,12 @@ impl Session {
         cooperative: Option<(&cooperative::SharedRoot, crate::evaluation::BatchPolicy)>,
         mut observer: Option<&mut dyn focus::Observer>,
     ) -> Result<Outcome> {
-        self.retained = None;
+        // 1.4.64: a caller that never takes `spent` frees it here, as before;
+        // an unused retained tree (search_v2) joins the off-path free.
+        self.spent.clear();
+        if let Some(retired) = self.retained.take() {
+            self.spent.push(Box::new(retired));
+        }
         let mut retired_tree = None;
         self.epoch += 1;
         self.previous = Some(info.clone());
@@ -1077,7 +1092,10 @@ impl Session {
                         .expect("eligible stop")
                         .support_watermark,
                 ));
+            } else {
+                self.spent.push(Box::new(tree));
             }
+            self.spent.push(Box::new(ledger));
         } else {
             out.provenance = "bounded_legal_fallback".into();
         }
@@ -1098,13 +1116,19 @@ impl Session {
             }
         }
         let result = self.deliver(&game, out, clock)?;
-        if self.budget.work_open(clock) {
-            self.retained = retired_tree.map(|(tree, root, watermark)| reuse::Retired {
-                tree,
-                root,
-                watermark,
-                game,
-            });
+        match retired_tree {
+            Some((tree, root, watermark)) if self.budget.work_open(clock) => {
+                self.retained = Some(reuse::Retired {
+                    tree,
+                    root,
+                    watermark,
+                    game,
+                });
+            }
+            retired => {
+                self.spent.push(Box::new(game));
+                self.spent.push(Box::new(retired));
+            }
         }
         Ok(result)
     }

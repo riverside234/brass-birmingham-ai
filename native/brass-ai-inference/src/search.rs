@@ -141,11 +141,11 @@ impl<E: Evaluator> LeafEvaluator<Key, String> for Batched<'_, E> {
             })
             .collect();
         checkpoint(Stage::Inference)?;
-        let evaluated = self.evaluator.evaluate(&inputs, &self.control);
+        let evaluated = self.evaluator.evaluate_leaves(&inputs, &self.control);
         runtime_returned();
         self.control.check()?;
         let output = evaluated?;
-        crate::require(output.evaluations.len() == infos.len(), "leaf reply count")?;
+        crate::require(output.rows.len() == infos.len(), "leaf reply count")?;
         let b = &output.stats;
         self.stats.packing_ns += b.packing_ns;
         self.stats.binding_ns += b.binding_ns;
@@ -159,16 +159,11 @@ impl<E: Evaluator> LeafEvaluator<Key, String> for Batched<'_, E> {
         self.stats.valid_cells += b.valid_cells;
         self.stats.padded_cells += b.padded_cells;
         self.stats.max_batch = self.stats.max_batch.max(b.max_batch);
+        // Rows answer `inputs` in order; a transport checked their identity.
         output
-            .evaluations
+            .rows
             .into_iter()
-            .zip(ids)
-            .zip(infos)
-            .map(|((row, id), info)| {
-                crate::require(
-                    row.id == id && row.choice_ids.as_slice() == info.actions.as_slice(),
-                    "stale/misrouted cooperative reply",
-                )?;
+            .map(|row| {
                 Statistics::new(
                     row.logits.into_iter().map(f64::from).collect(),
                     row.utility.map(f64::from),

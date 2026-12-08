@@ -4,8 +4,9 @@ use crate::{
     manifest::{Bundle, Manifest, INPUTS, OUTPUTS},
     nanos, require,
     service::{finish, validate_batch, RawRow},
-    BatchOutput, Control, Evaluator, Input, Result,
+    BatchOutput, Control, Evaluator, Input, LeafOutput, LeafRow, Result,
 };
+use brass_ai_core::features::all_finite;
 use brass_ai_core::{
     evaluation::EvaluationStats,
     features::{ACTION_DIM, STATE_DIM},
@@ -238,11 +239,17 @@ fn outputs_f32<'a>(
     }
     Ok(raw)
 }
-impl Evaluator for CpuEvaluator {
-    fn manifest(&self) -> &Manifest {
-        &self.manifest
-    }
-    fn evaluate(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<BatchOutput> {
+impl CpuEvaluator {
+    /// One ORT call for `inputs`. `row` reads each input's logits and value heads
+    /// straight from the output tensors; `done` finishes the batch. Any failure
+    /// after validation retires the evaluator unless the caller's clock ended.
+    fn forward<R, T>(
+        &mut self,
+        inputs: &[Input<'_>],
+        control: &Control,
+        mut row: impl FnMut(&Input<'_>, &[f32], [[f32; 4]; 4]) -> Result<R>,
+        done: impl FnOnce(Vec<R>, EvaluationStats) -> Result<T>,
+    ) -> Result<T> {
         require(!self.failed, "ONNX evaluator retired after runtime failure")?;
         validate_batch(&self.manifest, inputs)?;
         control.check()?;
@@ -298,21 +305,68 @@ impl Evaluator for CpuEvaluator {
                 for h in 0..4 {
                     values[h].copy_from_slice(&raw[h + 1][i * 4..i * 4 + 4]);
                 }
-                rows.push(RawRow {
-                    id: input.id.clone(),
-                    choice_ids: input.choices.iter().map(|c| c.id.clone()).collect(),
-                    logits: raw[0][i * n..i * n + count].to_vec(),
-                    values,
-                });
+                rows.push(row(input, &raw[0][i * n..i * n + count], values)?);
                 stats.output_copy_bytes += (count + 16) * 4;
             }
             stats.output_copy_ns += nanos(copy_start);
             control.check()?;
-            finish(inputs, rows, stats)
+            done(rows, stats)
         })();
         if result.is_err() && control.status().is_none() {
             self.failed = true;
         }
         result
+    }
+}
+impl Evaluator for CpuEvaluator {
+    fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+    fn evaluate(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<BatchOutput> {
+        self.forward(
+            inputs,
+            control,
+            |input, logits, values| {
+                Ok(RawRow {
+                    id: input.id.clone(),
+                    choice_ids: input.choices.iter().map(|c| c.id.clone()).collect(),
+                    logits: logits.to_vec(),
+                    values,
+                })
+            },
+            |rows, stats| finish(inputs, rows, stats),
+        )
+    }
+    /// The same checks as `finish` on what a leaf uses (finite value heads and
+    /// finite, nonempty logits), without copying candidate IDs back out of the
+    /// inputs or computing probabilities the search does not read.
+    fn evaluate_leaves(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<LeafOutput> {
+        self.forward(
+            inputs,
+            control,
+            |_, logits, values| {
+                require(
+                    values.iter().all(|v| all_finite(v)),
+                    "nonfinite value head",
+                )?;
+                require(
+                    !logits.is_empty() && all_finite(logits),
+                    "nonfinite/empty legal logits",
+                )?;
+                Ok(LeafRow {
+                    logits: logits.to_vec(),
+                    utility: values[3],
+                })
+            },
+            |rows, mut stats| {
+                stats.positions = inputs.len();
+                stats.batches = 1;
+                stats.max_batch = inputs.len();
+                stats.valid_cells = inputs.iter().map(|i| i.choices.len()).sum();
+                stats.padded_cells =
+                    inputs.len() * inputs.iter().map(|i| i.choices.len()).max().unwrap_or(0);
+                Ok(LeafOutput { rows, stats })
+            },
+        )
     }
 }

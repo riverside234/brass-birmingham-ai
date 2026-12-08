@@ -21,7 +21,7 @@ use measure::Measure;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fmt::Write,
+    hash::{BuildHasherDefault, Hasher},
 };
 
 pub const FORMAT: &str = "brass-native-features/1.0.0";
@@ -46,6 +46,41 @@ fn seat(s: Seat) -> usize {
 fn relative(s: usize, observer: usize) -> usize {
     (s + 4 - observer) % 4
 }
+/// `values.iter().all(|v| v.is_finite())`, branch-free within each block so it
+/// vectorizes: a value is NaN or infinite exactly when its exponent bits are all set.
+pub fn all_finite(values: &[f32]) -> bool {
+    values.chunks(256).all(|block| {
+        block
+            .iter()
+            .fold(false, |bad, v| bad | (v.to_bits() & 0x7f80_0000 == 0x7f80_0000))
+            == false
+    })
+}
+/// Multiply-rotate hasher for the encoder's small integer keys. These maps are
+/// only probed and filled, never iterated, so the hasher cannot change a value.
+#[derive(Default)]
+pub(crate) struct Fx(u64);
+impl Hasher for Fx {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(*b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+    fn write_u8(&mut self, x: u8) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(x)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn write_usize(&mut self, x: usize) {
+        self.0 = (self.0.rotate_left(5) ^ x as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn write_isize(&mut self, x: isize) {
+        self.write_usize(x as usize);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+pub(crate) type FxSet<K> = HashSet<K, BuildHasherDefault<Fx>>;
+type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
 /// Model/reward/profile identity is carried through, never inferred from equal tensors.
 /// L09 binds these IDs and max_cost to an admitted model manifest before inference.
@@ -216,44 +251,47 @@ impl Candidate {
             .ok_or_else(|| invalid("candidate requires merchant"))
     }
 }
-struct SemanticCheck<'a>(&'a str);
-impl Write for SemanticCheck<'_> {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        self.0 = self.0.strip_prefix(s).ok_or(std::fmt::Error)?;
-        Ok(())
+/// The `Debug` name of an industry, as the semantic choice ID spells it.
+fn industry_name(i: Industry) -> &'static str {
+    match i {
+        Industry::Brewery => "Brewery",
+        Industry::CoalMine => "CoalMine",
+        Industry::CottonMill => "CottonMill",
+        Industry::IronWorks => "IronWorks",
+        Industry::Manufacturer => "Manufacturer",
+        Industry::Pottery => "Pottery",
     }
 }
-fn prepare(c: &Choice) -> Result<Candidate, CoreError> {
-    let mut id = SemanticCheck(&c.id);
-    write!(
-        id,
-        "{}|{}|",
-        c.kind.name(),
-        c.target.as_deref().unwrap_or("")
-    )
-    .map_err(|_| invalid("semantic choice ID mismatch"))?;
-    if let Some(i) = c.industry {
-        write!(id, "{i:?}").map_err(|_| invalid("semantic choice ID mismatch"))?;
-    }
-    write!(
-        id,
-        "|{}|{}|",
-        c.card.as_deref().unwrap_or(""),
-        c.merchant.as_deref().unwrap_or("")
-    )
-    .map_err(|_| invalid("semantic choice ID mismatch"))?;
-    if let Some(cards) = &c.cards {
-        for (i, card) in cards.iter().enumerate() {
-            if i > 0 {
-                id.write_char(',')
-                    .map_err(|_| invalid("semantic choice ID mismatch"))?;
-            }
-            id.write_str(card)
-                .map_err(|_| invalid("semantic choice ID mismatch"))?;
+/// Consume `piece` from the front of `rest`.
+fn take(rest: &mut &str, piece: &str) -> bool {
+    match rest.strip_prefix(piece) {
+        Some(tail) => {
+            *rest = tail;
+            true
         }
+        None => false,
     }
+}
+/// The ID is exactly `kind|target|industry|card|merchant|cards`, every field as
+/// the choice holds it (cards joined by commas).
+fn semantic_id(c: &Choice) -> bool {
+    let mut rest = c.id.as_str();
+    take(&mut rest, c.kind.name())
+        && take(&mut rest, "|")
+        && take(&mut rest, c.target.as_deref().unwrap_or(""))
+        && take(&mut rest, "|")
+        && c.industry.is_none_or(|i| take(&mut rest, industry_name(i)))
+        && take(&mut rest, "|")
+        && take(&mut rest, c.card.as_deref().unwrap_or(""))
+        && take(&mut rest, "|")
+        && take(&mut rest, c.merchant.as_deref().unwrap_or(""))
+        && take(&mut rest, "|")
+        && c.cards.iter().flatten().enumerate().all(|(i, card)| (i == 0 || take(&mut rest, ",")) && take(&mut rest, card))
+        && rest.is_empty()
+}
+fn prepare(c: &Choice) -> Result<Candidate, CoreError> {
     check(
-        id.0.is_empty() && c.id.len() <= 4096,
+        semantic_id(c) && c.id.len() <= 4096,
         "semantic choice ID mismatch",
     )?;
     let mut cards = [usize::MAX; 4];
@@ -316,10 +354,10 @@ pub struct FeatureEncoder {
     tensors: FeatureTensors,
     valid: bool,
     candidates: Vec<Candidate>,
-    effects: HashMap<EffectKey, usize>,
+    effects: FxMap<EffectKey, usize>,
     dynamic: Vec<f32>,
     ids: Vec<usize>,
-    opportunities: HashSet<OpportunityKey>,
+    opportunities: FxSet<OpportunityKey>,
 }
 impl FeatureEncoder {
     pub fn tensors(&self) -> Option<&FeatureTensors> {
@@ -419,7 +457,7 @@ impl FeatureEncoder {
             "native feature dimensions",
         )?;
         check(
-            t.state.iter().chain(&t.actions).all(|v| v.is_finite()),
+            all_finite(&t.state) && all_finite(&t.actions),
             "nonfinite native features",
         )?;
         crate::work::checkpoint(crate::work::Stage::Encoding)?;
@@ -431,7 +469,11 @@ impl FeatureEncoder {
     }
 }
 fn one(out: &mut Vec<f32>, index: Option<usize>, width: usize) {
-    out.extend((0..width).map(|i| if index == Some(i) { 1. } else { 0. }));
+    let start = out.len();
+    out.resize(start + width, 0.);
+    if let Some(i) = index.filter(|i| *i < width) {
+        out[start + i] = 1.;
+    }
 }
 fn cards(out: &mut Vec<f32>, items: &[crate::state::dto::Name], scale: f64) -> Result<(), CoreError> {
     let mut counts = [0u32; 27];
@@ -579,4 +621,106 @@ fn base_state(b: &Board<'_>, out: &mut Vec<f32>) -> Result<(), CoreError> {
     }
     out.extend(history.map(|n| (f64::from(n) / 32.) as f32));
     check(out.len() == 2527, "base feature layout")
+}
+
+#[cfg(test)]
+mod fast_path_tests {
+    use super::*;
+    use crate::state::{dto::StateDto, NativeState};
+    use std::fmt::Write;
+
+    /// The pre-1.4.64 check: the ID written piece by piece through `fmt`.
+    struct SemanticCheck<'a>(&'a str);
+    impl Write for SemanticCheck<'_> {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0 = self.0.strip_prefix(s).ok_or(std::fmt::Error)?;
+            Ok(())
+        }
+    }
+    fn formatted(c: &Choice) -> bool {
+        let mut id = SemanticCheck(&c.id);
+        let mut ok = write!(id, "{}|{}|", c.kind.name(), c.target.as_deref().unwrap_or("")).is_ok();
+        if let Some(i) = c.industry {
+            ok &= write!(id, "{i:?}").is_ok();
+        }
+        ok &= write!(id, "|{}|{}|", c.card.as_deref().unwrap_or(""), c.merchant.as_deref().unwrap_or("")).is_ok();
+        if let Some(cards) = &c.cards {
+            for (i, card) in cards.iter().enumerate() {
+                if i > 0 {
+                    ok &= id.write_char(',').is_ok();
+                }
+                ok &= id.write_str(card).is_ok();
+            }
+        }
+        ok && id.0.is_empty()
+    }
+    fn choices() -> Vec<Choice> {
+        let dto: StateDto = serde_json::from_str(include_str!("../../tests/data/initial-state.json")).unwrap();
+        let mut state = NativeState::import(&dto).unwrap();
+        let mut all = state.legal_choices().unwrap();
+        // Walk a few decisions so payments, sells and scouts appear too.
+        for step in 0..40 {
+            let legal = state.legal_choices().unwrap();
+            if legal.is_empty() {
+                break;
+            }
+            let pick = legal[(step * 7919) % legal.len()].clone();
+            let revision = state.context().revision;
+            if state.apply_legal_in_place(revision, &pick).is_err() || state.chance_outcomes().is_some() {
+                break;
+            }
+            all.extend(state.legal_choices().unwrap());
+        }
+        all
+    }
+    #[test]
+    fn industry_names_are_the_debug_names() {
+        for i in Industry::ALL {
+            assert_eq!(industry_name(i), format!("{i:?}"));
+        }
+    }
+    #[test]
+    fn semantic_ids_match_the_formatted_check_on_legal_and_corrupted_ids() {
+        let all = choices();
+        assert!(all.len() > 100);
+        let mut rejected = 0;
+        for c in &all {
+            assert!(semantic_id(c) && formatted(c), "{}", c.id);
+            let mut variants = vec![format!("{}x", c.id), c.id[..c.id.len() - 1].to_string(), format!("x{}", c.id),
+                                    c.id.replacen('|', "||", 1), c.id.replacen('|', "", 1)];
+            if let Some(i) = c.industry {
+                variants.push(c.id.replacen(industry_name(i), "Brewery", 1));
+            }
+            for id in variants {
+                let mut d = c.clone();
+                d.id = id;
+                assert_eq!(semantic_id(&d), formatted(&d), "{}", d.id);
+                rejected += usize::from(!semantic_id(&d));
+            }
+        }
+        assert!(rejected > all.len() * 5 - all.len());
+    }
+    #[test]
+    fn finite_and_one_hot_fast_paths_are_exact() {
+        let mut v: Vec<f32> = (0..1000).map(|i| i as f32 * 0.37 - 100.).collect();
+        assert!(all_finite(&v) && all_finite(&[]));
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for at in [0, 255, 256, 999] {
+                let keep = v[at];
+                v[at] = bad;
+                assert!(!all_finite(&v));
+                v[at] = keep;
+            }
+        }
+        assert!(all_finite(&[f32::MAX, f32::MIN, f32::MIN_POSITIVE, -0., 1e-45]));
+        for width in [1, 4, 9, 128] {
+            for index in [None, Some(0), Some(width - 1), Some(width), Some(width + 3)] {
+                let mut fast = vec![7.];
+                one(&mut fast, index, width);
+                let mut plain = vec![7.];
+                plain.extend((0..width).map(|i| if index == Some(i) { 1. } else { 0. }));
+                assert_eq!(fast, plain);
+            }
+        }
+    }
 }
