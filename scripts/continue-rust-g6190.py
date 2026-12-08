@@ -80,6 +80,11 @@ g8994) adopts the g8994 revision (ai-research/G8994_POOL_READMIT_ENTROPY_GPU_CAP
 route admits a top-3 checkpoint of the latest PL fit even if it was evicted before, and the PPO entropy weight of
 every group .0008 -> .00064 from the next generation. Kept afterwards without the flag.
 
+--entropy-0005 (once, at the committed generation given by --expected-generation; the user's request at g9403) adopts
+the g9403 revision (ai-research/G9403_ENTROPY_AND_SOFT_WEIGHT.md): the PPO entropy weight of every group .00064 ->
+.0005 from the next generation. Kept afterwards without the flag. The same request's soft head weight 3 -> 4.5 is
+--soft-policy-weight 4.5 at that generation; later calls keep the run's weight without it.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB for that call,
 never below the 8 GiB training floor. Pass it on every call that should be capped.
 """
@@ -229,10 +234,10 @@ def main():
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--share-target', type=float, help='Defaults to the current share target in this run')
     parser.add_argument('--workers', type=int, default=64)
-    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 6., 8., 10., 12., 16.),
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 4.5, 6., 8., 10., 12., 16.),
                         help="The soft head's weight x beta from this committed generation; defaults to the weight in "
                              'force in this run (8 from the g6190 restart, 4 from the g7119 restart, 3 from the g8136 '
-                             'restart)')
+                             'restart, 4.5 from g9403)')
     parser.add_argument('--pool-revision', action='store_true',
                         help='Adopt the g6370 pool revision at this committed admission boundary (set once, then kept)')
     parser.add_argument('--pool-trim', action='store_true',
@@ -267,6 +272,9 @@ def main():
     parser.add_argument('--readmit-top3-entropy-00064', action='store_true',
                         help='Adopt the g8994 revision (the pool readmits evicted top-3 checkpoints; PPO entropy weight '
                              '.00064 from the next generation) at this committed generation (once, then kept)')
+    parser.add_argument('--entropy-0005', action='store_true',
+                        help='Adopt the g9403 revision (PPO entropy weight .0005 from the next generation) at this '
+                             'committed generation (once, then kept)')
     parser.add_argument('--gpu-memory-cap-gib', type=float,
                         help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap; "
                              'never below the 8 GiB training floor)')
@@ -364,6 +372,7 @@ def main():
         *(['--ppg-floor-1875'] if args.ppg_floor_1875 else []),
         *(['--ppg-clip-30-entropy-0008'] if args.ppg_clip_30_entropy_0008 else []),
         *(['--readmit-top3-entropy-00064'] if args.readmit_top3_entropy_00064 else []),
+        *(['--entropy-0005'] if args.entropy_0005 else []),
         *(['--gpu-memory-cap-gib', f'{args.gpu_memory_cap_gib:g}'] if args.gpu_memory_cap_gib is not None else []),
     ], cwd=ROOT)
 

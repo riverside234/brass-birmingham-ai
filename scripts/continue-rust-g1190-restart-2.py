@@ -334,6 +334,13 @@ revision (ai-research/G8994_POOL_READMIT_ENTROPY_GPU_CAP.md); set once, then kep
   Entropy      the PPO entropy weight of every group .0008 -> .00064 from the next generation (a
                second coefficient step; the g8564 step and the completed anneal are kept).
 
+--entropy-0005 (at a committed generation, after the g8994 revision) adopts the g9403 revision
+(ai-research/G9403_ENTROPY_AND_SOFT_WEIGHT.md); set once, then kept:
+  Entropy      the PPO entropy weight of every group .00064 -> .0005 from the next generation (a
+               third coefficient step; the earlier steps and the completed anneal are kept).
+The same request's soft head weight 3 -> 4.5 is --soft-policy-weight 4.5 (4.5 added to the
+reviewed weights).
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB,
 never below the 8 GiB training floor; the optional device rows fit themselves under the cap.
 """

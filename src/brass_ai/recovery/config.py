@@ -896,10 +896,21 @@ def validate_config(config):
         block=validate_g8994(config[G8994_REVISION])
         from .entropy_schedule import KEY as ENTROPY_SCHEDULE,CHANGE as ENTROPY_CHANGE
         from .pool_distinctness import configured as distinctness_pool
-        require(G8564_REVISION in config and distinctness_pool(config.get('opponent_pool')) and
-                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==g8994_change(config,block),
+        from .training_revision_g9403 import KEY as G9403_REVISION
+        # g9403 appends a third step to this change; its own field check is below.
+        require(G8564_REVISION in config and distinctness_pool(config.get('opponent_pool')) and (G9403_REVISION in config or
+                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==g8994_change(config,block)),
                 'The g8994 revision follows the g8564 revision on a distinctness pool and holds its entropy step')
         fields.add(G8994_REVISION)
+    from .training_revision_g9403 import KEY as G9403_REVISION,validate as validate_g9403,entropy_change as g9403_change
+    if G9403_REVISION in config:
+        # g9403: the PPO entropy weight .0005 from the next generation as a third step after g8994's.
+        block=validate_g9403(config[G9403_REVISION])
+        from .entropy_schedule import KEY as ENTROPY_SCHEDULE,CHANGE as ENTROPY_CHANGE
+        require(G8994_REVISION in config and
+                config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==g9403_change(config,block),
+                'The g9403 revision follows the g8994 revision and holds its entropy step')
+        fields.add(G9403_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

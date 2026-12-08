@@ -144,7 +144,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              'Linear(192->1) on the hidden layer of the policy scorer predicts the rebuilt label target at T=4 on the '
              '128 long-label rows per PPO step of the teacher term, weight 8 x beta; 2 head-only iterations, then a '
              '5-iteration trunk ramp. Needs the g3270 teacher revision. Set once (training_revision_g3423).')
-    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 6., 8., 10., 12., 16.),
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 4.5, 6., 8., 10., 12., 16.),
         help='Set the weight of the adopted soft policy head to this many x beta at this committed generation (8 at '
              'adoption, 6 from g3471); the head, its Adam and warm-up carry over. Each change is kept until the next '
              '(training_revision_g3423).')
@@ -254,6 +254,10 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
              "strength route admits a top-3 checkpoint of the latest PL fit even if it was evicted before, and the PPO "
              "entropy weight of every group goes from .0008 to .00064 from the next generation. Trainer-only; set once "
              "(training_revision_g8994).")
+    parser.add_argument('--entropy-0005', action='store_true',
+        help="Adopt the g9403 revision at this committed generation (after the g8994 revision): the PPO entropy weight "
+             "of every group goes from .00064 to .0005 from the next generation (a third coefficient step). "
+             "Trainer-only; set once (training_revision_g9403).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -342,6 +346,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.ppg_floor_1875 = False
         recovery.ppg_clip_30_entropy_0008 = False
         recovery.readmit_top3_entropy_00064 = False
+        recovery.entropy_0005 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

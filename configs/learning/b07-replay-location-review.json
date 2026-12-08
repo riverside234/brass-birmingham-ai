@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "22992b3855d73619c4725f89395f56a4fcc85e3297b0f7764be1fe9985c4b05f",
+  "execution_implementation": "8206bfbca21ceb9950456014d2e8221f18e0ed73e3b824cf4bda6609d4e2f14a",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "eca04248683c1968ce40da65cd4849afcab27c5560dbcc2abea2bd8fde6f8da3"
+      "after": "ee439341fa035d77d92aa9ac248356c617ba6aae416fa4467d96e4965d9bbd1e"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "90fc1be1aa00c0404415ab66e84e655abd7fac6e438d23f47b1e0b71cfed134a"
+      "after": "72cdc9482958e3e4ca81c84b69809b4429665e4b646310c94c0f42e36595c146"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "398c437f918d3a68e88d19387215f35cc75a61c643a3e5827d3ed7d6f0e392b8"
+      "after": "aa4b67ee17f6826b1449341fa0e4c2ea5a202b9b7f6a1e45f9bb8477ec73813a"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "50a5fa86c9fa1d53919ad11d22d5494bdb7f287761ec6bd01b85a433e0d13f9e"
+      "after": "be2b31d8efcd1dc0e7061ad49e5d7a3eb38b1ed5fdc7e976ea99ef34abb7a413"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "7e105a93d531651410ef297f8403ae29dafb33efb2ece14e340021042aa6f15b"
+      "after": "e55c6c70a4bbfff0534fe4b7e9847ed66781c66ef1c291d31d208ccc7cc89bda"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -634,7 +634,7 @@
     },
     "src/brass_ai/recovery/training_revision_g3423.py": {
       "before": null,
-      "after": "3d5bc0a81913bc412f99529837c7ab30e6f44f2fcb9c737e1190a2b6f6822339"
+      "after": "722d421a3a4f2aa01ce7c564e49630bd9a8019e21be89d8b201ac6ef7947e831"
     },
     "tests/Recovery/test_search_auxiliary_g3423.py": {
       "before": null,
@@ -742,7 +742,7 @@
     },
     "scripts/continue-rust-g4970.py": {
       "before": null,
-      "after": "16227d7bfb89f47202c1c07efa2773d1f3fcadc786a20d22f4c0ed2a284b4437"
+      "after": "dcaaf6b5a835ac467acfe42e6498da75057df65e3487442587ba28265b9923a3"
     },
     "scripts/reports/export-training-reports.py": {
       "before": "abd0c78e87cce84d01659b590d5664e8062418b4e790ff2a735263ac35abdcc6",
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "a4d52002283ec1e815369e559adeaf1ecea579cd6ae6713e0b022d35b1d4d068"
+      "after": "bcfb78b0956127c973fc74c713df65542e6f778ea78cadfb9aed91a097a5448c"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -1051,6 +1051,14 @@
     "tests/Recovery/test_exit_thaw_g9114.py": {
       "before": null,
       "after": "c4b02034ac80d8c75c1fcda87aa09f9810d02298e75a4f494abbbc365ddad2e3"
+    },
+    "src/brass_ai/recovery/training_revision_g9403.py": {
+      "before": null,
+      "after": "622779c37180756bcd8023ab45454f0c32716035cad8f731e2da01250bdd7b4f"
+    },
+    "tests/Recovery/test_g9403_revision.py": {
+      "before": null,
+      "after": "a2d22e904bfaeeb5494983fc9139db1c1289b704d24caaf33ebebf0ad8962fe0"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1591,6 +1599,11 @@
       "implementation": "f9567fd60032e1af9a868aba14ab7afe2dd588bf6866421f15beaae8140dee06",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "2e81e96381e5fec43603f1aa977629fd6121d200b737204221ea5e4067d1285a"
+    },
+    {
+      "implementation": "22992b3855d73619c4725f89395f56a4fcc85e3297b0f7764be1fe9985c4b05f",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "958b3ac424d2ebdf6e3d37e532f482b63a1d3609e6274ee51409b218d214a09b"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2152,6 +2165,10 @@
   },
   "g9385_teacher_waves": {
     "scope": "Code-only, no recipe or config change; CPU teacher only (ai-research/G9385_TEACHER_WAVES.md). A fixed-count CPU teacher search scores its leaves in root-distinct waves of up to four, in one ONNX forward per wave (cpu_eval.teacher_wave_*: padded to the widest leaf, padded candidates masked and checked to be -inf). The waves come from the shared core's cooperative scheduler (evaluation.rs, search/session/clock.rs and cooperative.rs join lab_cpu_overlay.TEACHER_CORE_FILES; TEACHER_CORE_PATCHES add the root-distinct rule to the teacher's halving.rs and a session batch policy to its session/mod.rs, set by the CPU teacher after enable_teacher_exports). Waves are untimed (BatchPolicy.untimed: closed only by count, the root-distinct rule or the budget), so a table forms the same waves under any load and repeats exactly. The search equals the one-at-a-time search apart from batched-forward rounding (roots and one-leaf waves keep the singleton forward, so the label root logits checked against the GPU are unchanged). The teacher receipt adds forward_calls. The overlay fingerprint changes, so the next continuation rebuilds the CPU teacher once (ensure_cpu). The GPU binaries, the ordinary collector and the replay are unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g9403_revision": {
+    "scope": "--entropy-0005 (scripts/continue-rust-g6190.py, once at a committed generation after the g8994 revision) adopts training_revision_g9403 (block g9403_revision): the PPO entropy weight of every group .00064 -> .0005 from the generation after the adoption, as a third step of entropy_schedule's coefficient_change (2.0.0 list; the g8564 and g8994 steps kept, appended only prospectively after the completed anneal). config.py validates the block after the g8994 revision (whose exact two-step check then reads the g9403 field); lab_shadow_config peels it innermost and adopts it once (training_revision_g9403.project). The same request's soft head weight 3 -> 4.5 x beta (the user's revision of it from 5) is the soft block's reviewed weight change (training_revision_g3423.set_weight via --soft-policy-weight 4.5): 4.5 added to training_revision_g3423.WEIGHTS and to the wrappers' choices. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }
