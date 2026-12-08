@@ -1,7 +1,9 @@
 //! Local-game policy temperature. Value heads and legal candidate order stay
 //! unchanged. Each owner wraps its own evaluator before any search/cache use.
 use brass_ai_core::evaluation::Evaluation;
-use brass_ai_inference::{manifest::Manifest, BatchOutput, Control, Evaluator, Input, Result};
+use brass_ai_inference::{
+    manifest::Manifest, BatchOutput, Control, Evaluator, Input, LeafOutput, Result,
+};
 use std::sync::{
     atomic::{AtomicU32, Ordering},
     Arc,
@@ -50,6 +52,27 @@ impl<E: Evaluator> Evaluator for Tempered<E> {
             control.check()?;
             for row in &mut output.evaluations {
                 apply(row, temperature)?;
+            }
+            output.stats.postprocess_ns += brass_ai_inference::nanos(start);
+            control.check()?;
+        }
+        Ok(output)
+    }
+    /// The same tempered logits as `evaluate`, and the same rejection of
+    /// nonfinite or empty logits that `apply`'s softmax makes.
+    fn evaluate_leaves(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<LeafOutput> {
+        let mut output = self.inner.evaluate_leaves(inputs, control)?;
+        let temperature = f32::from_bits(self.temperature.load(Ordering::Relaxed));
+        if temperature != 1.0 {
+            let start = std::time::Instant::now();
+            control.check()?;
+            for row in &mut output.rows {
+                for logit in &mut row.logits {
+                    *logit /= temperature;
+                }
+                if row.logits.is_empty() || !brass_ai_core::features::all_finite(&row.logits) {
+                    return Err(brass_ai_inference::invalid("nonfinite/empty legal logits"));
+                }
             }
             output.stats.postprocess_ns += brass_ai_inference::nanos(start);
             control.check()?;

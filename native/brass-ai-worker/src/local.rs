@@ -17,7 +17,7 @@ use brass_ai_inference::{
     manifest::{self, Bundle, Manifest},
     runtime::CpuEvaluator,
 };
-use crossbeam_channel::{bounded, RecvTimeoutError};
+use crossbeam_channel::{bounded, Select, TryRecvError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -104,6 +104,10 @@ pub struct Package {
     pub method: search::session::focus::Method,
     #[serde(default = "default_temperature")]
     pub policy_temperature: f64,
+    /// 1.4.64: leaf batching for both lanes (root-distinct waves). Absent: one
+    /// trajectory per network call, as before.
+    #[serde(default)]
+    pub batch: Option<BatchPolicy>,
 }
 fn default_temperature() -> f64 {
     1.0
@@ -137,6 +141,9 @@ impl Package {
             "unsupported local search settings",
         )?;
         p.config.validate()?;
+        if let Some(batch) = p.batch {
+            validate_batch(batch)?;
+        }
         search::check(
             p.k_by_allowance_ms
                 .keys()
@@ -220,6 +227,15 @@ fn emit(id: u64, status: &str, data: Value) -> io::Result<()> {
         payload.len(),
     );
     result
+}
+/// 1.4.64: a local batch policy keeps the one-at-a-time search: more than one
+/// pending trajectory only in root-distinct waves.
+fn validate_batch(batch: BatchPolicy) -> Result<()> {
+    search::session::cooperative::validate_policy(batch)?;
+    search::check(
+        batch.pending_limit == 1 || batch.distinct_roots,
+        "local batches must be root-distinct",
+    )
 }
 fn focus_context(profile: &str) -> Option<([f64; 4], [f64; 8])> {
     let name = profile
@@ -313,6 +329,8 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if args.len() != 2 {
         return Err("usage: brass-ai-local PACKAGE.json SHA256".into());
     }
+    // 1.4.64: on the performance cores at High QoS before any search thread starts (local_cpu.rs).
+    let placement = crate::local_cpu::place();
     let package_path = PathBuf::from(&args[0]);
     let (package, model_path) = Package::load(&package_path, &args[1].to_string_lossy())?;
     let digest = package.model_manifest_sha256.clone();
@@ -348,10 +366,11 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         package.config.clone(),
         60_000_000_000,
     )?;
+    let batch = package.batch.unwrap_or_default();
     let id = pair.start(
         warm,
         Mode::Count,
-        BatchPolicy::default(),
+        batch,
         60_000_000_000,
         [None, None],
     )?;
@@ -380,6 +399,8 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "request_policy_temperature":true,
         "industry_focuses":INDUSTRY_FOCUSES,
         "startup_ns_by_stage":package.startup_ns_by_stage,
+        "batch_policy":batch,
+        "cpu":placement,
         "measured_readiness":{"warmup_passed":true,"native_nn_positions":warmup.lanes.iter().map(|l| l.neural.positions).sum::<usize>()},
         "max_frame_bytes":brass_ai_core::framing::MAX_FRAME_BYTES}),
     )?;
@@ -433,10 +454,24 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             emit(id, "stopped", json!({"retired":true}))?;
             return Ok(());
         }
-        let (bytes, read_at) = match rx.recv_timeout(Duration::from_millis(1)) {
+        // 1.4.64: wake on a control frame or an owner reply, whichever comes
+        // first. A bare 1 ms recv_timeout sleeps to the next Windows timer tick
+        // (15.6 ms), which held every finished search for one or two ticks. The
+        // 1 ms timeout still paces the deadline and focus checks as before.
+        let control = {
+            let mut select = Select::new();
+            let control = select.recv(&rx);
+            select.recv(pair.wakeup());
+            matches!(select.ready_timeout(Duration::from_millis(1)), Ok(i) if i == control)
+        };
+        if !control {
+            let _ = pair.wakeup().try_recv();
+            continue;
+        }
+        let (bytes, read_at) = match rx.try_recv() {
             Ok(b) => b,
-            Err(RecvTimeoutError::Timeout) => continue,
-            Err(RecvTimeoutError::Disconnected) => break,
+            Err(TryRecvError::Empty) => continue,
+            Err(TryRecvError::Disconnected) => break,
         };
         // The caller's remaining clock includes its serialization and scheduler
         // queue. Receiving/parsing also consumes, rather than resets, that clock.
@@ -563,7 +598,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     Mode::Timed {
                         startup: Some(startup),
                     },
-                    BatchPolicy::default(),
+                    batch,
                     remaining,
                     [None, None],
                 )?;
@@ -618,6 +653,22 @@ mod industry_focus_tests {
             }
         }
         assert_eq!(focus_context(PROFILE), Some(([0.; 4], [0.; 8])));
+    }
+    #[test]
+    fn local_batches_must_be_root_distinct() {
+        let shipped = BatchPolicy {
+            cap: 4,
+            pending_limit: 4,
+            max_candidate_cells: 8192,
+            flush_us: 2000,
+            distinct_roots: true,
+        };
+        assert!(validate_batch(shipped).is_ok());
+        assert!(validate_batch(BatchPolicy::default()).is_ok());
+        assert!(validate_batch(BatchPolicy { distinct_roots: false, ..shipped }).is_err());
+        let one_leaf_many_pending = BatchPolicy { cap: 1, pending_limit: 4, flush_us: 2000, ..BatchPolicy::default() };
+        assert!(validate_batch(one_leaf_many_pending).is_err());
+        assert!(validate_batch(BatchPolicy { cap: 8, pending_limit: 8, ..shipped }).is_err());
     }
     #[test]
     fn unknown_profiles_and_versions_are_rejected() {

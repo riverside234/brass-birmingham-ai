@@ -281,6 +281,7 @@ fn fixed_wave_interleaving_is_repeatable_and_deduplicates_expansions() {
         pending_limit: 4,
         flush_us: 2000,
         max_candidate_cells: 32768,
+        distinct_roots: false,
     };
     let run = || {
         let (mut s, r) = prepared(config.clone());
@@ -308,6 +309,89 @@ fn fixed_wave_interleaving_is_repeatable_and_deduplicates_expansions() {
         serde_json::to_value(a.snapshot).unwrap(),
         serde_json::to_value(b.snapshot).unwrap()
     );
+}
+/// Leaf values that depend on the leaf, so any interaction between pending
+/// paths would change visits, returns or plans.
+struct Varied;
+fn mix(text: &str) -> f64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    (h >> 11) as f64 / (1u64 << 53) as f64
+}
+impl LeafEvaluator<Key, String> for Varied {
+    fn evaluate(&mut self, info: &Info<Key, String>) -> Result<Statistics, CoreError> {
+        let v = info.key.information.observation.view.as_ref().unwrap();
+        let w = mix(&format!("{}-{}-{}", v.context.revision, v.history.len(), info.actions.len()));
+        Statistics::new(
+            info.actions.iter().map(|a| 2. * mix(a) - 1.).collect(),
+            [w, (1. - w) / 3., (1. - w) / 3., (1. - w) / 3.],
+        )
+    }
+}
+#[test]
+fn root_distinct_waves_equal_the_one_at_a_time_search() {
+    for (simulations, k) in [(96, 8), (64, 4), (40, 2)] {
+        let config = Config {
+            simulations,
+            k,
+            ..Default::default()
+        };
+        let run = |policy: BatchPolicy| {
+            let (mut s, r) = prepared(config.clone());
+            s.decide_cooperative(
+                &identity(),
+                1,
+                input(),
+                4_000_000_000,
+                Mode::Count,
+                &Fake::default(),
+                &mut Varied,
+                None,
+                &r,
+                policy,
+            )
+            .unwrap()
+        };
+        let one = run(BatchPolicy::default());
+        let batched = run(BatchPolicy {
+            cap: 4,
+            pending_limit: 4,
+            flush_us: 2000,
+            max_candidate_cells: 32768,
+            distinct_roots: true,
+        });
+        assert_eq!(one.completed, simulations);
+        assert_eq!(batched.completed, simulations);
+        assert!(batched.schedule.max_pending > 1 && batched.schedule.waves < one.schedule.waves);
+        // Each pending path has its own root subtree: no shared first-new leaf.
+        assert_eq!(batched.schedule.expansion_followers, 0);
+        assert_eq!(one.gumbels, batched.gumbels);
+        assert_eq!(one.action_ids, batched.action_ids);
+        for (a, b) in [
+            (serde_json::to_value(&one.snapshot), serde_json::to_value(&batched.snapshot)),
+            (serde_json::to_value(&one.actions), serde_json::to_value(&batched.actions)),
+            (serde_json::to_value(&one.eligible_plans), serde_json::to_value(&batched.eligible_plans)),
+        ] {
+            assert_eq!(a.unwrap(), b.unwrap());
+        }
+    }
+}
+#[test]
+fn peek_names_the_next_reservation() {
+    let logits = [0.3, -0.2, 0.9, 0.1, 0.5];
+    let uniforms = [0.2, 0.7, 0.4, 0.9, 0.1];
+    let mut t = Tournament::new(&logits, &uniforms, 4, 24).unwrap();
+    let mut issued = vec![];
+    while let Some(next) = t.peek() {
+        assert_eq!(t.reserve().unwrap(), Some(next));
+        issued.push(next);
+    }
+    assert_eq!(t.reserve().unwrap(), None);
+    // Round-robin over the four survivors, up to the first round's quota.
+    assert_eq!(issued.len(), 12);
+    assert!(issued.chunks(4).all(|c| { let mut s = c.to_vec(); s.sort_unstable(); s.dedup(); s.len() == 4 }));
 }
 #[test]
 fn late_batch_has_no_counts_no_plan_support_and_no_reservation_leak() {
@@ -340,6 +424,7 @@ fn late_batch_has_no_counts_no_plan_support_and_no_reservation_leak() {
                 pending_limit: 4,
                 flush_us: 2000,
                 max_candidate_cells: 32768,
+                distinct_roots: false,
             },
         )
         .unwrap();

@@ -87,7 +87,7 @@ fn registers(v: &Observation) -> ([f64; 4], [i32; 4], [i32; 4]) {
 pub(super) fn state(
     b: &Board<'_>,
     choices: &[Candidate],
-    opportunities: &mut HashSet<OpportunityKey>,
+    opportunities: &mut super::FxSet<OpportunityKey>,
 ) -> Result<[M; 326], CoreError> {
     let v = b.view;
     let observer = seat(v.seat);

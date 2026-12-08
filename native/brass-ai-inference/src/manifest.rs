@@ -1,5 +1,5 @@
 use crate::{invalid, require, Input, Result};
-use brass_ai_core::features::{layout::META, ACTION_DIM, MAX_CANDIDATES, STATE_DIM};
+use brass_ai_core::features::{all_finite, layout::META, ACTION_DIM, MAX_CANDIDATES, STATE_DIM};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -34,7 +34,14 @@ pub fn digest(id: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 pub fn label(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 512 && !id.chars().any(char::is_control)
+    // ASCII text: the control characters are the bytes below 0x20 and 0x7f.
+    !id.is_empty()
+        && id.len() <= 512
+        && if id.is_ascii() {
+            !id.bytes().any(|b| b < 0x20 || b == 0x7f)
+        } else {
+            !id.chars().any(char::is_control)
+        }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -250,12 +257,10 @@ impl Manifest {
             "invalid evaluation tensor shape/mask",
         )?;
         require(
-            t.state
-                .iter()
-                .chain(&t.actions)
-                .chain(&t.descriptors)
-                .chain(&t.remaining)
-                .all(|x| x.is_finite()),
+            all_finite(&t.state)
+                && all_finite(&t.actions)
+                && all_finite(&t.descriptors)
+                && all_finite(&t.remaining),
             "nonfinite evaluation input",
         )?;
         require(
@@ -278,12 +283,15 @@ impl Manifest {
                 )?;
             }
         }
+        // A search leaf's candidates are strictly ascending, which already
+        // proves them distinct; any other order is checked with a set.
+        let ascending = input.choices.windows(2).all(|w| w[0].id < w[1].id);
         let mut ids = HashSet::new();
         require(
             input
                 .choices
                 .iter()
-                .all(|c| label(&c.id) && ids.insert(&c.id)),
+                .all(|c| label(&c.id) && (ascending || ids.insert(&c.id))),
             "invalid/duplicate candidates",
         )
     }

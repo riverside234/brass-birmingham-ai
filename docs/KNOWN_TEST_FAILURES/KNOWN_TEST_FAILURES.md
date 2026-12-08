@@ -349,3 +349,14 @@ Found while testing the g8994 revision and GPU memory cap. Each fails the same w
 | `test_single_gpu_performance.SingleGPUPerformanceTests.test_writer_reuses_checked_inputs_after_verifying_seals` | same (in `replay.check_game`) | same |
 | `test_single_gpu_performance.SingleGPUPerformanceTests.test_previous_source_resumes_identical_weights_optimizer_and_counters` | `ValueError: This self-play source transition has not been reviewed` | The same refusal as the entropy-schedule entries above; not analysed further |
 | `test_single_gpu_performance.SingleGPUPerformanceTests.test_retention_resolves_repeated_dependencies_once_but_refreshes_next_pass` | `KeyError: WindowsPath('.../artifacts/run/keep.pt')` | The retention fixture's dependency map; not analysed further |
+
+## Local worker alpha protocol suite on unmodified HEAD (found 2026-12-07, still in the tree)
+
+Found while testing the 1.4.64 local search speed work. Each test fails the same way with a worker built from a clean HEAD `9acf09c5` tree (`git archive HEAD native`, default features, `brass-ai-local`), so the 1.4.64 changes are not the cause. The suite starts the worker on the l13 alpha package (`artifacts/rust-backend/l13-dev/BrassNative/alpha-g890`), whose `policy.json` predates `k_by_allowance_ms`, so the worker refuses the package at startup and every test fails in `setUp` (or at startup, for the admission test).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_local.LocalTests` (all 10 tests) | ``AssertionError: worker exited: local backend: invalid request: missing field `k_by_allowance_ms` at line 29 column 1`` | The l13 alpha package's policy is older than the worker's package schema; not analysed further |
+| `test_local.AdmissionTests.test_unaccepted_model_and_fabricated_calibration_fail_startup` | same | same |
+
+The same cancel, shutdown, EOF, delivery-reserve, short-remainder and idle-health checks pass on the beta-g1290 package with both the HEAD and the 1.4.64 workers (`tmp/local-perf/protocol_check.py`, scratch, not a test).

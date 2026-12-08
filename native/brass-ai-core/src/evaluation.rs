@@ -45,6 +45,14 @@ pub struct BatchPolicy {
     pub pending_limit: usize,
     pub max_candidate_cells: usize,
     pub flush_us: u64,
+    /// 1.4.64: a wave never holds two trajectories under one root edge. The
+    /// tournament launches round-robin over its survivors, so each pending path
+    /// then lies in its own root subtree, reads nothing another pending path
+    /// changes, and draws in launch order: the search equals the one-at-a-time
+    /// search, apart from batched-forward rounding. A wave ends at the first
+    /// repeated edge (two survivors: pairs; one survivor: single trajectories).
+    #[serde(default)]
+    pub distinct_roots: bool,
 }
 impl Default for BatchPolicy {
     fn default() -> Self {
@@ -53,6 +61,7 @@ impl Default for BatchPolicy {
             pending_limit: 1,
             max_candidate_cells: 8192,
             flush_us: 0,
+            distinct_roots: false,
         }
     }
 }

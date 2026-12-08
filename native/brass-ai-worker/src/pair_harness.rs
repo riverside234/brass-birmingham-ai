@@ -14,7 +14,7 @@ use brass_ai_inference::{
     manifest::{Bundle, Manifest},
     runtime::CpuEvaluator,
     service::{self, RawRow},
-    BatchOutput, Control, Evaluator,
+    BatchOutput, Control, Evaluator, LeafOutput,
 };
 use serde::{Deserialize, Serialize};
 use stats_alloc::{Region, StatsAlloc, INSTRUMENTED_SYSTEM};
@@ -121,6 +121,16 @@ impl Evaluator for Engine {
             Self::Native(e) => e.manifest(),
             Self::External(e) => e.manifest(),
             Self::Scripted { manifest, .. } => manifest,
+        }
+    }
+    fn evaluate_leaves(
+        &mut self,
+        inputs: &[brass_ai_inference::Input<'_>],
+        control: &Control,
+    ) -> Result<LeafOutput> {
+        match self {
+            Self::Native(e) => e.evaluate_leaves(inputs, control),
+            _ => brass_ai_inference::leaves(inputs, self.evaluate(inputs, control)?),
         }
     }
     fn evaluate(

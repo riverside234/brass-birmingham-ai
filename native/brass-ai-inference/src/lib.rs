@@ -72,7 +72,53 @@ pub struct BatchOutput {
     pub evaluations: Vec<Evaluation>,
     pub stats: EvaluationStats,
 }
+/// What a search leaf uses of an evaluation: the policy logits, in candidate
+/// order, and the utility head.
+pub struct LeafRow {
+    pub logits: Vec<f32>,
+    pub utility: [f32; 4],
+}
+pub struct LeafOutput {
+    pub rows: Vec<LeafRow>,
+    pub stats: EvaluationStats,
+}
+/// A transport reply's rows, checked against the inputs they answer (request ID
+/// and every candidate ID), reduced to what a search leaf uses.
+pub fn leaves(inputs: &[Input<'_>], output: BatchOutput) -> Result<LeafOutput> {
+    require(output.evaluations.len() == inputs.len(), "leaf reply count")?;
+    let rows = output
+        .evaluations
+        .into_iter()
+        .zip(inputs)
+        .map(|(row, input)| {
+            require(
+                row.id == *input.id
+                    && row
+                        .choice_ids
+                        .iter()
+                        .map(String::as_str)
+                        .eq(input.choices.iter().map(|c| c.id.as_str())),
+                "stale/misrouted cooperative reply",
+            )?;
+            Ok(LeafRow {
+                logits: row.logits,
+                utility: row.utility,
+            })
+        })
+        .collect::<Result<_>>()?;
+    Ok(LeafOutput {
+        rows,
+        stats: output.stats,
+    })
+}
 pub trait Evaluator {
     fn manifest(&self) -> &manifest::Manifest;
     fn evaluate(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<BatchOutput>;
+    /// The search's leaf path: each input's logits and utility, in input order.
+    /// A transport keeps the routing checks; the in-process CPU evaluator builds
+    /// its rows from the inputs themselves, so it has none to make (1.4.64).
+    fn evaluate_leaves(&mut self, inputs: &[Input<'_>], control: &Control) -> Result<LeafOutput> {
+        let output = self.evaluate(inputs, control)?;
+        leaves(inputs, output)
+    }
 }

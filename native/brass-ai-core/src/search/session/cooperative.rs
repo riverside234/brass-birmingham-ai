@@ -72,7 +72,10 @@ pub(super) fn run<E: LeafEvaluator<Key, String>>(
         let wave = (|| {
             while pending.len() < policy.pending_limit {
                 check(budget.work_open(clock), "work deadline")?;
-                if !costs.admit(budget.remaining_work(clock.now_ns())) {
+                if !costs.admit_wave(budget.remaining_work(clock.now_ns()), pending.len() as u64 + 1) {
+                    break;
+                }
+                if policy.distinct_roots && rounds.tournament.next_is_pending() {
                     break;
                 }
                 let Some(edge) = rounds.tournament.reserve()? else {
@@ -152,6 +155,10 @@ pub(super) fn run<E: LeafEvaluator<Key, String>>(
             }
             out.schedule.unique_leaves += unique.len() as u64;
             drop(unique);
+            // One trajectory observes its own latency, as before. The paths of a
+            // larger wave complete together, so each observes the wave's
+            // amortized cost: the throughput a timed quota and admission need.
+            let wave_size = pending.len() as u64;
             for ((edge, path, began, _), slot) in pending.drain(..).zip(slots) {
                 let evaluation = slot.map(|i| replies[i].clone());
                 let value = path.root_return(evaluation.as_ref())?;
@@ -180,7 +187,19 @@ pub(super) fn run<E: LeafEvaluator<Key, String>>(
                 }
                 out.schedule.publication_ns += super::super::nanos(publication);
                 out.last_completion_ns = Some(completed_at);
-                costs.observe(completed_at.saturating_sub(began));
+                if wave_size == 1 {
+                    costs.observe(completed_at.saturating_sub(began));
+                }
+            }
+            if wave_size > 1 {
+                let amortized = out
+                    .last_completion_ns
+                    .unwrap_or(wave_started)
+                    .saturating_sub(wave_started)
+                    / wave_size;
+                for _ in 0..wave_size {
+                    costs.observe(amortized);
+                }
             }
             Ok(true)
         })();
