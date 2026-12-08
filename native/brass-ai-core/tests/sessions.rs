@@ -306,6 +306,7 @@ fn no_switch_checkpoint_resumes_the_exact_owner_tournament() {
         max_candidate_cells: 8192,
         flush_us: 0,
         distinct_roots: false,
+        untimed: false,
     };
     let baseline = a
         .decide_cooperative(
@@ -402,6 +403,7 @@ fn retired_for_reuse(enabled: bool, clock: &Fake) -> (Session, session::focus::P
                 max_candidate_cells: 8192,
                 flush_us: 0,
                 distinct_roots: false,
+                untimed: false,
             },
             &mut Stop,
         )
@@ -462,6 +464,7 @@ fn both_one_and_neither_owner_hit_without_sharing_counts_or_root_credit() {
                         max_candidate_cells: 8192,
                         flush_us: 0,
                         distinct_roots: false,
+                        untimed: false,
                     },
                 )
                 .unwrap();

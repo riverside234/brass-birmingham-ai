@@ -39,7 +39,8 @@ pub fn validate_policy(p: BatchPolicy) -> Result<()> {
         [1, 2, 4].contains(&p.cap)
             && (p.cap..=4).contains(&p.pending_limit)
             && (8192..=32768).contains(&p.max_candidate_cells)
-            && [0, 500, 1000, 2000].contains(&p.flush_us),
+            && [0, 500, 1000, 2000].contains(&p.flush_us)
+            && (!p.untimed || (p.flush_us == 0 && p.distinct_roots)),
         "cooperative policy bounds",
     )
 }
@@ -95,8 +96,9 @@ pub(super) fn run<E: LeafEvaluator<Key, String>>(
                 out.schedule.time_to_leaf_ns += queued.saturating_sub(began);
                 pending.push((edge, path, began, queued));
                 out.schedule.max_pending = out.schedule.max_pending.max(pending.len());
-                if policy.flush_us == 0
-                    || clock.now_ns().saturating_sub(wave_started) >= policy.flush_us * 1000
+                if !policy.untimed
+                    && (policy.flush_us == 0
+                        || clock.now_ns().saturating_sub(wave_started) >= policy.flush_us * 1000)
                 {
                     break;
                 }

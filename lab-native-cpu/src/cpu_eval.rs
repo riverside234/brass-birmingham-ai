@@ -330,6 +330,72 @@ impl Model {
         Ok(raw)
     }
 
+    /// g9385 teacher waves: one forward for a wave's two to four leaves, padded to
+    /// the widest. Padded candidates are masked; the graph must answer them with
+    /// -inf, as the game's batched path checks. Returns each row and the call's time.
+    fn run_wave(&mut self, w: &Wave) -> Result<(Vec<Raw>, u64)> {
+        let (b, n) = (w.counts.len(), w.width);
+        check(
+            (2..=WAVE_ROWS).contains(&b)
+                && (1..=MAX_CANDIDATES).contains(&n)
+                && w.states.len() >= b * STATE_DIM
+                && w.actions.len() >= b * n * ACTION_DIM
+                && w.masks.len() >= b * n
+                && w.mappings.len() >= b * 4
+                && w.remaining.len() >= b * 4
+                && w.descriptors.len() >= b * 136,
+            "CPU wave tensor shape",
+        )?;
+        let start = Instant::now();
+        let outputs = self
+            .session
+            .run(ort::inputs![
+                "states" => TensorRef::from_array_view(([b, STATE_DIM], &w.states[..b * STATE_DIM])).map_err(ort_error)?,
+                "actions" => TensorRef::from_array_view(([b, n, ACTION_DIM], &w.actions[..b * n * ACTION_DIM])).map_err(ort_error)?,
+                "legal_mask" => TensorRef::from_array_view(([b, n], &w.masks[..b * n])).map_err(ort_error)?,
+                "stable_to_relative" => TensorRef::from_array_view(([b, 4usize], &w.mappings[..b * 4])).map_err(ort_error)?,
+                "remaining" => TensorRef::from_array_view(([b, 4usize], &w.remaining[..b * 4])).map_err(ort_error)?,
+                "descriptors" => TensorRef::from_array_view(([b, 4usize, 34usize], &w.descriptors[..b * 136])).map_err(ort_error)?,
+            ])
+            .map_err(ort_error)?;
+        let forward_ns = nanos(start);
+        let (shape, logits) = outputs["policy_logits"]
+            .try_extract_tensor::<f32>()
+            .map_err(ort_error)?;
+        check(**shape == [b as i64, n as i64], "CPU wave policy output shape")?;
+        let heads = |name: &str| -> Result<&[f32]> {
+            let (shape, values) = outputs[name]
+                .try_extract_tensor::<f32>()
+                .map_err(ort_error)?;
+            check(**shape == [b as i64, 4], "CPU wave head output shape")?;
+            check(values.iter().all(|x| x.is_finite()), "nonfinite CPU head")?;
+            Ok(values)
+        };
+        let (win, place, vp, utility) = (heads(OUTPUTS[1])?, heads(OUTPUTS[2])?, heads(OUTPUTS[3])?, heads(OUTPUTS[4])?);
+        let delta = if self.has_delta { Some(heads(SEARCH_DELTA)?) } else { None };
+        let four = |values: &[f32], i: usize| {
+            let mut out = [0.; 4];
+            out.copy_from_slice(&values[i * 4..i * 4 + 4]);
+            out
+        };
+        let mut rows = Vec::with_capacity(b);
+        for (i, &count) in w.counts.iter().enumerate() {
+            let row = &logits[i * n..(i + 1) * n];
+            check(row[..count].iter().all(|x| x.is_finite()), "nonfinite CPU logits")?;
+            check(row[count..].iter().all(|x| *x == f32::NEG_INFINITY), "CPU wave padding mask mismatch")?;
+            rows.push(Raw {
+                logits: row[..count].to_vec(),
+                win_share: four(win, i),
+                placement: four(place, i),
+                vp: four(vp, i),
+                utility: four(utility, i),
+                delta: delta.map(|d| four(d, i)),
+                forward_ns: 0,
+            });
+        }
+        Ok((rows, forward_ns))
+    }
+
     pub fn forward(&mut self, t: &FeatureTensors, remaining: &[f32; 4]) -> Result<Raw> {
         check(t.legal_mask.iter().all(|x| *x), "CPU candidate mask")?;
         self.run(
@@ -514,6 +580,77 @@ struct Teacher {
     runtime_sha256: String,
     positions: u64,
     forward_ns: u64,
+    /// g9385: forward calls (a wave of leaves is one call, a root or single leaf another).
+    forward_calls: u64,
+    wave: Wave,
+}
+
+/// The most leaves one teacher wave scores together (`teacher_batch_policy`).
+const WAVE_ROWS: usize = 4;
+
+/// g9385 teacher waves: a wave's leaves, padded to its widest leaf, in the graph's
+/// input layout. Kept by the table's thread and refilled for each wave; every element
+/// a forward reads is written once per wave (padding included), so nothing carries over.
+#[derive(Default)]
+struct Wave {
+    width: usize,
+    rows: usize,
+    counts: Vec<usize>,
+    states: Vec<f32>,
+    actions: Vec<f32>,
+    masks: Vec<bool>,
+    mappings: Vec<i64>,
+    remaining: Vec<f32>,
+    descriptors: Vec<f32>,
+}
+
+impl Wave {
+    fn start(&mut self, width: usize, rows: usize) -> Result<()> {
+        check(
+            (2..=WAVE_ROWS).contains(&rows) && (1..=MAX_CANDIDATES).contains(&width),
+            "CPU wave size",
+        )?;
+        self.width = width;
+        self.rows = rows;
+        self.counts.clear();
+        let grow = |v: &mut Vec<f32>, len: usize| if v.len() < len { v.resize(len, 0.) };
+        grow(&mut self.states, rows * STATE_DIM);
+        grow(&mut self.actions, rows * width * ACTION_DIM);
+        grow(&mut self.remaining, rows * 4);
+        grow(&mut self.descriptors, rows * 136);
+        if self.masks.len() < rows * width {
+            self.masks.resize(rows * width, false);
+        }
+        if self.mappings.len() < rows * 4 {
+            self.mappings.resize(rows * 4, 0);
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, t: &FeatureTensors) -> Result<()> {
+        let (i, n, width) = (self.counts.len(), t.legal_mask.len(), self.width);
+        check(
+            i < self.rows
+                && (1..=width).contains(&n)
+                && t.legal_mask.iter().all(|x| *x)
+                && t.state.len() == STATE_DIM
+                && t.actions.len() == n * ACTION_DIM
+                && t.descriptors.len() == 136,
+            "CPU wave leaf shape",
+        )?;
+        self.states[i * STATE_DIM..(i + 1) * STATE_DIM].copy_from_slice(&t.state);
+        let row = &mut self.actions[i * width * ACTION_DIM..(i + 1) * width * ACTION_DIM];
+        row[..n * ACTION_DIM].copy_from_slice(&t.actions);
+        row[n * ACTION_DIM..].fill(0.);
+        let mask = &mut self.masks[i * width..(i + 1) * width];
+        mask[..n].fill(true);
+        mask[n..].fill(false);
+        self.mappings[i * 4..(i + 1) * 4].copy_from_slice(&t.stable_to_relative);
+        self.remaining[i * 4..(i + 1) * 4].copy_from_slice(&t.remaining);
+        self.descriptors[i * 136..(i + 1) * 136].copy_from_slice(&t.descriptors);
+        self.counts.push(n);
+        Ok(())
+    }
 }
 
 thread_local! {
@@ -985,6 +1122,8 @@ pub fn teacher_install(request: &Value, expected: &Value, max_cost: f64) -> Resu
             runtime_sha256,
             positions: 0,
             forward_ns: 0,
+            forward_calls: 0,
+            wave: Wave::default(),
         })
     });
     REVISION.with(|cell| *cell.borrow_mut() = revision.map(|r| {
@@ -1150,8 +1289,69 @@ pub fn teacher_evaluate(
         let raw = teacher.model.forward(t, &t.remaining)?;
         teacher.positions += 1;
         teacher.forward_ns += raw.forward_ns;
+        teacher.forward_calls += 1;
         let value = blend(raw.utility, raw.delta, w)?;
         Ok((widen(&raw.logits), value.map(f64::from)))
+    })
+}
+
+/// g9385: a fixed-count CPU teacher search scores its leaves in root-distinct waves
+/// of up to four, closed only by count, the root-distinct rule or the budget
+/// (`untimed`), so a table forms the same waves on any machine and under any load.
+/// The search equals the one-at-a-time search apart from batched-forward rounding.
+/// Roots and single-leaf waves keep the singleton forward. Teacher build only: the
+/// ordinary collector compiles against the sealed core, whose policy has no waves.
+#[cfg(feature = "teacher")]
+pub fn teacher_batch_policy() -> Option<brass_ai_core::evaluation::BatchPolicy> {
+    teacher_count_mode().then_some(brass_ai_core::evaluation::BatchPolicy {
+        cap: WAVE_ROWS,
+        pending_limit: WAVE_ROWS,
+        max_candidate_cells: 8192,
+        flush_us: 0,
+        distinct_roots: true,
+        untimed: true,
+    })
+}
+
+/// Begin a wave of `rows` leaves, the widest with `width` candidates.
+pub fn teacher_wave_start(width: usize, rows: usize) -> Result<()> {
+    TEACHER.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let teacher = guard.as_mut().ok_or("CPU evaluator is not loaded")?;
+        teacher.wave.start(width, rows)
+    })
+}
+
+/// Add the next leaf's tensors to the wave (copied: the caller's encoder is reused).
+pub fn teacher_wave_push(t: &FeatureTensors) -> Result<()> {
+    TEACHER.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let teacher = guard.as_mut().ok_or("CPU evaluator is not loaded")?;
+        teacher.wave.push(t)
+    })
+}
+
+/// Score the wave in one forward: each leaf's widened logits and blended value, in
+/// push order, exactly as `teacher_evaluate` returns them for one leaf.
+pub fn teacher_wave_evaluate(search_value: Option<&Value>) -> Result<Vec<(Vec<f64>, [f64; 4])>> {
+    let w = match search_value {
+        Some(value) => value["w"].as_f64().ok_or("search blend")?,
+        None => 0.,
+    };
+    TEACHER.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let teacher = guard.as_mut().ok_or("CPU evaluator is not loaded")?;
+        check(teacher.wave.counts.len() == teacher.wave.rows, "incomplete CPU wave")?;
+        let (rows, forward_ns) = teacher.model.run_wave(&teacher.wave)?;
+        teacher.positions += rows.len() as u64;
+        teacher.forward_ns += forward_ns;
+        teacher.forward_calls += 1;
+        rows.into_iter()
+            .map(|raw| {
+                let value = blend(raw.utility, raw.delta, w)?;
+                Ok((widen(&raw.logits), value.map(f64::from)))
+            })
+            .collect()
     })
 }
 
@@ -1167,7 +1367,8 @@ pub fn teacher_receipt() -> Value {
                     budget
                 },
             },
-            "positions":t.positions,"forward_ns":t.forward_ns,"model":t.model.receipt()}),
+            "positions":t.positions,"forward_ns":t.forward_ns,"forward_calls":t.forward_calls,
+            "model":t.model.receipt()}),
         None => Value::Null,
     });
     // Only a g1491 job adds the field, so every other receipt keeps its exact bytes.
@@ -1484,6 +1685,59 @@ mod tests {
         for w in [-0.1, 1.1, f64::NAN, f64::INFINITY] {
             assert!(blend(utility, Some([0.; 4]), w).is_err());
         }
+    }
+
+    #[test]
+    fn cpu_waves_pad_each_leaf_and_reuse_leaves_nothing_behind() {
+        let leaf = |n: usize, v: f32| FeatureTensors {
+            state: vec![v; STATE_DIM],
+            actions: vec![v; n * ACTION_DIM],
+            legal_mask: vec![true; n],
+            stable_to_relative: [0, 1, 2, 3],
+            remaining: [v; 4],
+            descriptors: vec![v; 136],
+            ..Default::default()
+        };
+        let mut w = Wave::default();
+        w.start(3, 2).unwrap();
+        w.push(&leaf(3, 1.)).unwrap();
+        w.push(&leaf(1, 2.)).unwrap();
+        assert!(w.push(&leaf(1, 3.)).is_err(), "a third leaf in a wave of two");
+        assert_eq!(w.counts, [3, 1]);
+        assert_eq!(&w.masks[..6], [true, true, true, true, false, false]);
+        let second = &w.actions[3 * ACTION_DIM..6 * ACTION_DIM];
+        assert!(second[..ACTION_DIM].iter().all(|x| *x == 2.) && second[ACTION_DIM..].iter().all(|x| *x == 0.));
+        // A narrower wave rewrites every element it reads: no candidate of the old wave survives.
+        w.start(2, 2).unwrap();
+        w.push(&leaf(1, 4.)).unwrap();
+        w.push(&leaf(2, 5.)).unwrap();
+        assert_eq!(&w.masks[..4], [true, false, true, true]);
+        assert!(w.actions[ACTION_DIM..2 * ACTION_DIM].iter().all(|x| *x == 0.));
+        assert!(w.actions[2 * ACTION_DIM..4 * ACTION_DIM].iter().all(|x| *x == 5.));
+        assert_eq!(&w.remaining[..8], [4., 4., 4., 4., 5., 5., 5., 5.]);
+        // Leaf shape and wave size are checked.
+        assert!(w.start(3, 1).is_err() && w.start(3, WAVE_ROWS + 1).is_err() && w.start(0, 2).is_err());
+        w.start(2, 2).unwrap();
+        assert!(w.push(&leaf(3, 1.)).is_err(), "wider than the wave");
+        let mut masked = leaf(2, 1.);
+        masked.legal_mask[1] = false;
+        assert!(w.push(&masked).is_err(), "a masked candidate");
+    }
+
+    #[cfg(feature = "teacher")]
+    #[test]
+    fn the_teacher_batches_only_fixed_count_searches_in_untimed_root_distinct_waves() {
+        TEACHER.with(|cell| *cell.borrow_mut() = None);
+        assert!(teacher_batch_policy().is_none());
+        let p = brass_ai_core::evaluation::BatchPolicy {
+            cap: WAVE_ROWS,
+            pending_limit: WAVE_ROWS,
+            max_candidate_cells: 8192,
+            flush_us: 0,
+            distinct_roots: true,
+            untimed: true,
+        };
+        assert!(brass_ai_core::search::session::cooperative::validate_policy(p).is_ok());
     }
 
     #[test]

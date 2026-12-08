@@ -53,6 +53,12 @@ pub struct BatchPolicy {
     /// repeated edge (two survivors: pairs; one survivor: single trajectories).
     #[serde(default)]
     pub distinct_roots: bool,
+    /// g9385 CPU teacher: a wave closes only at `pending_limit`, the
+    /// root-distinct rule or the budget, never on `flush_us` (which must be 0).
+    /// A fixed-count search then forms the same waves, so it scores the same
+    /// batches and repeats exactly whatever the machine's load.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untimed: bool,
 }
 impl Default for BatchPolicy {
     fn default() -> Self {
@@ -62,6 +68,7 @@ impl Default for BatchPolicy {
             max_candidate_cells: 8192,
             flush_us: 0,
             distinct_roots: false,
+            untimed: false,
         }
     }
 }
