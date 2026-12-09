@@ -176,10 +176,10 @@ def removes_parent_checkpoints(config):
 
 def rating_window(config):
     """dict(checkpoints, games) of the PL rating with the revision, else None (all checkpoints and games). g9680: 80
-    kept checkpoints from its adoption (training_revision_g9680.rating_checkpoints); the games stay g6670's."""
+    kept checkpoints and 61,440 games from its adoption (training_revision_g9680)."""
     if not applied(config): return None
-    from .training_revision_g9680 import rating_checkpoints
-    return dict(checkpoints=rating_checkpoints(config), games=config[KEY]['rating']['games'])
+    from .training_revision_g9680 import rating_checkpoints, rating_games
+    return dict(checkpoints=rating_checkpoints(config), games=rating_games(config))
 
 
 def rescale_ppg(optimizer, config, generation):

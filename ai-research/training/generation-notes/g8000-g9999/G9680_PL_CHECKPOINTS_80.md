@@ -1,90 +1,97 @@
-# g9680: the PL rating keeps 80 checkpoints
+# g9680: the PL rating keeps 80 checkpoints and plays 192 games per slot
 
-The user's request of 2026-12-08, at g9680 of `joint7-v11-2-g6190-soft8-unmasked`: keep the 80 most recent rated checkpoints (now 64), so that more checkpoints can serve as PL rating opponents and the history pool's top 3 is chosen from 80. Review what else the increase touches.
+The user's requests of 2026-12-08 and 2026-12-09, at g9680 of `joint7-v11-2-g6190-soft8-unmasked`:
+
+1. Keep the 80 most recent rated checkpoints (now 64), so more of them can be rating opponents and the history pool's top 3 comes from 80.
+2. Raise each rating slot to 192 main games (now 128). The g1290 baseline keeps its 32 games; the 64 added games go to history opponents, 16 per slot (now 8).
+3. Scale the PL fit window the same way: 40,960 → 61,440 games.
+4. (2026-12-09) Reduce the history opponents to 12 per slot.
+
+None of these had run, so all four are one revision and one flag.
 
 Evidence: `results/joint7-v11-2-g6190-soft8-unmasked-g9680-20261208T203146926381Z` (state, iterations 9678–9679, rating slot g9670).
 
 ## Where the run is
 
-- **Kept rated checkpoints:** 64, g8410–g9670, one every 20 generations (`rating_cadence` 20 from g3170). Older ones (616 so far) are in `ratings.retired_agents`; the run's scheduled cleanup has deleted their weights (`retention`: unpinned `population/*.pt`).
-- **PL fit (slot g9670):** the latest 40,960 rated games (320 slots of 128), 369 agents, kept or retired.
-- **Top 3 among the kept checkpoints:** g9670 (271.7), g8770 (233.3), g8810 (232.8). All three are already pool members.
-- **Rating opponents:** the 8 kept checkpoints nearest in theta to the previous rated one (`nearest_opponents` 8). At g9670 that was g9650, g9150, g9370, g9270, g9110, g8950, g8810 and g8790.
-- **Policy anchor:** none is active. It needs bootstrap intervals, which have been off since g5466.
-- **Share target:** .065. You set it at g9403 (`source_transitions[*].config_changes`: .07 → .065).
-- **The g9403 changes hold:** at g9679, `effective_alpha` was .0005 in every group. The soft term had weight 4.5, `beta_weight` .113, share median .046 (.049 predicted) and beta .0252.
+- **Kept rated checkpoints:** 64, g8410–g9670, one every 20 generations. Older ones (616) are retired, and their weights were deleted by the run's cleanup.
+- **Slot g9670:** 128 games (32 setups × 4 seats). The g1290 baseline was in 8 setups (32 games). The 8 nearest-theta opponents were in 11 setups each. The slot took 53.6 s: 28.6 s of games (2 waves on 64 workers), 5.9 s of model registration (6 CPU bundles exported) and a 2.6 s PL fit.
+- **PL fit:** the latest 40,960 games, from slot g4050 on, with 369 agents.
+- **Top 3 among the kept checkpoints:** g9670 (271.7), g8770 (233.3) and g8810 (232.8). All three are pool members.
+- **Share target:** .065 (set by you at g9403).
 
 ## The change (`training_revision_g9680`, block `g9680_revision`)
 
-Adopted once with `--pl-checkpoints-80` at committed g9680, then kept without the flag.
+Adopted once with `--pl-80-checkpoints-192-games` at committed g9680, then kept without the flag. `config['rating']` keeps the reviewed protocol (32 setups, 8 nearest), and so does the state's seed list. The block holds the new numbers, and the rating code reads them through small functions. g6670 handles its window the same way.
 
-- `training_revision_g6670.rating_window` now reads the checkpoint count through `training_revision_g9680.rating_checkpoints`. That returns 80 with the block and g6670's 64 without it. The games window stays at g6670's 40,960, and g6670's block is unchanged as history.
-- The retire rule is unchanged (`ratings.retire_checkpoints`): it keeps the latest N rated history checkpoints; generation-0, v4 and the trained-start baseline stay as references. It runs at the trainer's startup rating pass and after every slot.
-- `config.py` validates the block after the g9403 revision; it needs g6670 and an enabled rating.
-- `lab_shadow_config` peels the block innermost; `project` adopts it once and keeps it.
-- The shadow script's g6670 start line prints the effective count, and a g9680 line prints the kept count.
+| Setting | Before | After | Read by |
+|---|---|---|---|
+| Kept rated checkpoints | 64 | 80 | `g6670.rating_window` → `ratings.retire_checkpoints` |
+| Setups per slot (× 4 seats) | 32 (128 games) | 48 (192 games) | `g9680.rating_seeds` → `rating_coverage.lineups` |
+| g1290 baseline | 8 setups, 32 games | the same | `G1290_BASELINE` (unchanged) |
+| History-only setups | 24 | 40 | (follows) |
+| History opponents per slot | 8 | 12 | `g9680.nearest_opponents` → `lineups` |
+| PL fit window | 40,960 games | 61,440 games | `g6670.rating_window` → `ratings.schedule`, `restart_g6190.restart_points` |
 
-### How the window grows
+- **The 16 added setups** are the next 16 validation-partition seeds of the same rating seed (`seeds_for(910517, 48)`). The first 32 are the reviewed ones, and `lineups` checks that.
+- **Seat rotation:** the baseline's 8 setups still sit every 4th seat position. They rotate over 48 seeds instead of 32.
+- **Spreading the games:** opponents are still spread by the same least-used rule. At g9690 each of the 12 is in 11 or 12 setups (45 games on average), against 11 setups (44 games) each for 8 today. The 12 are today's 8 plus g9550, g9110, g8950 and g8710.
+- **Recorded game count:** `coverage.main_games` and the report's `protocol.main_games` record the real count, 192. The progress plot then labels the slot "192 games / 48 setups".
 
-Checkpoints retired before g9680 cannot come back: their weights are deleted, and a retired entry has no weights path. Nothing retires until 80 are kept, so the window grows by one per rating slot:
+**Kept checkpoints:** nothing retires until 80 are kept, so the window grows by one per rating slot. It reaches 80 at g9990 (oldest still g8410). g8410 retires at g10010. Checkpoints that are already retired cannot come back, because their weights are deleted.
 
-| rating slot | kept | oldest kept |
-|---|---|---|
-| now (g9680) | 64 | g8410 |
-| g9690 | 65 | g8410 |
-| g9990 | 80 | g8410 |
-| g10010 | 80 | g8430 (g8410 retires) |
+**The PL fit window at the start:** the window counts games, and the slots already played have 128 games each. So 61,440 games first reach back to slot g1970: 442 slots and 542 agents, against 282 slots from g3970 for 40,960 games in the export's archive. The window shrinks back toward 320 slots as 192-game slots replace old ones. It holds only 192-game slots after 320 more slots (about g16080). A local refit on the export's games barely moves the ratings: g9670 goes from 271.1 to 271.2, and the top 3 stay the same.
 
-Without the revision, g8410 would retire at g9690.
+## Other readers (review)
 
-## What else reads the kept checkpoints (review)
-
-| Component | Effect of 80 | Changed? |
-|---|---|---|
-| PL rating opponents (`rating_coverage.lineups`) | Each slot still picks the 8 nearest-theta kept checkpoints (the previous rated one is required). The pool they are picked from grows to 80. The 16 older ones are picked only when their theta is close. | No; still 8 opponents and 128 main games per slot |
-| PL fit (`ratings.schedule`) | It fits the latest 40,960 games and every agent in them, kept or retired (369 now), so keeping 16 more adds no fit parameters. | No |
-| Pool strength route (`pool_distinctness._rated`, `strength_candidates`) | Top 3 of the latest fit, among the kept checkpoints, so up to 80. A strong old checkpoint stays eligible for 1,600 generations instead of 1,280. Half-threshold distinctness and g8994's readmission are unchanged. | No |
-| Pool eviction protection (`protect_top_rated` 3) | The same top 3 among the kept checkpoints. | No |
-| Policy anchor (`policy_anchor.select`) | Candidates are kept checkpoints; no anchor is active (no bootstrap intervals). | No |
-| Pool readmission by name (`pool_readmission`) | 16 more names are available. | No |
-| Retention (`retention`) | Pins the kept checkpoints' weights, so 16 more files stay on disk. | No |
-| Continuation file refs (`lab_continuation`) | Lists the kept checkpoints' files (not required). | No |
-| `execution.max_models` 72 | A rating slot registers only the agents in its lineups (candidate, ≤ 8 opponents, references). Training registers the pool. Neither depends on the kept count. | No |
-| Restart PL points (`restart_g6190.restart_points`) | Reads only the games window. | No |
-| Parent-run cleanup (`rating_parent_cleanup`) | Already done once at g6670. | No |
-| Progress plot and alerts | 16 more kept points; retired agents were already plotted. | No |
+- **Pool strength route and eviction protection:** both take the top 3 among the kept checkpoints, so now among up to 80. A strong checkpoint stays eligible for 1,600 generations instead of 1,280. Distinctness and g8994's readmission are unchanged.
+- **`execution.max_models` (72):** a slot loads only its lineup: the candidate, 12 opponents and the baseline, 14 models (10 before).
+- **Policy anchor, readmission by name, retention pins, `lab_continuation` refs:** they read the kept set. There are 16 more names and files, and no code change.
+- **Context evaluation (off), v4/IL panels (none with the g1290 baseline), cadence (20):** unaffected.
 
 ## Cost
 
-- **Disk:** a rated weights file is about 49 MB (the exported g8770 one is 49,407,047 bytes). 16 more is about 0.8 GB on the lab, reached at g9990.
-- **Compute:** none per slot. Rating games (128), opponents (8) and the PL fit size are unchanged. Startup lists 16 more files.
-- **Rating:** the older checkpoints are picked as opponents only when their PL theta is near the newest one's, so most slots will look the same. A slot that does pick an older one links the new checkpoint to an older part of the line, which it could not do before.
-- **Pool:** a top-3 checkpoint stays eligible longer. With g8994's readmission, an old strong checkpoint evicted before can come back over a longer span. Distinctness still gates it.
+- **Rating time:** about +20 s per slot, every 20 iterations, which is about 1 s per 130–147 s iteration.
+  - The games take 3 waves on 64 workers instead of 2, roughly 29 → 43 s.
+  - Up to 4 more CPU bundles are exported when new opponents are not cached.
+  - The fit takes about 1.7 s longer: 14.0 s against 8.5 s locally, scaled to the lab's 2.6 s.
+- **Disk:**
+  - **Weights:** 16 more kept rated weights files, about 0.8 GB by g9990 (49 MB each).
+  - **Game records:** each slot's record grows from 65 KB to 97 KB. The 71 MB rating archive grows 1.5× faster.
+- **What the extra cost buys:** each opponent plays about as many games as today (45 against 44), and 1.5× as many opponents are compared each slot. The new checkpoint is therefore tied to more of the line. Its own rating rests on 192 games instead of 128. 12 rather than 16 opponents keeps each pairing as well measured as today.
 
 ## Command
 
 Stop the trainer first, then on the lab:
 
 ```
-python scripts/continue-rust-g6190.py --expected-generation 9680 --iterations 10 --share-target 0.065 --pl-checkpoints-80
+python scripts/continue-rust-g6190.py --expected-generation 9680 --iterations 10 --share-target 0.065 --pl-80-checkpoints-192-games
 ```
 
-Later calls leave out `--pl-checkpoints-80`. The wrapper passes the run's soft weight (4.5) on every call. Add `--gpu-memory-cap-gib N` to any call that should be capped.
+`--pl-checkpoints-80` is gone; this flag replaces it. Later calls leave the flag out. Add `--gpu-memory-cap-gib N` to any call that should be capped.
 
 ## What to watch
 
-- The start lines: "g6670 revision … keeps and uses the latest 80 rated checkpoints" and "g9680 revision (from g9680): the PL rating keeps the latest 80 rated checkpoints (was 64; 64 kept now …)".
-- `state.ratings.agents`: 65 history checkpoints after the g9690 slot and g8410 still kept; 80 at g9990.
-- Rating slot `timing.fit_window.kept_checkpoints` grows by one per slot.
-- `spec.json` `nearest`: whether any checkpoint older than g8410 appears.
+- **Start lines:**
+  - The g6670 line should say "latest 80 rated checkpoints … latest 61440 rated games".
+  - The g9680 line should say "64 kept now … 192 main games (48 setups …) against 12 history opponents".
+- **Slot g9690:**
+  - The log line should read "Rating generation 9690: 192 main + 0 panel games".
+  - `spec.json` `coverage.nearest` should hold 12 names.
+  - `timing-report.json` should show `fit_window.games` 61440 from slot 1970, `fit_window.kept_checkpoints` one higher, and `games_seconds` / `slot_seconds` against 28.6 s and 53.6 s.
 
 ## Checks
 
-- **New tests:** 5 in `tests/Recovery/test_g9680_revision.py`, covering the block and the window, the retire rule at 80 (none at 64 kept or 80 kept, the oldest at 81), refusals, transitions and the wrapper flags.
-- **Existing modules:** `test_g6670_revision` and `test_g9403_revision` also pass, 18 tests in all; they read `rating_window` and the shadow peel chain.
-- **Dry run:** on the export's real state and committed config, with nothing written (scratch `dry_g9680.py`).
-  - Only `g9680_revision` changes; `previous` is exact; the window reads 80 checkpoints and 40,960 games.
-  - The startup trim retires nothing; the simulated slots retire nothing through g9990 and only g8410 at g10010.
-  - Top 3 among the kept checkpoints: g9670, g8770 and g8810, all in the pool.
-  - Transitions: old → new True, new → new True, new → old False. The state was untouched.
-- **Execution identity:** re-recorded as `309d040c…`, with predecessor `8206bfbc…`, in the `g9680_revision` entry of `configs/learning/b07-replay-location-review.json`.
+- **`tests/Recovery/test_g9680_revision.py`, 6 tests:**
+  - The block and the windows.
+  - Retirement at 80.
+  - A 192-game lineup: the baseline in 8 setups (32 games), 40 history-only setups, 12 opponents at 11–12 setups each, and 128 / 8 without the revision.
+  - Refusals, transitions and the wrapper flag.
+- **Existing tests:**
+  - The g6670 and g9403 modules pass, along with `test_policy_anchor`, `test_training_g570`, `test_strength_rating` and `test_rating_plot`.
+  - 4 tests fail, all of them listed HEAD failures in `docs/KNOWN_TEST_FAILURES`.
+- **Dry run on the export's state** (nothing written):
+  - Only the block changes, and `previous` is exact.
+  - The g9690 lineup is as described above, with the new seeds extending the reviewed ones.
+  - The fit-window figures are the ones above.
+  - Transitions: old → new True, new → new True, new → old False.
+- **Execution identity:** re-recorded as `64877098…`, with predecessor `309d040c…`.

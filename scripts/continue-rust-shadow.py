@@ -107,7 +107,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
             teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False,
-            readmit_top3_entropy_00064=False,entropy_0005=False,pl_checkpoints_80=False):
+            readmit_top3_entropy_00064=False,entropy_0005=False,pl_80_checkpoints_192_games=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -325,8 +325,9 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             # third step at this resume.
             config=g9403.configure(config,state)
         from brass_ai.recovery import training_revision_g9680 as g9680
-        if pl_checkpoints_80:
-            # The PL rating keeps the latest 80 rated checkpoints (was 64); the window fills as slots are added.
+        if pl_80_checkpoints_192_games:
+            # The PL rating keeps the latest 80 rated checkpoints (was 64); the window fills as slots are added. Slots
+            # play 192 main games against 12 history opponents; the PL fit reads the latest 61,440 games.
             config=g9680.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
@@ -686,7 +687,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_clip_30_entropy_0008',False):kwargs['ppg_clip_30_entropy_0008']=True
         if getattr(args,'readmit_top3_entropy_00064',False):kwargs['readmit_top3_entropy_00064']=True
         if getattr(args,'entropy_0005',False):kwargs['entropy_0005']=True
-        if getattr(args,'pl_checkpoints_80',False):kwargs['pl_checkpoints_80']=True
+        if getattr(args,'pl_80_checkpoints_192_games',False):kwargs['pl_80_checkpoints_192_games']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -870,11 +871,11 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         from brass_ai.recovery import training_revision_g6670 as g6670
         if g6670.applied(options):
             report['g6670_revision']=g6670.summary(options)
-            r=report['g6670_revision'];s=r['ppg_adam_rescale'];pl=r['rating']
+            r=report['g6670_revision'];s=r['ppg_adam_rescale']
             print(f"g6670 revision (from g{r['from_generation']}): the paused search-value head and its Adam are cut at "
                   f"the adoption iteration's PPG boundary; the PL rating keeps and uses the latest {g6670.rating_window(options)['checkpoints']} "
                   f"rated checkpoints (older ones retired, their weights left to the scheduled cleanup) and fits the "
-                  f"latest {pl['games']} rated games; PPG beta floor {r['ppg_beta_floor']:g} (beta raised to it once if "
+                  f"latest {g6670.rating_window(options)['games']} rated games; PPG beta floor {r['ppg_beta_floor']:g} (beta raised to it once if "
                   f"below); PPG grad clip {s['old_clip']:g} -> {s['new_clip']:g}, PPG Adam moments rescaled once (exp_avg "
                   f"x{s['first_moment']:.4f}, exp_avg_sq x{s['second_moment']:.4f}, from {s['steps']} logged steps of "
                   f"{len(s['norms'])} iterations; fit clip rate {s['predicted_clipped_percent']:.1f}% vs logged "
@@ -1004,7 +1005,10 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
                 if e['kind']=='model' and e['checkpoint']['generation']!=0)
             print(f"g9680 revision (from g{r['from_generation']}): the PL rating keeps the latest "
                   f"{r['rating_checkpoints']} rated checkpoints (was 64; {kept} kept now, one more per rating slot "
-                  f"until full); rating opponents and the pool's PL top 3 come from the kept ones.",flush=True)
+                  f"until full); rating opponents and the pool's PL top 3 come from the kept ones. Each slot plays "
+                  f"{4*r['rating_setups']} main games ({r['rating_setups']} setups; the g1290 baseline keeps 32) against "
+                  f"{r['nearest_opponents']} history opponents (was 128 and 8); the PL fit reads the latest "
+                  f"{r['rating_games']:,} rated games (was 40,960).",flush=True)
         cap=getattr(args,'gpu_memory_cap_gib',None)
         report['gpu_memory_cap_gib']=cap
         if cap is not None:

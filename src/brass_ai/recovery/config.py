@@ -913,10 +913,16 @@ def validate_config(config):
         fields.add(G9403_REVISION)
     from .training_revision_g9680 import KEY as G9680_REVISION,validate as validate_g9680
     if G9680_REVISION in config:
-        # g9680: the PL rating keeps the latest 80 rated checkpoints (g6670's 64 before); the rest is unchanged.
+        # g9680: the PL rating keeps the latest 80 rated checkpoints (g6670's 64 before), plays 192 main games against
+        # 12 history opponents per slot (the reviewed 32 setups and 8 opponents stay in config['rating']) and fits the
+        # latest 61,440 games (g6670's 40,960).
         validate_g9680(config[G9680_REVISION])
-        require(G9403_REVISION in config and G6670_REVISION in config and config['rating']['enabled'],
-                'The g9680 revision follows the g9403 revision on the g6670 PL window with the rating enabled')
+        from .rating_coverage import G1290_BASELINE
+        require(G9403_REVISION in config and G6670_REVISION in config and config['rating']['enabled']
+                and config['rating']['setups']==32 and config['rating']['nearest_opponents']==8
+                and config.get('rating_coverage')==G1290_BASELINE,
+                'The g9680 revision follows the g9403 revision on the g6670 PL window with the g1290-baseline rating '
+                'of 32 setups and 8 opponents enabled')
         fields.add(G9680_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation

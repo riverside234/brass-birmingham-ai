@@ -293,8 +293,9 @@ def signature_transition(before,after):
     from brass_ai.recovery import training_revision_g9403 as g9403
     old=g9403.project(old,new)
     if old is None:return False
-    # g9680 revision: the PL rating keeps the latest 80 rated checkpoints (was 64 from g6670); adopted once, then kept;
-    # trainer-only.
+    # g9680 revision: the PL rating keeps the latest 80 rated checkpoints (was 64 from g6670), plays 192 main games
+    # against 12 history opponents per slot (was 128 and 8) and fits the latest 61,440 games (was 40,960); adopted
+    # once, then kept; trainer-only.
     from brass_ai.recovery import training_revision_g9680 as g9680
     old=g9680.project(old,new)
     if old is None:return False

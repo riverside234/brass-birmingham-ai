@@ -67,9 +67,11 @@ def prepare(root, state, config):
     return saved
 
 
-def lineups(rating, agents, candidate, scores, generation, anchor=None,coverage_config=None,slot=None):
-    """One balanced list per setup, rotated identically through all four seats."""
-    c=rating['config']; seeds=rating['seeds']
+def lineups(rating, agents, candidate, scores, generation, anchor=None,coverage_config=None,slot=None,seeds=None,nearest=None):
+    """One balanced list per setup, rotated identically through all four seats. g9680: `seeds` (48, the reviewed 32
+    first) and `nearest` (12 opponents) when the revision supplies them, else rating['seeds'] and the config's count."""
+    c=rating['config']; seeds=rating['seeds'] if seeds is None else seeds
+    count=c['nearest_opponents'] if nearest is None else nearest
     g1290=coverage_config==G1290_BASELINE
     seeded=coverage_config in (WITH_SEED,G1290_BASELINE)
     require(not seeded or SEED in agents,'Missing trained-start PL reference')
@@ -87,7 +89,7 @@ def lineups(rating, agents, candidate, scores, generation, anchor=None,coverage_
     for a in required+ordered:
         identity=agents[a]['checkpoint']['model_id']
         if identity not in seen: available.append(a); seen.add(identity)
-        if len(available)==c['nearest_opponents']:break
+        if len(available)==count:break
     # Spread reference setups every four positions, and rotate that pattern
     # through all fixed seeds over successive slots, rather than pinning IL/v4.
     # `slot` counts rated generations (rating_cadence.ordinal); one step per slot, as before.
@@ -119,13 +121,14 @@ def lineups(rating, agents, candidate, scores, generation, anchor=None,coverage_
             base.append(a);fallback[a]+=1
         position_counts.update(base[1:])
         for seat in range(4):rows.append(dict(seed=seed,seat=seat,kind='rating',agents=base))
-    require(len(rows)==128,'Competitive rating changed the game budget')
+    require(len(rows)==4*len(seeds) and seeds[:c['setups']]==rating['seeds'] and len(rows) in (128,192),
+            'Competitive rating changed the game budget')
     estimated=theta-scores.get(SEED,{}).get('theta',0.) if g1290 and last else theta
     return rows,dict(contract=(coverage_config or DEFAULT)['contract'],active=True,estimated_theta=estimated,nearest=available,
         required_opponents=required,previous_rated_checkpoint=last,active_kl_reference=anchor,
         reference_setup_indices={str(i):a for i,a in sorted(references.items())},
         rated_setup_appearances=dict(counts),opponent_setup_appearances=dict(position_counts),
-        startup_fallback_seats=dict(fallback),main_games=128,
+        startup_fallback_seats=dict(fallback),main_games=len(rows),
         rated_opponents_per_game=sum(counts.values())/len(seeds))
 
 
