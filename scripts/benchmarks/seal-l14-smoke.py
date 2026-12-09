@@ -42,7 +42,7 @@ def main():
     sources=['scripts/benchmarks/l14-smoke.py','scripts/reports/report-l14-smoke.py','scripts/benchmarks/seal-l14-smoke.py','scripts/benchmarks/benchmark-rust-backend.py',
         'tests/RustBackend/external_evaluator.py','tests/RustBackend/gumbel_session_reference.py',
         'tests/RustBackendLocal/NativeStageTrace.cs','tests/RustBackendLocal/MonoAllocationProbe.c','tests/RustBackendLocal/run-unity.ps1',
-        'ai-research/migration-plans/RUST_AI_BACKEND_MIGRATION_PLAN.md','ai-research/RUST_BACKEND_L14_REPORT.md']
+        'ai-research/migration-plans/RUST_AI_BACKEND_MIGRATION_PLAN.md','ai-research/rust-backend/local-qualification/RUST_BACKEND_L14_REPORT.md']
     for name in sources:
         if name.endswith('.py'):ast.parse((ROOT/name).read_text(encoding='utf-8'))
     with zipfile.ZipFile(S/'followup-sources.zip','w',zipfile.ZIP_DEFLATED) as z:

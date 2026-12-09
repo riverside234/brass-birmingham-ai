@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "8206bfbca21ceb9950456014d2e8221f18e0ed73e3b824cf4bda6609d4e2f14a",
+  "execution_implementation": "309d040c33f11caace499b2c63042690f771eb6e347a1efa4cbfe135ff4f238f",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "ee439341fa035d77d92aa9ac248356c617ba6aae416fa4467d96e4965d9bbd1e"
+      "after": "c1d89c82d718a41100ffd19512858c6481e1d9443275865ba76983944fe66e8d"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "72cdc9482958e3e4ca81c84b69809b4429665e4b646310c94c0f42e36595c146"
+      "after": "377b7c68718f11db65d0b28f4d17a2548df3ccafa40bc6afe03a7fe201da76f2"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "aa4b67ee17f6826b1449341fa0e4c2ea5a202b9b7f6a1e45f9bb8477ec73813a"
+      "after": "c0e0d2289eaab8ba72e54a6615d2a4a2e1b37acfdfcd46bdd69b9bf2709d93e5"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "be2b31d8efcd1dc0e7061ad49e5d7a3eb38b1ed5fdc7e976ea99ef34abb7a413"
+      "after": "dd2e6d697e49ee23ac3f2e523b9b7a032e66315ed9d62c824432596b615cc7a1"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,7 +422,7 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "e55c6c70a4bbfff0534fe4b7e9847ed66781c66ef1c291d31d208ccc7cc89bda"
+      "after": "c6f1988be19183d93a96c1091cf17faf7adf1292c6898d840a3057a880545878"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
@@ -846,7 +846,7 @@
     },
     "src/brass_ai/recovery/training_revision_g6670.py": {
       "before": null,
-      "after": "f056107388e847769f358427c983d90f649d8f35851ea3fe53529af0030f218c"
+      "after": "bafe4fac9680b9bf55d7841cadb0f221e69f5de32e9403e49d917120bb4255c1"
     },
     "tests/Recovery/test_g6670_revision.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "bcfb78b0956127c973fc74c713df65542e6f778ea78cadfb9aed91a097a5448c"
+      "after": "c64e5cab81516f25b77e227d4e4f62c192566ec085e4b8c3182cdbf9fa16c562"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -1059,6 +1059,14 @@
     "tests/Recovery/test_g9403_revision.py": {
       "before": null,
       "after": "a2d22e904bfaeeb5494983fc9139db1c1289b704d24caaf33ebebf0ad8962fe0"
+    },
+    "src/brass_ai/recovery/training_revision_g9680.py": {
+      "before": null,
+      "after": "61bc01330d568b726b6b56d2c7309bd8fca4394a887367f0ffa71902403e0930"
+    },
+    "tests/Recovery/test_g9680_revision.py": {
+      "before": null,
+      "after": "ef58c65a9ec648246c0256046f2bbc4f51a910fff5db073fe283038a9b5085f6"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1604,6 +1612,11 @@
       "implementation": "22992b3855d73619c4725f89395f56a4fcc85e3297b0f7764be1fe9985c4b05f",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "958b3ac424d2ebdf6e3d37e532f482b63a1d3609e6274ee51409b218d214a09b"
+    },
+    {
+      "implementation": "8206bfbca21ceb9950456014d2e8221f18e0ed73e3b824cf4bda6609d4e2f14a",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "f2263f7dd57f3522ae6e1df754f9cb53f7b47d52a370243f3fc49433bca03303"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2169,6 +2182,10 @@
   },
   "g9403_revision": {
     "scope": "--entropy-0005 (scripts/continue-rust-g6190.py, once at a committed generation after the g8994 revision) adopts training_revision_g9403 (block g9403_revision): the PPO entropy weight of every group .00064 -> .0005 from the generation after the adoption, as a third step of entropy_schedule's coefficient_change (2.0.0 list; the g8564 and g8994 steps kept, appended only prospectively after the completed anneal). config.py validates the block after the g8994 revision (whose exact two-step check then reads the g9403 field); lab_shadow_config peels it innermost and adopts it once (training_revision_g9403.project). The same request's soft head weight 3 -> 4.5 x beta (the user's revision of it from 5) is the soft block's reviewed weight change (training_revision_g3423.set_weight via --soft-policy-weight 4.5): 4.5 added to training_revision_g3423.WEIGHTS and to the wrappers' choices. No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g9680_revision": {
+    "scope": "--pl-checkpoints-80 (scripts/continue-rust-g6190.py, once at a committed generation after the g9403 revision) adopts training_revision_g9680 (block g9680_revision): the PL rating keeps the latest 80 rated history checkpoints (was 64 from g6670). training_revision_g6670.rating_window reads the count through training_revision_g9680.rating_checkpoints (80 with the block, else g6670's 64); the 40,960-game PL window, the retire rule (ratings.retire_checkpoints), opponents, cadence and the pool's top 3 are unchanged code. config.py validates the block after the g9403 revision; lab_shadow_config peels it innermost and adopts it once (training_revision_g9680.project); the shadow script's g6670 startup line prints the effective count. No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

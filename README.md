@@ -27,7 +27,7 @@ flowchart TB
 
 - **Rules and observations.** The Rust simulator resolves staged actions, resource payments, card draws, liquidation, and Canal and Rail scoring. The search worker receives the acting player's hand and recall along with public state. It samples unknown hands and deck order from the remaining card pool. [Rust state and rules](native/brass-ai-core/src/state/) · [Observation contract](configs/contracts/rust-backend/permitted-observation-v1.md)
 - **Multiplayer search.** Gumbel information-set Monte Carlo tree search (IS-MCTS) evaluates simulated players from their own observations. Sequential halving narrows the root candidates as simulations finish, and each backup carries a value for all four seats. Both actions in a turn share a search budget. [Search contract](configs/contracts/rust-backend/gumbel-search-v1.md)
-- **Neural policy and critic.** The v11.2 network combines a 512-wide, eight-block residual trunk with features for the board entities involved in each action. A shared scorer handles variable sets of legal actions. The critic predicts win share, placement, victory points, and remaining utility for every seat, with optional opponent descriptors. [Model design](ai-research/OPPONENT_CRITIC_DESCRIPTORS_REPORT.md)
+- **Neural policy and critic.** The v11.2 network combines a 512-wide, eight-block residual trunk with features for the board entities involved in each action. A shared scorer handles variable sets of legal actions. The critic predicts win share, placement, victory points, and remaining utility for every seat, with optional opponent descriptors. [Model design](ai-research/models/architecture/OPPONENT_CRITIC_DESCRIPTORS_REPORT.md)
 - **CPU play in Unity.** A Rust worker runs two single-threaded search sessions with ONNX Runtime. C# checks the proposed action on a detached snapshot and rechecks the live player, game revision, and legality before committing on the main thread. [Unity turn bridge](src/BrassLocalAI/Unity/LocalTurnBridge.cs)
 
 ## Training
@@ -36,7 +36,7 @@ Heuristic demonstrations initialize the policy. The learner then plays a mix of 
 
 The Rust teacher supplies improved action distributions at selected search roots for policy distillation. Returns from teacher games train a separate value head that learns a correction to the base utility estimate. Whole games are held out for value fitting checks, and an optional controller adjusts the distillation weight using measured gradients. [Search-value fitting](src/brass_ai/recovery/search_value_training.py) · [Teacher loss controller](src/brass_ai/recovery/adaptive_teacher_beta.py)
 
-The lab can overlap policy-only games and teacher games using CPU inference. PyTorch runs the training updates on the GPU. Checkpoints retain model weights, optimizer state, and random-number generator state. The run records opponent identities and replay provenance so training can resume at a committed generation. [Collection architecture](ai-research/RUST_CPU_INFERENCE_REPORT.md) · [Checkpoint recovery guide](docs/STEP5_MACHINE_TRANSFER.md)
+The lab can overlap policy-only games and teacher games using CPU inference. PyTorch runs the training updates on the GPU. Checkpoints retain model weights, optimizer state, and random-number generator state. The run records opponent identities and replay provenance so training can resume at a committed generation. [Collection architecture](ai-research/rust-backend/RUST_CPU_INFERENCE_REPORT.md) · [Checkpoint recovery guide](docs/STEP5_MACHINE_TRANSFER.md)
 
 ### Evaluation
 
@@ -54,7 +54,7 @@ python scripts/reproduce-gumbel-is-mcts.py --simulations 128 --seed 7
 python scripts/reproduce-gumbel-is-mcts.py --replay tests/GumbelISMCTS/fixtures/reference-v1.json
 ```
 
-[Algorithm reference](ai-research/GUMBEL_IS_MCTS_REFERENCE.md) · [Observation, action, and value contracts](docs/R0_CONTRACTS.md)
+[Algorithm reference](ai-research/search/GUMBEL_IS_MCTS_REFERENCE.md) · [Observation, action, and value contracts](docs/R0_CONTRACTS.md)
 
 ## Local play
 
@@ -64,7 +64,7 @@ Choose a human, one of six V4 heuristic styles, or a neural opponent for each se
 The patch also provides a public card tracker, match history, and post-game charts for scoring, industry activity, and board geography. [Card tracker](src/BrassPatch/CardTracker/) · [History and statistics](docs/GAME_HISTORY_1.4.23.md)
 
 Full game collection uses a verified game runtime. Local play requires the Windows Steam installation and the matching native and managed packages.
-[Checkpoint packaging and rollback](ai-research/NN_BETA2_G1190_GAME_UPDATE.md#packaging-and-verification) · [Reference-host setup](docs/R1_HOST.md)
+[Checkpoint packaging and rollback](ai-research/local-game/releases/NN_BETA2_G1190_GAME_UPDATE.md#packaging-and-verification) · [Reference-host setup](docs/R1_HOST.md)
 
 ## Repository guide
 
@@ -86,4 +86,4 @@ The repository contains source and selected checkpoints. Bulk replay and full tr
 [Results storage](docs/RESULTS_STORAGE.md)
 
 The project preserves source and license notices for the Daiyu AI rules and learning code, OpenSpiel search, and the Gumbel IS-MCTS references.
-[Upstream Rust rules notice](native/vendor/brass-upstream-rules/NOTICE.md) · [Learning notice](src/brass_ai/learning/NOTICE.md) · [OpenSpiel search notice](src/BrassMaskedSearch/NOTICE.md) · [Gumbel IS-MCTS reference](ai-research/GUMBEL_IS_MCTS_REFERENCE.md)
+[Upstream Rust rules notice](native/vendor/brass-upstream-rules/NOTICE.md) · [Learning notice](src/brass_ai/learning/NOTICE.md) · [OpenSpiel search notice](src/BrassMaskedSearch/NOTICE.md) · [Gumbel IS-MCTS reference](ai-research/search/GUMBEL_IS_MCTS_REFERENCE.md)

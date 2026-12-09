@@ -25,7 +25,7 @@ It preserves the g1041 checkpoint and starts g1042 in the same run folder.
 ## Earlier: fresh neutral self-play from g1290
 
 For the stopped **g760** trained-restart run, use the
-[g760 continuation command](../ai-research/NEUTRAL_SELFPLAY_G1290_RESTART.md#current-continuation-g760-automatic-reward-stages-and-explicit-gpu-selection).
+[g760 continuation command](../ai-research/training/generation-notes/g0000-g2999/NEUTRAL_SELFPLAY_G1290_RESTART.md#current-continuation-g760-automatic-reward-stages-and-explicit-gpu-selection).
 It preserves entropy progress **k=50**, automatically applies **0.005/0.05**
 before g761, and switches to **0.0025/0.025** at k=100 without a manual restart.
 Both reward boundaries retire incompatible PPG targets after durable adoption;
@@ -37,7 +37,7 @@ physical GPU; logical `cuda:0` means the first visible GPU.
 The 166/154/0 table mix, normal T1.3x3/post-fork T1.5x2 openings and PL reference
 setup remain unchanged.
 
-Use [the fresh g1290 start command and import rules](../ai-research/NEUTRAL_SELFPLAY_G1290_RESTART.md).
+Use [the fresh g1290 start command and import rules](../ai-research/training/generation-notes/g0000-g2999/NEUTRAL_SELFPLAY_G1290_RESTART.md).
 The source is the stopped g1360 run; a separate `joint7-v11-2-g1290-trained-restart`
 run begins at generation zero with g1290 weights, new optimizers and fresh PPG
 data. Import only the retained history through g1330, inclusive, while keeping
@@ -69,7 +69,7 @@ for configuration keys, diagnostics and the exact command.
 
 ## Archived g1340 continuation and DOMiNO context evaluation
 
-See [the implementation and continuation command](../ai-research/DOMINO_CONTEXT_EVALUATION_IMPLEMENTATION.md#enable-for-the-continuing-run).
+See [the implementation and continuation command](../ai-research/training/strategy-diversity/DOMINO_CONTEXT_EVALUATION_IMPLEMENTATION.md#enable-for-the-continuing-run).
 Use `scripts/training/migrations/configure-training-g1340.py` after the documented Ctrl-C recovery
 step to adopt **event_cost=0.01, max_cost=0.075, epsilon=0.05**, refresh old-reward
 PPG data and enable matched seven-context panels. Fixed entropy remains 0.10 in
@@ -77,7 +77,7 @@ all groups; the completed IL folder and training progress are preserved.
 First activation at g1340 schedules **g1390**: 384 added games plus 64 exact
 neutral reuses, with no extra PL fit or training gate. The continuation runs
 g1341–g1360. The exporter includes compact context evidence and SVG dashboards.
-The same command also adopts the [diagnostics/cleanup performance follow-up](../ai-research/DOMINO_CONTEXT_EVALUATION_IMPLEMENTATION.md#diagnostics-and-cleanup-follow-up):
+The same command also adopts the [diagnostics/cleanup performance follow-up](../ai-research/training/strategy-diversity/DOMINO_CONTEXT_EVALUATION_IMPLEMENTATION.md#diagnostics-and-cleanup-follow-up):
 auxiliary-head diagnostics every five committed generations, at most 512 rows,
 and general retention every five generations. Seat fingerprints use neutral
 zero inputs (roles/age and 34-column critic dimensions preserved). AnchorKL
@@ -93,8 +93,8 @@ that helper does not change the reward, exploration or PPG cache.
 ## Archived g1330 DOMiNO continuation
 
 The four post-adoption iterations are reviewed in
-[the g1330 report](../ai-research/SELFPLAY_G1330_REVIEW.md).
-Use its [g1331–g1350 command](../ai-research/SELFPLAY_G1330_REVIEW.md#continue-from-g1330)
+[the g1330 report](../ai-research/training/generation-notes/g0000-g2999/SELFPLAY_G1330_REVIEW.md).
+Use its [g1331–g1350 command](../ai-research/training/generation-notes/g0000-g2999/SELFPLAY_G1330_REVIEW.md#continue-from-g1330)
 with the existing `domino-entropy010-g1326.json` config and
 `--resume-reviewed-source --expected-generation 1330`. This source-only fix keeps
 the configuration, DOMiNO state and compatible PPG cache. Do not repeat adoption
@@ -102,16 +102,16 @@ or rewind to g1326.
 
 ## Archived g1326 DOMiNO adoption
 
-The latest [g1326 adoption command](../ai-research/DOMINO_DIVERSITY_IMPLEMENTATION.md#continuation-and-preserved-recipe)
+The latest [g1326 adoption command](../ai-research/training/strategy-diversity/DOMINO_DIVERSITY_IMPLEMENTATION.md#continuation-and-preserved-recipe)
 includes `--entropy-010`: `canal_action`, `canal_other`, `rail_action` and
 `rail_other` all use fixed **0.10**. Adaptive entropy remains off and its original
 baseline is preserved. Use the new `domino-entropy010-g1326.json` config filename.
 
-For an already adopted run, use the [g1330 continuation](../ai-research/SELFPLAY_G1330_REVIEW.md#continue-from-g1330).
+For an already adopted run, use the [g1330 continuation](../ai-research/training/generation-notes/g0000-g2999/SELFPLAY_G1330_REVIEW.md#continue-from-g1330).
 It preserves the current committed generation, configuration and PPG cache.
 Do not repeat g1326 recovery/adoption after the run has advanced.
 
-Use [the DOMiNO implementation report and g1326 command](../ai-research/DOMINO_DIVERSITY_IMPLEMENTATION.md).
+Use [the DOMiNO implementation report and g1326 command](../ai-research/training/strategy-diversity/DOMINO_DIVERSITY_IMPLEMENTATION.md).
 This is an explicit adoption into the committed g1326 run. All ordinary neural
 seats, including frozen history/IL seats, receive an independent uniform choice
 from the seven existing contexts. Neutral remains task-only. The adaptive
@@ -127,7 +127,7 @@ archived uniform-context score regime. Do not rerun the older g1324 helper.
 
 ## Archived g1324 continuation
 
-Use [the g1324 continuation command](../ai-research/TRAINING_G1324_REVISION.md).
+Use [the g1324 continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G1324_REVISION.md).
 Fork actions now use **50% T2 + 50% q**, excluding the parent action before
 normalizing each component. If q has no alternative support, use T2 alone.
 The versioned sampler verifies old branch replay using its original mixture.
@@ -138,7 +138,7 @@ Fresh self-play config generation selects the same branch mixture.
 
 ## Archived g1322 continuation
 
-Use [the g1322 continuation command](../ai-research/TRAINING_G1322_REVISION.md).
+Use [the g1322 continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G1322_REVISION.md).
 Insolvency is **0.005 per event / 0.05 cap**. Fixed raw-policy entropy coefficients
 are **0.015** for `canal_action` and `rail_action`, **0.005** for both `other` groups.
 Adaptive entropy remains off and the saved baseline is retained. Ordinary neural
@@ -154,7 +154,7 @@ Do not rerun the g1320 helper or manually edit/delete checkpoint files.
 
 ## Archived g1320 continuation
 
-Use [the g1320 reward/cache continuation command](../ai-research/TRAINING_G1320_REVISION.md).
+Use [the g1320 reward/cache continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G1320_REVISION.md).
 Insolvency event cost is **0.01**, with the existing **0.075 cap**. The helper
 changes only the learner/search reward. After durable reviewed adoption, startup
 retires old-reward PPG caches: g1321 uses current data, g1322 uses g1321+g1322.
@@ -164,7 +164,7 @@ That revision's fresh default was 0.01/0.075; g1322 above supersedes it.
 
 ## Archived g1120 continuation
 
-Use [the g1120 continuation command](../ai-research/TRAINING_G1120_REVISION.md).
+Use [the g1120 continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G1120_REVISION.md).
 Each neural seat uses **temperature 1.3 for its first three action decisions**,
 including a fresh three-decision window after a fork. Payment/bonus/continuation
 choices do not consume this window. The existing decoupled raw-T1 PPO objective
@@ -179,7 +179,7 @@ training state are preserved. Fresh config generation also uses this recipe.
 
 ## Archived g1050 continuation
 
-Use [the g1050 continuation command](../ai-research/TRAINING_G1050_REVISION.md).
+Use [the g1050 continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G1050_REVISION.md).
 PPG beta is set to **0.5 once on adoption**, then adapts within **0.5–32**.
 Held-out loss checks run every **8 steps**, using the full two-iteration held-out
 set. Periodic KL checks remain every **16 steps**, with exact verification of
@@ -190,7 +190,7 @@ preserved; no fresh-buffer reset or IL change is needed.
 
 ## Archived g950 continuation
 
-Use [the g950 review and continuation command](../ai-research/TRAINING_G950_REVIEW.md).
+Use [the g950 review and continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G950_REVIEW.md).
 PPG uses linear warmup from **0.1 × peak at step 1** to **peak at step 16**,
 then cosine decay to **0.001 × peak** at the end of its fixed **two-epoch** budget.
 Peak remains **0.65 × the last actual PPO LR**. On adoption, beta is set to **1 once**;
@@ -202,7 +202,7 @@ reward and completed IL are preserved. No fresh-buffer reset is needed.
 
 ## Archived g850 continuation
 
-Use [the g850 revision and continuation command](../ai-research/TRAINING_G850_REVISION.md).
+Use [the g850 revision and continuation command](../ai-research/training/generation-notes/g0000-g2999/TRAINING_G850_REVISION.md).
 Openings use temperature **1.5**, epsilon mixing **0.05**, fixed entropy **0.005**,
 and branching **1% per eligible decision**. PPG still runs every iteration on
 two critic ages and both ages' held-out games, now with a **two-epoch cap**, beta floor **0.5**, loss/KL checks
@@ -216,7 +216,7 @@ the previous iteration again as new gate evidence.
 
 ## Archived g660 PPG continuation
 
-Use the [g210-style PPG restoration](../ai-research/PPG_G210_G660.md) for the
+Use the [g210-style PPG restoration](../ai-research/training/ppo-ppg/PPG_G210_G660.md) for the
 g660 recipe. PPG runs after every PPO iteration, trains current plus previous
 critic data, validates current-iteration holdouts, and allows at most **3 epochs**.
 Beta starts at **4 once on adoption**, then adapts in **[1, 32]**. PPG uses
@@ -228,7 +228,7 @@ The linked guide includes the exact g660 recovery/config/continuation command.
 
 ## Archived g650 PPG continuation
 
-Use the [dense eight-iteration PPG instructions](../ai-research/PPG_DENSE_EIGHT_G650.md)
+Use the [dense eight-iteration PPG instructions](../ai-research/training/ppo-ppg/PPG_DENSE_EIGHT_G650.md)
 for the current v11.2 run: eight cached/held-out ages, a phase every eight
 iterations, last-accepted-loss selection, ordered multiprocess preparation and
 **0.5% branching per eligible decision**. PPO feedback cuts use **LR / 1.25**;
@@ -888,7 +888,7 @@ using the repository's normal Python dependencies.
 
 **13 October performance update:** [measurements and continuation instructions](STEP5_PERFORMANCE_2026-10-13.md). Unchanged industry mats reuse validated content instead of rechecking every tile after cash/hand-count changes. Current configurations and search clocks are unchanged: teacher phases remain 12/12/16/24 seconds and v4 opponents one second per whole turn. Exact source receipts preserve checkpoint/Adam/RNG/progress continuation. Old derived caches require normal source revalidation; no lab-GPU or complete-iteration speedup is claimed from the local CPU measurements.
 
-Recipe `step5-training/2.2.0` keeps the **1,840,109-parameter MLP-ResNet** for imitation, then extends it to **1,850,129 parameters** for PPO and **Masked ISMCTS + NN** with a shared combined-utility head. Existing completed IL and reviewed self-play checkpoints can continue through the versioned extension described below. The source-based six-style revision and comparison requirements are documented in [the opening-book note](../ai-research/TOURNAMENT_STYLE_V3.md). The user selected the previous advanced bank, `bank-3dc65253a610191d66a5`, as **v4**, with productive-development stall reset and opening-biased candidates. Further strength tests were stopped; this is an explicit selection rather than a tournament promotion. The rejected network/Scout additions are excluded. `training/opponents/current.json` and the distribution both identify that exact bank. The main lab preset is **24 queued heavy tables, four private search workers per decision**, with one shared 60-slot CPU admission gate under your 64-core allocation. The shared turn clock starts after CPU admission.
+Recipe `step5-training/2.2.0` keeps the **1,840,109-parameter MLP-ResNet** for imitation, then extends it to **1,850,129 parameters** for PPO and **Masked ISMCTS + NN** with a shared combined-utility head. Existing completed IL and reviewed self-play checkpoints can continue through the versioned extension described below. The source-based six-style revision and comparison requirements are documented in [the opening-book note](../ai-research/local-game/opponents/TOURNAMENT_STYLE_V3.md). The user selected the previous advanced bank, `bank-3dc65253a610191d66a5`, as **v4**, with productive-development stall reset and opening-biased candidates. Further strength tests were stopped; this is an explicit selection rather than a tournament promotion. The rejected network/Scout additions are excluded. `training/opponents/current.json` and the distribution both identify that exact bank. The main lab preset is **24 queued heavy tables, four private search workers per decision**, with one shared 60-slot CPU admission gate under your 64-core allocation. The shared turn clock starts after CPU admission.
 
 New imitation data, searched RL opponents and heuristic evaluation use Masked **v4** with **one second per whole turn/four workers**. Active lab presets now apply a one-time recovery schedule: **60% searched-v4 tables for 20,000 ordinary games, then 30% for 10,000 games**. Historical opponents stay at 25%; current self-play occupies 15% then 45%. PPO and NN search share `W + 0.10*P + 0.001*VP - future insolvency costs`; official performance heads remain separate. The schedule begins when a new run is created or when an existing run adopts this reviewed revision, and persists across restarts. Afterward the original mature curriculum resumes at 70% current self-play / 25% historical / 5% searched v4. Internal `v3-*` profile IDs and `training/runtime/v3*` paths remain compatibility aliases for the selected bank. Start a new model from random weights. A completed, fresh standalone imitation run can explicitly hand its selected weights to self-play via `--imitation-run`; its optimizer, population and neural replay are not imported. Audited entirely heuristic datasets may be reused with their original receipts. Same-run continuation from reviewed versions preserves existing PPO progress; see the 9 October restart and incumbent-selection section below.
 
@@ -1176,7 +1176,7 @@ The [encoder benchmark](../artifacts/recovery/inference-performance-20261011/enc
 
 ## Self-play correctness review and continuation (11 October)
 
-The [review report](../ai-research/SELFPLAY_REVIEW_20261011.md) describes the fixes and verification. **Continue the existing run; this fix does not require repeating IL or resetting PPO.** Stop at a committed iteration before updating. Repeat your original command with its same run, config and IL origin, adding `--resume-reviewed-source` for this approved source change. For the example run below:
+The [review report](../ai-research/training/self-play/SELFPLAY_REVIEW_20261011.md) describes the fixes and verification. **Continue the existing run; this fix does not require repeating IL or resetting PPO.** Stop at a committed iteration before updating. Repeat your original command with its same run, config and IL origin, adding `--resume-reviewed-source` for this approved source change. For the example run below:
 
 ```sh
 conda activate ai-training
@@ -1936,4 +1936,4 @@ This small standalone smoke runs at most eight tables (32 search slots); the mai
 
 
 
-The six **v4** styles are Adaptive Advanced Book, Coventry Goods Opening, External-Beer Three Cotton, Worcester Iron-Cotton, Zero-Loan Industry and Advanced Pottery Variants. Opening/expansion evaluation accounts for funded access, current public beer and real resource-market receipts. The selected bank is `bank-3dc65253a610191d66a5`; the rejected network/Scout revision is not active. Resolve the admitted bank from `training/opponents/current.json`; see [the source and comparison note](../ai-research/TOURNAMENT_STYLE_V3.md).
+The six **v4** styles are Adaptive Advanced Book, Coventry Goods Opening, External-Beer Three Cotton, Worcester Iron-Cotton, Zero-Loan Industry and Advanced Pottery Variants. Opening/expansion evaluation accounts for funded access, current public beer and real resource-market receipts. The selected bank is `bank-3dc65253a610191d66a5`; the rejected network/Scout revision is not active. Resolve the admitted bank from `training/opponents/current.json`; see [the source and comparison note](../ai-research/local-game/opponents/TOURNAMENT_STYLE_V3.md).

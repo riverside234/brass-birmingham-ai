@@ -241,4 +241,4 @@ PYTHONPATH=src:scripts:tests/Transfer:tests/RustBackendLab:tests/Recovery:tests/
 python -m unittest test_native_transfer test_search_value_retention test_auto_il_kl.ProbeTests test_post_transfer_reward test_era_vp_reward -v
 ```
 
-The lab transfer/continuation itself remains a destination check. Debug results and the Stage-C policy are recorded in [the implementation note](../ai-research/RUST_STAGE_C_TRANSFER_REVISION.md).
+The lab transfer/continuation itself remains a destination check. Debug results and the Stage-C policy are recorded in [the implementation note](../ai-research/training/recovery/RUST_STAGE_C_TRANSFER_REVISION.md).

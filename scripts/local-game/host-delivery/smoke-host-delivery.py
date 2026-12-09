@@ -147,7 +147,7 @@ def report():
             'Diagnostic stages are nested; do not add their totals together.',
             'One paired sample per K/root; no strength or population-tail claim.'])
     write(STUDY / 'assessment.json', output)
-    report_path = ROOT / 'ai-research/HOST_DELIVERY_OPTIMIZATION_REPORT.md'
+    report_path = ROOT / 'ai-research/local-game/performance/HOST_DELIVERY_OPTIMIZATION_REPORT.md'
     assert not report_path.exists()
     table = '\n'.join('| '+r['case']+' | '+f"{r['baseline']['outside_native_timer_ms']:.1f} ms | {r['candidate']['outside_native_timer_ms']:.1f} ms | {100*(1-r['candidate']['outside_native_timer_ms']/r['baseline']['outside_native_timer_ms']):.1f}% |" for r in rows)
     text = '''# Host delivery optimization — qualified local candidate
@@ -193,7 +193,7 @@ The first broader lifecycle run found an older test-helper error: it returned th
 
 ## Evidence and reproduction
 
-See [assessment](../artifacts/host-delivery/20261029/assessment.json), [fixed-reply assessment](../artifacts/host-delivery/20261029/host-assessment.json), [protocol](../artifacts/host-delivery/20261029/protocol.json), and [candidate qualification](../artifacts/host-delivery/20261029/candidate/qualification.json).
+See [assessment](../../../artifacts/host-delivery/20261029/assessment.json), [fixed-reply assessment](../../../artifacts/host-delivery/20261029/host-assessment.json), [protocol](../../../artifacts/host-delivery/20261029/protocol.json), and [candidate qualification](../../../artifacts/host-delivery/20261029/candidate/qualification.json).
 
 The scoped builder is `scripts/local-game/host-delivery/build-host-delivery.py`. `scripts/local-game/host-delivery/test-host-delivery.py` runs the exact-Mono oracles/allocation probes; `scripts/local-game/host-delivery/check-host-delivery-edges.ps1` runs supplemental branches; `scripts/local-game/host-delivery/smoke-host-delivery.py` runs individual short matched pairs, diagnostic profiles, lifecycle smokes and sealing. Existing output directories are protected. Use a fresh study label when reproducing; retain all failed attempts. Native/lab packages, installed managed files, user preferences and gameplay saves are unchanged.
 '''

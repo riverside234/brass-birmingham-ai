@@ -85,6 +85,11 @@ the g9403 revision (ai-research/G9403_ENTROPY_AND_SOFT_WEIGHT.md): the PPO entro
 .0005 from the next generation. Kept afterwards without the flag. The same request's soft head weight 3 -> 4.5 is
 --soft-policy-weight 4.5 at that generation; later calls keep the run's weight without it.
 
+--pl-checkpoints-80 (once, at the committed generation given by --expected-generation; the user's request at g9680)
+adopts the g9680 revision (ai-research/G9680_PL_CHECKPOINTS_80.md): the PL rating keeps the latest 80 rated
+checkpoints (was 64), so rating opponents and the history pool's PL top 3 come from up to 80. Nothing retires until
+80 are kept; the window fills one rating slot at a time. Kept afterwards without the flag.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB for that call,
 never below the 8 GiB training floor. Pass it on every call that should be capped.
 """
@@ -275,6 +280,9 @@ def main():
     parser.add_argument('--entropy-0005', action='store_true',
                         help='Adopt the g9403 revision (PPO entropy weight .0005 from the next generation) at this '
                              'committed generation (once, then kept)')
+    parser.add_argument('--pl-checkpoints-80', action='store_true',
+                        help='Adopt the g9680 revision (the PL rating keeps the latest 80 rated checkpoints, was 64) '
+                             'at this committed generation (once, then kept)')
     parser.add_argument('--gpu-memory-cap-gib', type=float,
                         help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap; "
                              'never below the 8 GiB training floor)')
@@ -373,6 +381,7 @@ def main():
         *(['--ppg-clip-30-entropy-0008'] if args.ppg_clip_30_entropy_0008 else []),
         *(['--readmit-top3-entropy-00064'] if args.readmit_top3_entropy_00064 else []),
         *(['--entropy-0005'] if args.entropy_0005 else []),
+        *(['--pl-checkpoints-80'] if args.pl_checkpoints_80 else []),
         *(['--gpu-memory-cap-gib', f'{args.gpu_memory_cap_gib:g}'] if args.gpu_memory_cap_gib is not None else []),
     ], cwd=ROOT)
 

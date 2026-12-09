@@ -102,7 +102,7 @@ Found while testing the g3140 value revision. Each fails the same way with HEAD 
 
 ## Collection-suite failures not caused by step 9 (found 2026-11-17, still in the tree)
 
-Found while testing build step 9 (ordinary autoplay, [STEP9_ORDINARY_AUTOPLAY.md](../../ai-research/STEP9_ORDINARY_AUTOPLAY.md)). `test_b02`, `test_b06` and `test_b07` give the same 10 failures with `BRASS_ORDINARY_AUTOPLAY=0`, which restores the old code path exactly. None of their tracebacks passes through a file changed since HEAD `1bab411b`. A HEAD worktree fails more of these tests because it lacks the ignored fixture files, so it is not a clean comparison. They have not been deleted.
+Found while testing build step 9 (ordinary autoplay, [STEP9_ORDINARY_AUTOPLAY.md](../../ai-research/training/performance/STEP9_ORDINARY_AUTOPLAY.md)). `test_b02`, `test_b06` and `test_b07` give the same 10 failures with `BRASS_ORDINARY_AUTOPLAY=0`, which restores the old code path exactly. None of their tracebacks passes through a file changed since HEAD `1bab411b`. A HEAD worktree fails more of these tests because it lacks the ignored fixture files, so it is not a clean comparison. They have not been deleted.
 
 | Test | Message |
 |---|---|
@@ -116,7 +116,7 @@ Found while testing build step 9 (ordinary autoplay, [STEP9_ORDINARY_AUTOPLAY.md
 
 ## Rating-suite errors with no local export (found 2026-11-17, still in the tree)
 
-Found while testing the g3170 publisher and rating-cadence work ([G3170_PUBLISHER_LEASES_RATING.md](../../ai-research/G3170_PUBLISHER_LEASES_RATING.md)). `test_panel_gates` gives the same 6 errors on the tree without these edits. Each reads `results/joint7-v11-2-grouped-lr-critic-g0270-20261020T233304700657Z`, which is not on this laptop. They have not been deleted. The 10 collection-suite failures above are also unchanged by this work.
+Found while testing the g3170 publisher and rating-cadence work ([G3170_PUBLISHER_LEASES_RATING.md](../../ai-research/training/generation-notes/g3000-g5999/G3170_PUBLISHER_LEASES_RATING.md)). `test_panel_gates` gives the same 6 errors on the tree without these edits. Each reads `results/joint7-v11-2-grouped-lr-critic-g0270-20261020T233304700657Z`, which is not on this laptop. They have not been deleted. The 10 collection-suite failures above are also unchanged by this work.
 
 | Test | Message |
 |---|---|
@@ -129,7 +129,7 @@ Found while testing the g3170 publisher and rating-cadence work ([G3170_PUBLISHE
 
 ## Review-suite failures on unmodified HEAD (found 2026-11-17, still in the tree)
 
-Found while testing the g3180 post-commit save fix ([G3170_PUBLISHER_LEASES_RATING.md](../../ai-research/G3170_PUBLISHER_LEASES_RATING.md), section "g3180 fix"). Each fails the same way with HEAD `ec3ee71f` and the fix stashed. They have not been deleted.
+Found while testing the g3180 post-commit save fix ([G3170_PUBLISHER_LEASES_RATING.md](../../ai-research/training/generation-notes/g3000-g5999/G3170_PUBLISHER_LEASES_RATING.md), section "g3180 fix"). Each fails the same way with HEAD `ec3ee71f` and the fix stashed. They have not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -142,7 +142,7 @@ Found while testing the g3180 post-commit save fix ([G3170_PUBLISHER_LEASES_RATI
 
 ## Planning-suite failures on unmodified HEAD (found 2026-11-22, still in the tree)
 
-Found while testing the g4551 table revision ([G4551_TABLE_REVISION.md](../../ai-research/G4551_TABLE_REVISION.md)). Each fails the same way with HEAD `c828dc26` and every g4551 edit stashed (`git stash -u`); the four modules gave `FAILED (failures=2, errors=4)` both ways. They have not been deleted.
+Found while testing the g4551 table revision ([G4551_TABLE_REVISION.md](../../ai-research/training/generation-notes/g3000-g5999/G4551_TABLE_REVISION.md)). Each fails the same way with HEAD `c828dc26` and every g4551 edit stashed (`git stash -u`); the four modules gave `FAILED (failures=2, errors=4)` both ways. They have not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -155,7 +155,7 @@ Found while testing the g4551 table revision ([G4551_TABLE_REVISION.md](../../ai
 
 ## Teacher-phase and GAE value-phase failures on unmodified HEAD (found 2026-11-18, still in the tree)
 
-The three `DistinctUsageTests` failures were found while testing the g3423 soft policy head ([G3423_SOFT_POLICY_S1.md](../../ai-research/G3423_SOFT_POLICY_S1.md)). The three `test_gae_value_phase` failures were found while testing the g3471 search rows ([G3471_SEARCH_ROWS.md](../../ai-research/G3471_SEARCH_ROWS.md)) and failed the same way with those edits stashed (`git stash -u`). All six were re-run on 2026-11-22 with the same messages. They have not been deleted.
+The three `DistinctUsageTests` failures were found while testing the g3423 soft policy head ([G3423_SOFT_POLICY_S1.md](../../ai-research/training/generation-notes/g3000-g5999/G3423_SOFT_POLICY_S1.md)). The three `test_gae_value_phase` failures were found while testing the g3471 search rows ([G3471_SEARCH_ROWS.md](../../ai-research/training/generation-notes/g3000-g5999/G3471_SEARCH_ROWS.md)) and failed the same way with those edits stashed (`git stash -u`). All six were re-run on 2026-11-22 with the same messages. They have not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -168,7 +168,7 @@ The three `DistinctUsageTests` failures were found while testing the g3423 soft 
 
 ## DOMiNO config failure on unmodified HEAD (found 2026-11-22, still in the tree)
 
-Found while testing the g4770 era-head revision ([G4770_ERA_HEAD_REVISION.md](../../ai-research/G4770_ERA_HEAD_REVISION.md)). It fails the same way with HEAD `72dba6f8` and every g4770 edit stashed (`git stash -u`). It has not been deleted.
+Found while testing the g4770 era-head revision ([G4770_ERA_HEAD_REVISION.md](../../ai-research/training/generation-notes/g3000-g5999/G4770_ERA_HEAD_REVISION.md)). It fails the same way with HEAD `72dba6f8` and every g4770 edit stashed (`git stash -u`). It has not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -176,7 +176,7 @@ Found while testing the g4770 era-head revision ([G4770_ERA_HEAD_REVISION.md](..
 
 ## LR-recipe, IL-admission and VP-chart failures on unmodified HEAD (found 2026-11-24, still in the tree)
 
-Found while testing the g5402 optimizer revision ([G5402_OPTIMIZER_REVISION.md](../../ai-research/G5402_OPTIMIZER_REVISION.md)). Each fails the same way with HEAD `fc640bd7` and every g5402 edit stashed (`git stash -u`). The six tests run together gave `FAILED (failures=3, errors=3)` both ways. That run also included the two `test_ppg_g210.Restored` g660 tests already listed above, which still lack their export. They have not been deleted.
+Found while testing the g5402 optimizer revision ([G5402_OPTIMIZER_REVISION.md](../../ai-research/training/generation-notes/g3000-g5999/G5402_OPTIMIZER_REVISION.md)). Each fails the same way with HEAD `fc640bd7` and every g5402 edit stashed (`git stash -u`). The six tests run together gave `FAILED (failures=3, errors=3)` both ways. That run also included the two `test_ppg_g210.Restored` g660 tests already listed above, which still lack their export. They have not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -187,7 +187,7 @@ Found while testing the g5402 optimizer revision ([G5402_OPTIMIZER_REVISION.md](
 
 ## Policy-anchor configuration failures on unmodified HEAD (found 2026-11-25, still in the tree)
 
-Found while testing the g5466 auxiliary revision ([G5466_AUXILIARY_REVISION.md](../../ai-research/G5466_AUXILIARY_REVISION.md)). Both fail the same way with HEAD `c9611800` and every g5466 edit stashed (`git stash -u`): `FAILED (failures=1, errors=1)` both ways. They have not been deleted.
+Found while testing the g5466 auxiliary revision ([G5466_AUXILIARY_REVISION.md](../../ai-research/training/generation-notes/g3000-g5999/G5466_AUXILIARY_REVISION.md)). Both fail the same way with HEAD `c9611800` and every g5466 edit stashed (`git stash -u`): `FAILED (failures=1, errors=1)` both ways. They have not been deleted.
 
 | Test | Message | Cause |
 |---|---|---|
@@ -196,7 +196,7 @@ Found while testing the g5466 auxiliary revision ([G5466_AUXILIARY_REVISION.md](
 
 ## Old IL, resume and recipe tests failing on unmodified HEAD (found 2026-11-25, still in the tree)
 
-Found while unlinking the IL replay dataset ([G5685_IL_REPLAY_UNLINKED.md](../../ai-research/G5685_IL_REPLAY_UNLINKED.md)). 27 related modules gave 271 tests with the change (14 failures, 45 errors). The 53 failing tests were then run alone with HEAD `fa0857c8` and every edit stashed (`git stash -u`), and each one fails the same way there. The one exception is a `test_rehearsal_window` reader-reuse test that failed once with the change and passes when run alone (timing). The 46 below were not yet listed; the rest are in the sections above. They have not been deleted.
+Found while unlinking the IL replay dataset ([G5685_IL_REPLAY_UNLINKED.md](../../ai-research/training/generation-notes/g3000-g5999/G5685_IL_REPLAY_UNLINKED.md)). 27 related modules gave 271 tests with the change (14 failures, 45 errors). The 53 failing tests were then run alone with HEAD `fa0857c8` and every edit stashed (`git stash -u`), and each one fails the same way there. The one exception is a `test_rehearsal_window` reader-reuse test that failed once with the change and passes when run alone (timing). The 46 below were not yet listed; the rest are in the sections above. They have not been deleted.
 
 - Assertion on old behaviour or an old attribute; not analysed further: 15
 - Old source transition not reviewed: 11

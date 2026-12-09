@@ -82,6 +82,6 @@ All timings are local simulation timings, not training throughput. These results
 
 The v2 correction was checked with fresh **144-table and 154-table runs**,
 16 dynamic seeds per cap, under `artifacts/v4-history-g213/pfsp-144.json` and
-`pfsp-154.json`. See [the correction report](../V4_HISTORY_G213_REVISION.md)
+`pfsp-154.json`. See [the correction report](../training/opponents-and-ratings/V4_HISTORY_G213_REVISION.md)
 for measured results and exact continuation commands. The archived original
 simulation is unchanged.

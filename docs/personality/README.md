@@ -89,7 +89,7 @@ Status, including the `20261016` deployment evidence: **Step 5 and personality s
 
 ### Motivation and measurement scope
 
-Start with the current [Step 5 encoder reuse report](../../ai-research/ENCODER_REUSE_REPORT.md). The earlier [grouped projection report](../../ai-research/GROUPED_PROJECTION_REPORT.md) recorded `new_encoder` / `persistent_miss` / `warm_hit` medians of 8.603 / 4.722 / 0.860 ms on v7. Those are historical motivation; current-v9 measurements appear below. The cases are not production cache-hit rates, and timings across different feature contracts/runtime conditions are not a controlled speed comparison.
+Start with the current [Step 5 encoder reuse report](../../ai-research/training/performance/ENCODER_REUSE_REPORT.md). The earlier [grouped projection report](../../ai-research/models/architecture/GROUPED_PROJECTION_REPORT.md) recorded `new_encoder` / `persistent_miss` / `warm_hit` medians of 8.603 / 4.722 / 0.860 ms on v7. Those are historical motivation; current-v9 measurements appear below. The cases are not production cache-hit rates, and timings across different feature contracts/runtime conditions are not a controlled speed comparison.
 
 The remaining follow-up is to verify encoder ownership and lifetime in each stage's actual collection path, reuse completed inputs only when their full identity matches, and measure the resulting work. Shared `SearchSession` integration is already present; do not duplicate it. Its local deployment results do not establish throughput for every personality stage.
 

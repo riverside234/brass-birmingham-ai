@@ -10,7 +10,7 @@ Reviews: [11 October: P0-P4](#audit-2026-10-11-p0-p4) | [12 October: P5/P6](#aud
 
 ## Deployment performance revision — evidence run 20261016
 
-This records the completed local performance work; no new test run is implied by the documentation update. [Deployment performance](DEPLOYMENT_PERFORMANCE.md) is the maintained summary, with the detailed [experiment report](../../ai-research/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md) retaining the original measurement scope.
+This records the completed local performance work; no new test run is implied by the documentation update. [Deployment performance](DEPLOYMENT_PERFORMANCE.md) is the maintained summary, with the detailed [experiment report](../../ai-research/local-game/performance/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md) retaining the original measurement scope.
 
 - Implemented shared immutable input features across personality search lanes, fused rules/snapshot RPCs, public-view construction once per snapshot and portable packaging of the verified optimized native host. Per-seat private hands, private mutable workers, legal masks, source checks and shared whole-turn budgets remain enforced.
 - Final initialized-model comparison: v9 and W352 each completed **12/10** simulations on Canal/Rail roots with two workers, and **15/12** with three. Eight final turns took **10.953–11.063 seconds** under shared 12-second budgets. No trained-model strength or release claim follows.

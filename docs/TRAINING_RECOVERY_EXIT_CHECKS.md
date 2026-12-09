@@ -1,6 +1,6 @@
 # Recovery implementation checks
 
-30 September 2026, Windows CPU runtime. This records implementation evidence for the [learning recovery](../ai-research/TRAINING_RECOVERY_PLAN.md) and [throughput recovery](../ai-research/TRAINING_THROUGHPUT_PLAN.md) revisions. Commands for the lab are in [TRAINING_RECOVERY_LAB.md](TRAINING_RECOVERY_LAB.md).
+30 September 2026, Windows CPU runtime. This records implementation evidence for the [learning recovery](../ai-research/training/recovery/TRAINING_RECOVERY_PLAN.md) and [throughput recovery](../ai-research/training/performance/TRAINING_THROUGHPUT_PLAN.md) revisions. Commands for the lab are in [TRAINING_RECOVERY_LAB.md](TRAINING_RECOVERY_LAB.md).
 
 ## Focused and regression checks
 

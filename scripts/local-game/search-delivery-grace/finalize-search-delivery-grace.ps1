@@ -90,5 +90,5 @@ Evidence: artifacts/search-delivery-grace/20261029/assessment.json, release-1.4.
 
 Close the game before recovery. Run scripts/local-game/search-delivery-grace/install-search-delivery-grace.ps1 with -Action Rollback to restore the exact previous 1.4.44 DLL, native package and installation receipt. Use -Action Recover if an installation was interrupted. The installed receipt identifies the retained backup at $($installed.searchDeliveryGraceRecovery).
 "@
-$report|Set-Content -LiteralPath (Join-Path $root 'ai-research/NN_SEARCH_DELIVERY_GRACE_GAME_UPDATE.md') -Encoding utf8
+$report|Set-Content -LiteralPath (Join-Path $root 'ai-research/local-game/releases/NN_SEARCH_DELIVERY_GRACE_GAME_UPDATE.md') -Encoding utf8
 Write-Output 'Finalized installed 1.4.45: full NN search allowance plus one delivery second; all short smokes passed.'
