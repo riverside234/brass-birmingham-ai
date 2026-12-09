@@ -1,9 +1,11 @@
 """Copy a self-play analysis bundle to results/ without importing the trainer.
 
 Run files are preserved. Exported retention history is whitespace-minified and
-gzip-compressed without changing any JSON tokens; VP charts are redrawn from history,
-and other reports preserve original bytes.
-The manifest records both source and exported hashes for transformed history.
+gzip-compressed without changing any JSON tokens. VP charts are redrawn from history.
+With --continue, large JSON reports are compressed byte-for-byte and the cumulative
+rating archive is split into reusable gzip batches. --restore-export materializes
+a self-contained, ordinary JSON export in a new directory without publishing Git.
+The manifest records both source and exported hashes for transformed reports.
 Checkpoints, replay shards,
 feature caches and profiler traces are not part of this report-only export.
 With --continue, unchanged reports remain in earlier bundles and the new
@@ -65,13 +67,22 @@ DEFAULT_RUN = 'artifacts/step5/joint7-v11-2-g1190-restart-3'
 G4970_RUN = 'artifacts/step5/joint7-v11-2-g4970-rail025-soft8-beta0.02'
 G6190_RUN = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
 FORMAT = 'selfplay-report-export/1.4.0'
+OPTIMIZED_FORMAT = 'selfplay-report-export/1.5.0'
 PREVIOUS_FORMATS = {'selfplay-report-export/1.0.0', 'selfplay-report-export/1.1.0',
-                    'selfplay-report-export/1.2.0', 'selfplay-report-export/1.3.0', FORMAT}
+                    'selfplay-report-export/1.2.0', 'selfplay-report-export/1.3.0', FORMAT, OPTIMIZED_FORMAT}
 COMPACT_JSON = 'json-whitespace-only/1.0.0'
 GZIP_JSON = 'gzip-json-whitespace-only/1.0.0'
+GZIP_REPORT = 'gzip-original-report/1.0.0'
+RATING_BATCH = 'gzip-rating-history-batch/1.0.0'
+RATING_ARCHIVE = 'batched-rating-history/1.0.0'
+RATING_HEADER = b'{\n  "format": "plackett-luce-history/1.0.0",\n  "games": [\n'
+RATING_SEPARATOR = b'\n  ],\n  "slots": [\n'
+RATING_FOOTER = b'\n  ]\n}\n'
+GZIP_REPORT_MIN_BYTES = 1024 * 1024
+RATING_BATCH_BYTES = 4 * 1024 * 1024
+JSON_STRING_OR_SPACE = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"|[ \t\r\n]+')
 VP_MERGE = 'selfplay-vp-history-merged/1.0.0'
 VP_RENDER = 'selfplay-vp-chart-rendered/1.0.0'
-DERIVED = (COMPACT_JSON, GZIP_JSON, VP_MERGE, VP_RENDER)
 REPORT_NAMES = {'state.json', 'retention-history.json', 'report.json', 'spec.json',
                 'config.json', 'best.json', 'summary.json', 'comparison.json',
                 'validation-comparison.json', 'receipt.json', 'manifest.json',
@@ -118,11 +129,16 @@ def checksum(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def json_bytes(path):
-    """Decode a JSON file, accepting .json.gz when the plain path is absent."""
+def json_path(path):
     path = Path(path)
     if not path.is_file() and path.suffix == '.json':
-        path = path.with_suffix('.json.gz')
+        return path.with_suffix('.json.gz')
+    return path
+
+
+def json_bytes(path):
+    """Decode a JSON file, accepting .json.gz when the plain path is absent."""
+    path = json_path(path)
     raw = path.read_bytes()
     return gzip.decompress(raw) if path.suffix == '.gz' else raw
 
@@ -132,13 +148,18 @@ def load_json(path):
     return json.loads(json_bytes(path).decode('utf-8-sig'))
 
 
-def compress_history(raw):
+def gzip_bytes(raw, *, level=1):
     # An empty filename and fixed mtime make identical JSON reusable across
     # exports. GzipFile also avoids platform-dependent header bytes.
     output = io.BytesIO()
-    with gzip.GzipFile(filename='', mode='wb', fileobj=output, compresslevel=9, mtime=0) as stream:
+    with gzip.GzipFile(filename='', mode='wb', fileobj=output, compresslevel=level, mtime=0) as stream:
         stream.write(raw)
     return output.getvalue()
+
+
+def compress_history(raw):
+    # Long-running exports spend most of their compression time on this file.
+    return gzip_bytes(raw, level=3 if len(raw) >= GZIP_REPORT_MIN_BYTES else 9)
 
 
 def compact_json(raw):
@@ -147,17 +168,19 @@ def compact_json(raw):
     Do not round-trip through dumps: that can round long decimal tokens or
     collapse duplicate keys. Whitespace inside strings and every escape remain.
     """
-    if raw.startswith(b'\xef\xbb\xbf'):raw=raw[3:]
-    result=bytearray();quoted=escaped=False
-    for byte in raw:
-        if quoted:
-            result.append(byte)
-            if escaped:escaped=False
-            elif byte==92:escaped=True
-            elif byte==34:quoted=False
-        elif byte==34:
-            quoted=True;result.append(byte)
-        elif byte not in (9,10,13,32):result.append(byte)
+    raw = raw.removeprefix(b'\xef\xbb\xbf')
+    result = bytearray()
+    view = memoryview(raw)
+    start = 0
+    for match in JSON_STRING_OR_SPACE.finditer(raw):
+        first, last = match.span()
+        if raw[first] == 34:
+            continue
+        if start == 0 and first == len(raw) - 1 and raw[first] == 10:
+            return raw  # The trainer already writes compact JSON and a final newline.
+        result.extend(view[start:first])
+        start = last
+    result.extend(view[start:])
     result.append(10)
     return bytes(result)
 
@@ -242,9 +265,9 @@ def earlier_vp_rows(vp, directory, initial, limit):
     committed = saved['iteration']
     cap = min(limit, committed)
     rows = {}
-    cache = directory / vp.HISTORY_PATH
+    cache = json_path(directory / vp.HISTORY_PATH)
     if cache.is_file():
-        history = vp._read(cache)
+        history = load_json(cache)
         if history.get('format') == vp.FORMAT and history.get('initial_checkpoint') == initial:
             for item in history['iterations']:
                 generation, totals = item['generation'], vp._totals({'health_by_composition': {'selfplay': item}})
@@ -258,9 +281,10 @@ def earlier_vp_rows(vp, directory, initial, limit):
         if totals is not None:
             vp._merge(rows, dict(generation=index + 1, **totals))
 
-    for path in sorted(directory.glob('iteration-*/report.json')):
-        match = re.fullmatch(r'iteration-(\d+)', path.parent.name)
-        if match and int(match[1]) < cap:
+    for iteration_dir in sorted(directory.glob('iteration-*')):
+        match = re.fullmatch(r'iteration-(\d+)', iteration_dir.name)
+        path = json_path(iteration_dir / 'report.json')
+        if match and int(match[1]) < cap and path.is_file():
             add(load_json(path), int(match[1]))
     for report in saved.get('recent_training', []):
         add(report)
@@ -388,7 +412,14 @@ def publish(stage, output):
                 raise
 
 
-def previous_files(root, run, generation, warnings, *, filename=None):
+def reuse_key(entry):
+    # A batch is named by its raw content. It may appear in a new cumulative
+    # source archive with a different path on the lab.
+    source = None if entry.get('transform') == RATING_BATCH else entry['source']
+    return source, entry['path'], entry['sha256']
+
+
+def previous_files(root, run, generation, warnings, *, filename=None, rating_layouts=None):
     """Index physical files in older exports, including legacy bundles.
 
     Reused entries are deliberately not followed: indexing their original
@@ -409,6 +440,9 @@ def previous_files(root, run, generation, warnings, *, filename=None):
             committed = manifest.get('committed_generation')
             if type(committed) is not int or not 0 <= committed <= generation:
                 continue
+            archive = manifest.get('rating_archive')
+            if rating_layouts is not None and isinstance(archive, dict) and archive.get('format') == RATING_ARCHIVE:
+                rating_layouts.append((committed, archive))
             for entry in manifest.get('files', []):
                 if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str)
                                                         for k in ('source', 'path', 'sha256')):
@@ -417,8 +451,7 @@ def previous_files(root, run, generation, warnings, *, filename=None):
                     continue
                 # Match exported bytes, not source_sha256: compact history
                 # may be identical even if the source's formatting changed.
-                key = entry['source'], entry['path'], entry['sha256']
-                index.setdefault(key, []).append(path.parent)
+                index.setdefault(reuse_key(entry), []).append(path.parent)
         except (ValueError, OSError, TypeError) as error:
             warnings.append(f'Ignored previous export {path.relative_to(root)}: {error}')
     return index
@@ -428,7 +461,7 @@ def incremental_files(root,run,generation,files,warnings,*,index=None):
     if index is None:index=previous_files(root,run,generation,warnings)
     copied, reused, dependencies = {}, [], []
     for name, (entry, raw) in files.items():
-        for directory in index.get((entry['source'], name, entry['sha256']), []):
+        for directory in index.get(reuse_key(entry), []):
             try:
                 prior = below(root, directory / name)
                 require(prior.is_relative_to(directory), 'Previous report escaped its export')
@@ -443,6 +476,167 @@ def incremental_files(root,run,generation,files,warnings,*,index=None):
         else:
             copied[name] = entry, raw
     return copied, reused, dependencies
+
+
+def source_receipt(entry):
+    return entry.get('source_bytes', entry['bytes']), entry.get('source_sha256', entry['sha256'])
+
+
+def pack_large_reports(files):
+    for name, (entry, raw) in list(files.items()):
+        if name == 'fresh-start.json' or not name.endswith('.json') or len(raw) < GZIP_REPORT_MIN_BYTES:
+            continue
+        packed = gzip_bytes(raw)
+        if len(packed) >= len(raw):
+            continue
+        target = name + '.gz'
+        require(target not in files, f'Conflicting compressed export destination: {target}')
+        size, digest = source_receipt(entry)
+        result = dict(entry, path=target, bytes=len(packed), sha256=checksum(packed),
+                      transform=GZIP_REPORT, original_path=name, source_bytes=size, source_sha256=digest,
+                      uncompressed_bytes=len(raw), uncompressed_sha256=entry['sha256'])
+        if 'transform' in entry:
+            result['uncompressed_transform'] = entry['transform']
+        del files[name]
+        files[target] = result, packed
+
+
+def seal_rating_archive(files, name, previous_layout):
+    """Divide the trainer's byte-exact archive into appendable games/slots streams."""
+    entry, raw = files[name]
+    boundary = raw.find(RATING_SEPARATOR, len(RATING_HEADER))
+    if (len(raw) < GZIP_REPORT_MIN_BYTES or boundary < 0 or
+            not raw.startswith(RATING_HEADER) or not raw.endswith(RATING_FOOTER)):
+        return None  # Noncanonical historical formatting still gets ordinary lossless gzip.
+    sections = {
+        'games': memoryview(raw)[len(RATING_HEADER):boundary],
+        'slots': memoryview(raw)[boundary + len(RATING_SEPARATOR):-len(RATING_FOOTER)],
+    }
+    archive = dict(entry, format=RATING_ARCHIVE)
+    for section, payload in sections.items():
+        archive[section] = parts = []
+        previous_parts = previous_layout.get(section, [])
+        sizes = []
+        offset = 0
+        if isinstance(previous_parts, list):
+            for part in previous_parts:
+                size = part.get('bytes') if isinstance(part, dict) else None
+                if type(size) is not int or not 0 < size <= min(RATING_BATCH_BYTES, len(payload) - offset):
+                    break
+                sizes.append(size)
+                offset += size
+        sizes.extend(min(RATING_BATCH_BYTES, len(payload) - i)
+                     for i in range(offset, len(payload), RATING_BATCH_BYTES))
+        offset = 0
+        for size in sizes:
+            fragment = payload[offset:offset + size]
+            offset += size
+            raw_hash = checksum(fragment)
+            part_path = f'ratings/history-batches/{raw_hash}.gz'
+            parts.append(dict(path=part_path, bytes=size))
+            if part_path not in files:
+                packed = gzip_bytes(fragment)
+                files[part_path] = dict(entry, path=part_path, bytes=len(packed), sha256=checksum(packed),
+                                        transform=RATING_BATCH, uncompressed_bytes=size, uncompressed_sha256=raw_hash,
+                                        source_bytes=entry['bytes'], source_sha256=entry['sha256']), packed
+    del files[name]
+    return archive
+
+
+def unpack_report(raw, entry):
+    result = gzip.decompress(raw)
+    require(len(result) == entry['uncompressed_bytes'] and checksum(result) == entry['uncompressed_sha256'],
+            f'Uncompressed report differs from manifest: {entry["path"]}')
+    return result
+
+
+def restore_rating_archive(stage, archive, entries, read_entry):
+    require(archive['format'] == RATING_ARCHIVE, 'Unsupported batched rating archive')
+    path = below(stage, archive['path'])
+    require(path.parent == stage / 'ratings', 'Invalid restored rating archive path')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    with path.open('xb') as stream:
+        for marker, section in ((RATING_HEADER, 'games'), (RATING_SEPARATOR, 'slots')):
+            stream.write(marker)
+            digest.update(marker)
+            for batch in archive[section]:
+                entry = entries[batch['path']]
+                require(entry.get('transform') == RATING_BATCH and entry['uncompressed_bytes'] == batch['bytes'],
+                        f'Invalid rating batch reference: {batch["path"]}')
+                raw = unpack_report(read_entry(entry), entry)
+                stream.write(raw)
+                digest.update(raw)
+        stream.write(RATING_FOOTER)
+        digest.update(RATING_FOOTER)
+        require(stream.tell() == archive['bytes'] and digest.hexdigest() == archive['sha256'],
+                'Restored rating archive does not match the original')
+    return {k: v for k, v in archive.items() if k not in ('format', 'games', 'slots')}
+
+
+def restore_export(root, bundle, output):
+    """Materialize a verified, self-contained report bundle without touching its inputs."""
+    root = Path(root).resolve()
+    bundle, output = below(root, bundle), below(root, output)
+    require(bundle.is_relative_to(root / 'results') and bundle != root / 'results',
+            'Choose an export folder under results/')
+    require(not output.exists() and not output.is_relative_to(bundle), 'Choose a new restore folder outside the export')
+    manifest = load_json(below(bundle, 'export-manifest.json'))
+    require(manifest['format'] in PREVIOUS_FORMATS, 'Unknown report export format')
+    files = manifest['files'] + manifest.get('reused_files', [])
+    entries = {entry['path']: entry for entry in files}
+    require(len(entries) == len(files), 'Duplicate path in export manifest')
+
+    def read_entry(entry):
+        previous_export = entry.get('previous_export')
+        directory = below(root, previous_export) if previous_export else bundle
+        require(directory.is_relative_to(root / 'results') and directory != root / 'results',
+                'Report dependency points outside results/')
+        path = below(directory, entry['previous_path'] if previous_export else entry['path'])
+        raw = path.read_bytes()
+        require(len(raw) == entry['bytes'] and checksum(raw) == entry['sha256'],
+                f'Report differs from export manifest: {path}')
+        return raw
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.report-restore-', dir=output.parent) as temporary:
+        stage = Path(temporary) / 'bundle'
+        stage.mkdir()
+        archive = manifest.pop('rating_archive', None)
+        restored = [restore_rating_archive(stage, archive, entries, read_entry)] if archive is not None else []
+        part_paths = ({part['path'] for section in ('games', 'slots') for part in archive[section]}
+                      if archive is not None else set())
+        for name, entry in entries.items():
+            if name in part_paths:
+                continue
+            raw = read_entry(entry)
+            result = {k: v for k, v in entry.items() if k not in ('previous_export', 'previous_path')}
+            if entry.get('transform') == GZIP_REPORT:
+                name = result.pop('original_path')
+                require(name + '.gz' == entry['path'], 'Invalid original report path')
+                raw = unpack_report(raw, entry)
+                result.update(path=name, bytes=result.pop('uncompressed_bytes'),
+                              sha256=result.pop('uncompressed_sha256'))
+                result.pop('transform')
+                original_transform = result.pop('uncompressed_transform', None)
+                if original_transform is not None:
+                    result['transform'] = original_transform
+            target = below(stage, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('xb') as stream:
+                stream.write(raw)
+            restored.append(result)
+        for name in manifest.get('generated', ['recorded-config.json', 'export-manifest.json']):
+            if name != 'export-manifest.json':
+                target = below(stage, name)
+                with target.open('xb') as stream:
+                    stream.write(below(bundle, name).read_bytes())
+        manifest.update(format=FORMAT, incremental=False, files=restored, reused_files=[],
+                        restored_from=bundle.relative_to(root).as_posix())
+        with (stage / 'export-manifest.json').open('xb') as stream:
+            stream.write(encode(manifest))
+        publish(stage, output)
+    return output
 
 
 def seed_report_source(root,run,state,seed,warnings,bindings):
@@ -523,9 +717,11 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
 
     files, missing, warnings = {}, {}, []
     provenance_bindings=[];previous_index=None
+    rating_layouts = []
     def previous():
         nonlocal previous_index
-        if previous_index is None:previous_index=previous_files(root,run,generation,warnings)
+        if previous_index is None:
+            previous_index = previous_files(root, run, generation, warnings, rating_layouts=rating_layouts)
         return previous_index
     # The latest `latest` committed iterations that have reports (a restart's checkpoint-only transition has none).
     selected_iterations = []
@@ -550,7 +746,7 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
             except ValueError as error:
                 warnings.append(f'Skipped unreadable performance file {source}: {error}')
 
-    def add(path, destination, reason, *, expected=False, document='json'):
+    def add(path, destination, reason, *, expected=False, document='json', archived_sha256=None):
         path = below(root, path)
         name = Path(destination).as_posix()
         require(not Path(name).is_absolute() and '..' not in Path(name).parts, 'Unsafe bundle path')
@@ -563,6 +759,9 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
                 missing[path.relative_to(root).as_posix()] = reason
             return None
         source_raw = path.read_bytes()
+        source_hash = checksum(source_raw) if archived_sha256 is not None else None
+        if archived_sha256 is not None:
+            require(source_hash == archived_sha256, 'Archived rating evidence changed')
         raw = gzip.decompress(source_raw) if document == 'json' and path.suffix == '.gz' else source_raw
         # Validate complete documents before publication. Only explicitly
         # selected compact rating outcomes/curves may use these other formats.
@@ -584,7 +783,8 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
             raw=compress_history(uncompressed)
             name+='.gz'
         entry = dict(source=path.relative_to(root).as_posix(), path=name,
-                     bytes=len(raw), sha256=checksum(raw), reason=reason)
+                     bytes=len(raw), sha256=(source_hash if raw is source_raw and source_hash else checksum(raw)),
+                     reason=reason)
         if compact_history:
             entry.update(transform=GZIP_JSON,source_bytes=len(source_raw),
                          source_sha256=checksum(source_raw),
@@ -711,11 +911,13 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
     for path,document in context_files(root,run,state):
         add(path,path.relative_to(run),'Report-only DOMiNO context evidence or visualization',document=document)
     archive = state.get('ratings', {}).get('archive')
+    archive_name = None
     if archive is not None:
         path = below(root, archive['path'])
-        require(path.is_relative_to(run / 'ratings'), 'Rating archive points outside this run')
-        require(checksum(path.read_bytes()) == archive['sha256'], 'Archived rating evidence changed')
-        add(path, path.relative_to(run), 'Compact cumulative rating outcomes and diagnostic-panel history')
+        require(path.is_relative_to(run / 'ratings') and path.is_file(), 'Missing rating archive or archive outside this run')
+        archive_name = path.relative_to(run).as_posix()
+        add(path, archive_name, 'Compact cumulative rating outcomes and diagnostic-panel history',
+            archived_sha256=archive['sha256'])
     # Retired-panel evidence remains useful until it moves into the compact
     # archive. Export its committed slot even when it is no longer the latest.
     triggers=state.get('ratings',{}).get('panel_gates',{}).get('retired',{}).values()
@@ -835,7 +1037,7 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
         # exports still hold the missing generations. Rebuild only the exported copies.
         try:
             bundles = sorted({d for directories in previous().values() for d in directories
-                              if (d / 'state.json').is_file()})
+                              if json_path(d / 'state.json').is_file()})
             history = json.loads(files[history_name][1].decode('utf-8-sig'))
             merged = merged_vp_history(root, state, history, bundles, warnings)
             vp = vp_plot_module()
@@ -867,9 +1069,17 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
                                 f'the exported history and chart combine both (see vp_history_merge)')
             elif svg is not None:
                 derive(chart, svg, 'Self-play learner VP curve redrawn with missing history groups omitted', VP_RENDER)
+    rating_archive = None
+    if continue_export:
+        previous()
+        if archive_name is not None:
+            _, layout = max(rating_layouts, key=lambda item: item[0], default=(0, {}))
+            rating_archive = seal_rating_archive(files, archive_name, layout)
+        pack_large_reports(files)
     copied, reused, dependencies = (incremental_files(root,run,generation,files,warnings,index=previous())
                                      if continue_export else (files, [], []))
-    manifest = dict(format=FORMAT, created_utc=datetime.now(timezone.utc).isoformat(),
+    optimized = rating_archive is not None or any(entry.get('transform') == GZIP_REPORT for entry, _ in files.values())
+    manifest = dict(format=OPTIMIZED_FORMAT if optimized else FORMAT, created_utc=datetime.now(timezone.utc).isoformat(),
         run=run.relative_to(root).as_posix(), committed_generation=generation,
         games_done=state.get('games_done'), implementation=state.get('signature', {}).get('implementation'),
         latest_iterations=selected_iterations, uncompacted_iterations=uncompacted,
@@ -883,10 +1093,12 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
         generated=['recorded-config.json', 'export-manifest.json']+(['local-scoring-adoption.json'] if local_scoring_receipt is not None else []),
         scope='Analysis reports only; not a resumable checkpoint backup. Missing/pruned evidence is not reconstructed. '
               'Retention history is gzip-compressed whitespace-minified JSON (.json.gz); load_json accepts both formats. '
-              'Its source_bytes/source_sha256 describe the original '
-              'and bytes/sha256 describe the exported file. VP history/chart transforms also record source hashes. Other reports preserve original bytes. '
+              'Large JSON in incremental exports is losslessly gzip-compressed and rating history can use reusable batches. '
+              'Source hashes describe the original and bytes/sha256 describe the exported file. VP history/chart transforms also record source hashes. '
               'Latest teacher collection/calibration reports are included; external console/failure logs are excluded. '
               'Incremental exports require the previous bundles named in reused_files; references point to original physical files.')
+    if rating_archive is not None:
+        manifest['rating_archive'] = rating_archive
     if restart is not None:
         mark = lambda r: dict(generation=r['generation'], skipped_iteration=r['generation'] - 1, source=r['source'])
         manifest['training_restart'] = mark(restart)
@@ -903,12 +1115,12 @@ def export(root, run, output=None, *, latest=2, extras=(), continue_export=False
         (stage / 'recorded-config.json').write_bytes(encode(state.get('signature', {}).get('config', {})))
         if local_scoring_receipt is not None:(stage/'local-scoring-adoption.json').write_bytes(encode(local_scoring_receipt))
         (stage / 'export-manifest.json').write_bytes(encode(manifest))
-        for entry, raw in files.values():
-            current=below(root, entry['source']).read_bytes()
-            matches=(len(current)==entry['source_bytes'] and checksum(current)==entry['source_sha256']
-                     if entry.get('transform') in DERIVED else current==raw)
-            require(matches,
-                    f"Report changed during export; retry: {entry['source']}")
+        # Many batches can bind to the same archive. Verify each source once.
+        source_checks = dict.fromkeys((entry['source'], *source_receipt(entry)) for entry, _ in files.values())
+        for source, size, digest in source_checks:
+            current = below(root, source).read_bytes()
+            require(len(current) == size and checksum(current) == digest,
+                    f'Report changed during export; retry: {source}')
         for path, raw in dependencies:
             require(below(root, path).read_bytes() == raw,
                     f'Previous report changed during export; retry: {path.relative_to(root)}')
@@ -924,17 +1136,25 @@ def main():
     parser.add_argument('--root', type=Path, default=ROOT, help='Project root; defaults to this script\'s project')
     parser.add_argument('--run', help=f'Self-play run under artifacts/ (--continue prefers {G6190_RUN}, '
                         f'then {G4970_RUN} when committed state exists; otherwise defaults to {DEFAULT_RUN})')
-    parser.add_argument('--output', help='New results/ folder; default includes run, generation and UTC timestamp')
+    parser.add_argument('--output', help='New export folder under results/, or a new folder for --restore-export')
     parser.add_argument('--latest', type=int, default=2, help='Number of latest detailed committed iterations (default: 2)')
     parser.add_argument('--continue', dest='continue_export', action='store_true',
                         help='Reuse unchanged same-run exported files with verified locations; keep the --latest detail limit')
     parser.add_argument('--extra', action='append', default=[], help='Additional JSON report or directory; repeat as needed')
     parser.add_argument('--no-push', action='store_true', help='Local export only; do not initialize/fetch/commit/push results Git')
-    parser.add_argument('--push-only', action='store_true', help='Retry committed results uploads without exporting again')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--push-only', action='store_true', help='Retry committed results uploads without exporting again')
+    modes.add_argument('--restore-export', metavar='BUNDLE',
+                       help='Verify and restore an export under results/ to a new --output folder, without Git')
     parser.add_argument('--results-remote', default=results_git.REMOTE, help='Independent results repository URL')
     args = parser.parse_args()
     try:
         require(not (args.no_push and args.push_only), '--push-only cannot be combined with --no-push')
+        if args.restore_export:
+            require(args.output, '--restore-export requires a new --output folder')
+            output = restore_export(args.root, args.restore_export, args.output)
+            print(f'Restored verified reports to {output}')
+            return
         if args.push_only:
             with results_git.transaction(args.root, args.results_remote) as directory:
                 commit = results_git.push(args.root, directory, args.results_remote)
@@ -956,7 +1176,7 @@ def main():
                 output, manifest = collect()
                 commit = results_git.publish(args.root, directory, output, manifest, args.results_remote)
                 print(f'Uploaded results commit {commit} to {results_git.display(args.results_remote)}')
-    except (ValueError, OSError, EOFError, subprocess.TimeoutExpired) as error:
+    except (ValueError, OSError, EOFError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'Export failed: {error}\n')
     print(f'Copied {len(manifest["files"])} reports/metadata files to {output}')
     print(f'Reused {len(manifest["reused_files"])} unchanged files; latest rating slot: {manifest["rating_slot_generation"]}')
