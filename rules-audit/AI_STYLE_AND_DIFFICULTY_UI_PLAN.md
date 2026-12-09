@@ -90,7 +90,7 @@ Add a small `DifficultyCatalog` defining the three stable IDs, labels and millis
 
 Use catalog entries with stable IDs, display names and descriptions for the picker. Replace selection by numerical array position with selection by ID. Reuse the existing profile validation and supported-style list. Generate Random's description from the catalog, removing the hard-coded “six” so future additions do not leave stale text.
 
-The newly edited [personality research plan](</C:/Program Files (x86)/Steam/steamapps/common/Brass Birmingham/ai-research/PERSONALITIES_AND_DIFFICULTY_PLAN.md>) proposes 16 visible archetypes with eight hidden variants each. This UI should accept such a future catalog without displaying 128 entries. Training, variant sampling and calibrated neural difficulty remain separate work; this change exposes the six currently installed v3 styles and Random.
+The newly edited [personality research plan](<../ai-research/local-game/opponents/PERSONALITIES_AND_DIFFICULTY_PLAN.md>) proposes 16 visible archetypes with eight hidden variants each. This UI should accept such a future catalog without displaying 128 entries. Training, variant sampling and calibrated neural difficulty remain separate work; this change exposes the six currently installed v3 styles and Random.
 
 **Critical routing requirement:** Keep the engine's existing `AIType.Hard` marker for every custom v3 bot. The new `easy`/`mid`/`hard` values belong to separate custom execution metadata. Writing `AIType.Easy` or `AIType.Medium` would risk routing a selected v3 bot to the original implementation.
 

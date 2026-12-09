@@ -1,6 +1,6 @@
 # Masked ISMCTS strength repair — 1.4.11
 
-1 October 2026. Installed and checked. Implements F0–F6 of the [strength fix plan](../ai-research/MASKED_ISMCTS_STRENGTH_FIX_PLAN.md).
+1 October 2026. Installed and checked. Implements F0–F6 of the [strength fix plan](../ai-research/search/masked-ismcts/MASKED_ISMCTS_STRENGTH_FIX_PLAN.md).
 
 The six player-facing v3 strategies remain available. Easy/Mid/Hard keep **2/5/12 seconds**, and existing saves keep their original assignments and 10-second compatibility allowance. The rules, city highlighting and statistics readability binaries are byte-identical to installed 1.4.10. The [execution lifecycle](AI_EXECUTION_RESOURCES_1.4.7.md) still caps computation/retirement rendering, restores presentation settings, and waits for actual backend completion.
 

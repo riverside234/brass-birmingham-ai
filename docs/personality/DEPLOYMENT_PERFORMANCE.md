@@ -6,7 +6,7 @@ This page records the completed deployment performance revision and the `2026101
 
 The practical result is that **v9 and the larger W352×6 candidate completed the same number of simulations in the final short comparison**. W352 is a viable capacity experiment on this CPU, but these initialized-weight measurements do not demonstrate better play. The current main model and qualified laptop resource profiles remain unchanged.
 
-A subsequent [isolated W448×6 experiment](../../ai-research/DEPLOY_W448_CAPACITY_REPORT_20261016.md) tested **3,671,409 utility-model parameters** against W352, including four legal late-game roots. All 24 turns stayed within the shared 12-second budget. W448's fixed-input B1 utility inference was 8–19% slower; aggregate completed simulations fell 10.5% / 12.3% with two / three workers, concentrated in one late-Canal root, while cumulative root coverage matched. These initialized-weight results do not establish a uniform search-throughput penalty or stronger play. Production defaults remain unchanged.
+A subsequent [isolated W448×6 experiment](../../ai-research/local-game/performance/DEPLOY_W448_CAPACITY_REPORT_20261016.md) tested **3,671,409 utility-model parameters** against W352, including four legal late-game roots. All 24 turns stayed within the shared 12-second budget. W448's fixed-input B1 utility inference was 8–19% slower; aggregate completed simulations fell 10.5% / 12.3% with two / three workers, concentrated in one late-Canal root, while cumulative root coverage matched. These initialized-weight results do not establish a uniform search-throughput penalty or stronger play. Production defaults remain unchanged.
 
 <a id="implemented"></a>
 
@@ -50,7 +50,7 @@ Counts are totals across all workers. All eight final turns completed their real
 
 The 18-turn transport/batching phase preceded these eight final turns. Matching-seed v9/two-worker probes improved from **8/8 to 10/8** simulations after enabling fused transport. Canal/Rail RPC counts fell from **3,078/3,445 to 555/589**, including the small real-turn driver. The subsequent public-view change improved matching-seed v9 totals from **18 to 22** with two workers and **21 to 27** with three, or **22.2% and 28.6%**. These are small-sample observations; do not combine percentages from different seed pairs into a general speedup guarantee.
 
-Native snapshots remain the largest measured cost. Final pure ONNX forward work consumed approximately **0.26–0.49 seconds per turn**, across 194–242 evaluated positions including unfinished paths. The earlier isolated batch-1 neural benchmark found W352 roughly 20% slower at representative candidate counts. Equal completed-search counts therefore do not imply equal inference cost. See the [detailed attribution report](../../ai-research/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md).
+Native snapshots remain the largest measured cost. Final pure ONNX forward work consumed approximately **0.26–0.49 seconds per turn**, across 194–242 evaluated positions including unfinished paths. The earlier isolated batch-1 neural benchmark found W352 roughly 20% slower at representative candidate counts. Equal completed-search counts therefore do not imply equal inference cost. See the [detailed attribution report](../../ai-research/local-game/performance/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md).
 
 ### Batching and actual encoder reuse
 
@@ -134,8 +134,8 @@ Follow [P6 export, qualification and installation](QUALIFICATION_P4_P6.md#p6-exp
 
 Evidence locations:
 
-- [Original capacity report](../../ai-research/DEPLOY_CAPACITY_REPORT_20261016.md): encoder microbenchmarks, model dimensions, isolated inference and initial whole-turn results.
-- [Performance revision report](../../ai-research/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md): transport/public-view attribution and validation details.
+- [Original capacity report](../../ai-research/local-game/performance/DEPLOY_CAPACITY_REPORT_20261016.md): encoder microbenchmarks, model dimensions, isolated inference and initial whole-turn results.
+- [Performance revision report](../../ai-research/local-game/performance/DEPLOY_SEARCH_PERFORMANCE_REPORT_20261016.md): transport/public-view attribution and validation details.
 - [Transport pilot and comparisons](../../artifacts/feature-engineering/deploy-transport-20261016/search.json) and [final eight turns](../../artifacts/feature-engineering/deploy-public-views-20261016/search.json), with exact inputs and executed benchmark copies in their directories.
 - [Final summary](../../artifacts/feature-engineering/deploy-public-views-20261016/summary.json) and cleanup receipts for [transport](../../artifacts/feature-engineering/deploy-transport-20261016/model-cleanup.json) and [public-view reuse](../../artifacts/feature-engineering/deploy-public-views-20261016/model-cleanup.json).
 

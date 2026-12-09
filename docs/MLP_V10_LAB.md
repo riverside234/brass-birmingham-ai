@@ -4,7 +4,7 @@ The current model is v11. Use [MLP_V11_LAB.md](MLP_V11_LAB.md); the commands and
 
 V10 adds direct target/merchant/industry references to the policy scorer and a shared per-player win/rank/VP head. It keeps Features-4 inputs (state 3,128 / action 327), the six projections 32/64/48/192/224/48 plus 12 context values, fusion 620 → 304, six width-304 residual blocks and the existing training recipe. Base/utility/personality parameter counts are **2,084,756 / 2,094,776 / 2,160,609**.
 
-See [the model contract](../ai-research/GROUPED_PROJECTION_CONTRACT.md) and [validation report](../ai-research/MLP_V10_REPORT.md). This is an experimental model change; playing-strength gains have not been established.
+See [the model contract](../ai-research/models/architecture/GROUPED_PROJECTION_CONTRACT.md) and [validation report](../ai-research/models/architecture/MLP_V10_REPORT.md). This is an experimental model change; playing-strength gains have not been established.
 
 ## Reuse the existing joint7 dataset
 

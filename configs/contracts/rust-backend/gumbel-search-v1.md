@@ -7,7 +7,7 @@ Unity actions, use whole-turn deadlines, merge two trees or create teacher label
 
 The equations and small-budget conventions are frozen by
 [`reproduce-gumbel-is-mcts.py`](../../../scripts/reproduce-gumbel-is-mcts.py) and
-[`GUMBEL_IS_MCTS_REFERENCE.md`](../../../ai-research/GUMBEL_IS_MCTS_REFERENCE.md).
+[`GUMBEL_IS_MCTS_REFERENCE.md`](../../../ai-research/search/GUMBEL_IS_MCTS_REFERENCE.md).
 The full Brass comparator is
 [`gumbel_brass_reference.py`](../../../tests/RustBackend/gumbel_brass_reference.py).
 It executes Python selection/backup over the sealed L09 simulator and Python

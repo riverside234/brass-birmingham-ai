@@ -911,6 +911,13 @@ def validate_config(config):
                 config['update'].get(ENTROPY_SCHEDULE,{}).get(ENTROPY_CHANGE)==g9403_change(config,block),
                 'The g9403 revision follows the g8994 revision and holds its entropy step')
         fields.add(G9403_REVISION)
+    from .training_revision_g9680 import KEY as G9680_REVISION,validate as validate_g9680
+    if G9680_REVISION in config:
+        # g9680: the PL rating keeps the latest 80 rated checkpoints (g6670's 64 before); the rest is unchanged.
+        validate_g9680(config[G9680_REVISION])
+        require(G9403_REVISION in config and G6670_REVISION in config and config['rating']['enabled'],
+                'The g9680 revision follows the g9403 revision on the g6670 PL window with the rating enabled')
+        fields.add(G9680_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

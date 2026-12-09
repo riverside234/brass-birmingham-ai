@@ -70,11 +70,11 @@ Short qualification passed {q['checks']['ui-write-final']} UI/preference checks 
 
 The actual installed game completed both actions and completed-turn save/load at K32 in **{smokes[0]['deliveryMs']:.2f} ms at T1.0** and **{smokes[1]['deliveryMs']:.2f} ms at T1.5**, with {smokes[0]['checks']} checks per smoke. These are bounded functional checks, not a playing-strength or latency-tail guarantee. Installation was verified against all {len(m['nativeFiles'])} native files and three managed assemblies.
 
-Evidence: [installed verification](../artifacts/nn-k32/installed-verification.json), [qualification](../artifacts/nn-k32/candidate-v2/qualification.json), [reserve tests/build](../artifacts/nn-k32/native-build.json), [recovery test](../artifacts/nn-k32/upgrade-test.json), and [panel preview](../artifacts/nn-k32/candidate-v2/evidence/images/setup-nn-1080-largest.png). Initial failed/late smokes remain under `artifacts/nn-k32/live-t10*`.
+Evidence: [installed verification](../../../artifacts/nn-k32/installed-verification.json), [qualification](../../../artifacts/nn-k32/candidate-v2/qualification.json), [reserve tests/build](../../../artifacts/nn-k32/native-build.json), [recovery test](../../../artifacts/nn-k32/upgrade-test.json), and [panel preview](../../../artifacts/nn-k32/candidate-v2/evidence/images/setup-nn-1080-largest.png). Initial failed/late smokes remain under `artifacts/nn-k32/live-t10*`.
 
 With the game closed, exact rollback is `& ./scripts/local-game/nn-k32/install-nn-k32.ps1 -Action Rollback`; use `-Action Recover` after an interrupted installation. User saves are preserved. The separately frozen lab/training bundles are not changed.
 '''
-    (ROOT / 'ai-research/NN_K32_GAME_UPDATE.md').write_text(text, encoding='utf-8')
+    (ROOT / 'ai-research/local-game/releases/NN_K32_GAME_UPDATE.md').write_text(text, encoding='utf-8')
     print(verification)
 
 

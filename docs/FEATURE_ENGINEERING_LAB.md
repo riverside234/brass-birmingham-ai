@@ -5,9 +5,9 @@
 Use the ai-training environment at /data/not_backed_up/yxu209/ai-training/.
 The main target is **3,128 state / 327 action inputs**, projections **32/64/48/192/224/48 + 12**, fusion **620 -> 304**, and **six width-304 residual blocks**. The candidate encoder remains width 128. Base/utility/personality counts are **2,005,917 / 2,015,937 / 2,081,770**.
 
-The [scorer factorization](../ai-research/SCORER_FACTORIZATION_REPORT.md) now projects the state part of the existing policy-scoring weight once per position, including across candidate chunks. It is automatic in PyTorch training/inference and newly exported ONNX graphs. It preserves v9 checkpoint tensors, Adam layout and the completed IL handoff: no IL retraining or dataset regeneration is needed. Fresh self-play uses the same commands below; an existing signed run uses `--resume-reviewed-source` once at a committed boundary. Pending old-source collections remain blocked. Re-export existing ONNX files to obtain the optimization in deployment.
+The [scorer factorization](../ai-research/models/architecture/SCORER_FACTORIZATION_REPORT.md) now projects the state part of the existing policy-scoring weight once per position, including across candidate chunks. It is automatic in PyTorch training/inference and newly exported ONNX graphs. It preserves v9 checkpoint tensors, Adam layout and the completed IL handoff: no IL retraining or dataset regeneration is needed. Fresh self-play uses the same commands below; an existing signed run uses `--resume-reviewed-source` once at a committed boundary. Pending old-source collections remain blocked. Re-export existing ONNX files to obtain the optimization in deployment.
 
-See [the active model contract](../ai-research/GROUPED_PROJECTION_CONTRACT.md) and [revision receipt](../ai-research/FEATURE_ENGINEERING_WIDTH_REVISION_REPORT.md). Feature/layout/model identities are **4.0.0 / 5.0.0 / 9.0.0**.
+See [the active model contract](../ai-research/models/architecture/GROUPED_PROJECTION_CONTRACT.md) and [revision receipt](../ai-research/models/features/FEATURE_ENGINEERING_WIDTH_REVISION_REPORT.md). Feature/layout/model identities are **4.0.0 / 5.0.0 / 9.0.0**.
 
 ## Reuse the dataset already generated from joint7
 
@@ -45,7 +45,7 @@ search_wall_fraction=null disables only the cumulative allowance. Deadlines, can
 
 The four clocks allocate 180 reserved seconds per teacher game, or 900 summed seconds per five-game collection before ordinary moves/overhead. Concurrent games mean this is not elapsed wall time. The maximum phase timeout initialization is now 12 seconds.
 
-Each actor keeps one encoder per reply lane across frozen-model replacements. Its coordinator and private search workers share a bounded cache of completed, read-only feature arrays; mutable feature builders remain private. Per-game execution records expose search.encoding_cache (warm_hit, miss, evictions and retained entries), counting the shared cache once rather than once per seat/model. See [the encoder benchmark and its scope](../ai-research/ENCODER_REUSE_REPORT.md).
+Each actor keeps one encoder per reply lane across frozen-model replacements. Its coordinator and private search workers share a bounded cache of completed, read-only feature arrays; mutable feature builders remain private. Per-game execution records expose search.encoding_cache (warm_hit, miss, evictions and retained entries), counting the shared cache once rather than once per seat/model. See [the encoder benchmark and its scope](../ai-research/training/performance/ENCODER_REUSE_REPORT.md).
 
 Exploration stays 0.08, temperature 1, entropy/value weights 0.005/0.5, with the existing family/industry distribution, curriculum, latest-model four-seat collection and learner-only collection against frozen opponents. The champion gate stays disabled. Insolvency remains 0.005 per event capped at 0.075. Deployment search settings are unchanged.
 

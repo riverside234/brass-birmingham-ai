@@ -53,7 +53,7 @@ if __name__=='__main__':
         limitations=['Short functional smokes, not a strength comparison or population latency-tail guarantee.',
             'The earlier host-overhead measurements used the same optimized C# binary with the previous 1.2s native floor.'])
     write(STUDY/'installed-verification.json',result)
-    report=ROOT/'ai-research/HOST_DELIVERY_GAME_UPDATE.md'
+    report=ROOT/'ai-research/local-game/performance/HOST_DELIVERY_GAME_UPDATE.md'
     assert not report.exists()
     report.write_text(f'''# Host delivery game update — 1.4.44
 
@@ -82,6 +82,6 @@ With the game closed, rollback is:
 
 For an interrupted publication, use `-Action Recover`. The backup is `{recovery}`. Saves are preserved.
 
-Evidence: [installed verification](../artifacts/host-delivery/20261029/installed-verification.json), [release qualification](../artifacts/host-delivery/20261029/release-1.4.44/qualification.json), [native build and tests](../artifacts/host-delivery/20261029/reserve08-native/native-build.json), [recovery test](../artifacts/host-delivery/20261029/upgrade-test.json), and [save preservation](../artifacts/host-delivery/20261029/user-data-verification.json). Installation changes no lab deployment or training bundle.
+Evidence: [installed verification](../../../artifacts/host-delivery/20261029/installed-verification.json), [release qualification](../../../artifacts/host-delivery/20261029/release-1.4.44/qualification.json), [native build and tests](../../../artifacts/host-delivery/20261029/reserve08-native/native-build.json), [recovery test](../../../artifacts/host-delivery/20261029/upgrade-test.json), and [save preservation](../../../artifacts/host-delivery/20261029/user-data-verification.json). Installation changes no lab deployment or training bundle.
 ''',encoding='utf-8')
     print(json.dumps(result,indent=2))

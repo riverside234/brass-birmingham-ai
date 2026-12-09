@@ -5,7 +5,7 @@ It freezes and exercises the existing C#/Python oracle. It does not install a
 Rust backend, modify the game, train a model or contact the lab.
 
 The first qualified run is documented in the
-[L01/L02 report](../../ai-research/RUST_BACKEND_L01_L02_REPORT.md): 546 roots,
+[L01/L02 report](../../ai-research/rust-backend/local-qualification/RUST_BACKEND_L01_L02_REPORT.md): 546 roots,
 20 replayed games, 24 focused tests and forty 4-second reference trials.
 Its measured latency and memory limitations remain visible in that report.
 

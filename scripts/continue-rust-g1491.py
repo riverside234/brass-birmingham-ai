@@ -258,6 +258,10 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         help="Adopt the g9403 revision at this committed generation (after the g8994 revision): the PPO entropy weight "
              "of every group goes from .00064 to .0005 from the next generation (a third coefficient step). "
              "Trainer-only; set once (training_revision_g9403).")
+    parser.add_argument('--pl-checkpoints-80', action='store_true',
+        help="Adopt the g9680 revision at this committed generation (after the g9403 revision): the PL rating keeps "
+             "the latest 80 rated checkpoints (was 64 from g6670); rating opponents and the history pool's PL top 3 "
+             "come from the kept ones. Trainer-only; set once (training_revision_g9680).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -347,6 +351,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.ppg_clip_30_entropy_0008 = False
         recovery.readmit_top3_entropy_00064 = False
         recovery.entropy_0005 = False
+        recovery.pl_checkpoints_80 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

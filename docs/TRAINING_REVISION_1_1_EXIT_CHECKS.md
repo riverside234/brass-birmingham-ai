@@ -1,6 +1,6 @@
 # Results 1.1 revision: local exit checks
 
-30 September 2026. The [revision plan](../ai-research/TRAINING_REVISION_1_1_PLAN.md) is implemented as Step 5 recipe 2.1, evaluation recipe 1.2 and searchlab recipe 1.3. Follow the [conda lab guide](TRAINING_RECOVERY_LAB.md) for a fresh run. These checks establish local execution and data integrity; they do not qualify trained playing strength or RTX performance.
+30 September 2026. The [revision plan](../ai-research/training/TRAINING_REVISION_1_1_PLAN.md) is implemented as Step 5 recipe 2.1, evaluation recipe 1.2 and searchlab recipe 1.3. Follow the [conda lab guide](TRAINING_RECOVERY_LAB.md) for a fresh run. These checks establish local execution and data integrity; they do not qualify trained playing strength or RTX performance.
 
 ## Focused checks
 

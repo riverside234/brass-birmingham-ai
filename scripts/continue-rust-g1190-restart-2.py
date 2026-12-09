@@ -341,6 +341,11 @@ revision (ai-research/G8994_POOL_READMIT_ENTROPY_GPU_CAP.md); set once, then kep
 The same request's soft head weight 3 -> 4.5 is --soft-policy-weight 4.5 (4.5 added to the
 reviewed weights).
 
+--pl-checkpoints-80 (at a committed generation, after the g9403 revision) adopts the g9680
+revision (ai-research/G9680_PL_CHECKPOINTS_80.md); set once, then kept:
+  PL rating    the latest 80 rated checkpoints are kept and used (was 64); rating opponents and
+               the history pool's PL top 3 come from them. Nothing retires until 80 are kept.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB,
 never below the 8 GiB training floor; the optional device rows fit themselves under the cap.
 """

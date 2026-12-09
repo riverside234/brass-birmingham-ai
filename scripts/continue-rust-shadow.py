@@ -107,7 +107,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             optimizer_revision=False,auxiliary_revision=False,clip_revision=False,soft_head_revision=False,
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
             teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False,
-            readmit_top3_entropy_00064=False,entropy_0005=False):
+            readmit_top3_entropy_00064=False,entropy_0005=False,pl_checkpoints_80=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -324,6 +324,10 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             # The PPO entropy weight .00064 -> .0005 from the next generation; the committed entropy schedule takes the
             # third step at this resume.
             config=g9403.configure(config,state)
+        from brass_ai.recovery import training_revision_g9680 as g9680
+        if pl_checkpoints_80:
+            # The PL rating keeps the latest 80 rated checkpoints (was 64); the window fills as slots are added.
+            config=g9680.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -496,6 +500,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g8994.tag(config)+'-share');stages.append(prefix)
         if g9403.applied(config):
             prefix=prefix.replace('-share', '-'+g9403.tag(config)+'-share');stages.append(prefix)
+        if g9680.applied(config):
+            prefix=prefix.replace('-share', '-'+g9680.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -680,6 +686,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'ppg_clip_30_entropy_0008',False):kwargs['ppg_clip_30_entropy_0008']=True
         if getattr(args,'readmit_top3_entropy_00064',False):kwargs['readmit_top3_entropy_00064']=True
         if getattr(args,'entropy_0005',False):kwargs['entropy_0005']=True
+        if getattr(args,'pl_checkpoints_80',False):kwargs['pl_checkpoints_80']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -865,7 +872,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             report['g6670_revision']=g6670.summary(options)
             r=report['g6670_revision'];s=r['ppg_adam_rescale'];pl=r['rating']
             print(f"g6670 revision (from g{r['from_generation']}): the paused search-value head and its Adam are cut at "
-                  f"the adoption iteration's PPG boundary; the PL rating keeps and uses the latest {pl['checkpoints']} "
+                  f"the adoption iteration's PPG boundary; the PL rating keeps and uses the latest {g6670.rating_window(options)['checkpoints']} "
                   f"rated checkpoints (older ones retired, their weights left to the scheduled cleanup) and fits the "
                   f"latest {pl['games']} rated games; PPG beta floor {r['ppg_beta_floor']:g} (beta raised to it once if "
                   f"below); PPG grad clip {s['old_clip']:g} -> {s['new_clip']:g}, PPG Adam moments rescaled once (exp_avg "
@@ -990,6 +997,14 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             r=report['g9403_revision']
             print(f"g9403 revision (from g{r['from_generation']}): PPO entropy weight {r['entropy_weight']:g} in every "
                   f"group (was .00064) from the iteration that commits g{r['from_generation']+1}.",flush=True)
+        from brass_ai.recovery import training_revision_g9680 as g9680
+        if g9680.applied(options):
+            report['g9680_revision']=g9680.summary(options)
+            r=report['g9680_revision'];kept=sum(1 for e in state['ratings']['agents'].values()
+                if e['kind']=='model' and e['checkpoint']['generation']!=0)
+            print(f"g9680 revision (from g{r['from_generation']}): the PL rating keeps the latest "
+                  f"{r['rating_checkpoints']} rated checkpoints (was 64; {kept} kept now, one more per rating slot "
+                  f"until full); rating opponents and the pool's PL top 3 come from the kept ones.",flush=True)
         cap=getattr(args,'gpu_memory_cap_gib',None)
         report['gpu_memory_cap_gib']=cap
         if cap is not None:

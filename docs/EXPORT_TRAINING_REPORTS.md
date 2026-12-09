@@ -10,7 +10,7 @@ python scripts/reports/export-training-reports.py --continue
 ```
 
 With `--continue` and no `--run`, the exporter prefers the
-[`joint7-v11-2-g6190-soft8-unmasked` restart](../ai-research/G6190_RESTART.md)
+[`joint7-v11-2-g6190-soft8-unmasked` restart](../ai-research/training/generation-notes/g6000-g7999/G6190_RESTART.md)
 as soon as its committed `state.json` exists. The fallback is the g4970 beta
 restart, then `joint7-v11-2-g1190-restart-3`. Without `--continue`, the default
 is `joint7-v11-2-g1190-restart-3`. Use `--run` to select a source explicitly.
