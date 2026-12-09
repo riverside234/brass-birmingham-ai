@@ -227,8 +227,10 @@ def slot_spec(root,run,rating,entry,config,*,anchor_agent=None):
     if 'rating_coverage' in config and (baseline==SEED or rating.get('coverage',{}).get('activated')):
         from .rating_coverage import lineups as competitive_lineups
         from .rating_cadence import ordinal
+        from . import training_revision_g9680 as g9680  # g9680: 48 setups (192 games) and 12 opponents
         lineups,coverage=competitive_lineups(rating,agents,agent,scores,generation,anchor_agent,config['rating_coverage'],
-                                             slot=ordinal(config,generation))
+                                             slot=ordinal(config,generation),seeds=g9680.rating_seeds(config,rating),
+                                             nearest=g9680.nearest_opponents(config))
         nearest=coverage['nearest'];estimate_theta=coverage['estimated_theta']
     else:
         checkpoints=[a for a in agents if a not in (IL,V4,SEED,agent) and a in scores]
@@ -435,7 +437,7 @@ def plot_report(path,report,agents,run=None,state=None):
 def schedule(root,run,state,config,*,device='cpu',mono=None,inference_devices=None):
     rating=validate_state(root,state['ratings'],config['rating']);c=config['rating']
     if not c['enabled']:return None
-    # g6670: only the latest 64 rated history checkpoints are kept and used; the first trim is this pass.
+    # g6670: only the latest 64 rated history checkpoints (80 from g9680) are kept and used; the first trim is this pass.
     from .training_revision_g6670 import rating_window
     window=rating_window(config)
     if window is not None and retire_checkpoints(rating,window['checkpoints']):
@@ -503,7 +505,8 @@ def schedule(root,run,state,config,*,device='cpu',mono=None,inference_devices=No
         timing['games_and_validation_seconds']=time.perf_counter()-phase
         phase=time.perf_counter()
         working=copy.deepcopy(rating);working['agents'][spec['candidate']]=spec['agents'][spec['candidate']]
-        # Only the 128 main games enter PL; diagnostic panels stay separate.
+        # Only the main games (128; 192 from g9680) enter PL; diagnostic panels stay separate.
+        main_games=sum(row['kind']=='rating' for row in spec['lineups'])
         all_rows=read_games(root,rating)+rows
         timing['history_read_seconds']=time.perf_counter()-phase
         compute=config.get('rating_compute')
@@ -513,7 +516,7 @@ def schedule(root,run,state,config,*,device='cpu',mono=None,inference_devices=No
             # g6670 cleanup of a parent run: every game still fitted, its retired agents included by name.
             fit_agents=sorted(known_agents(working))
         if window is not None:
-            # g6670: the latest 40,960 rated games; every agent in them (kept or retired) and the references.
+            # g6670: the latest 40,960 rated games (61,440 from g9680); every agent in them (kept or retired) and the references.
             rated=latest_games(rated,window['games'])
             fit_agents=sorted({a for r in rated for a in r['agents']}|{IL,V4,spec.get('baseline',IL)})
             known=known_agents(working)
@@ -530,7 +533,7 @@ def schedule(root,run,state,config,*,device='cpu',mono=None,inference_devices=No
         panels=panel_report(rows,spec['candidate'],health,c['seed'],gates=rating.get('panel_gates'));write_once(directory/'panels.json',panels)
         previous_panels=panel_history(root,rating)
         fitted.update(generation=generation,candidate=spec['candidate'],alerts=alerts(fitted,shown,panels,previous_panels),
-            protocol=dict(main_games=c['setups']*4,panel_games=sum(p['games'] for p in panels['panels'].values()),search=False,exploration=0.,focus='neutral'),
+            protocol=dict(main_games=main_games,panel_games=sum(p['games'] for p in panels['panels'].values()),search=False,exploration=0.,focus='neutral'),
             spec=receipt(root,directory/'spec.json'),records=receipt(root,records_path),panels=receipt(root,directory/'panels.json'))
         if 'coverage' in spec:fitted['coverage']=copy.deepcopy(spec['coverage'])
         # Deterministic report bytes make an interrupted commit idempotent.
@@ -566,7 +569,7 @@ def schedule(root,run,state,config,*,device='cpu',mono=None,inference_devices=No
         write_json(directory/'timing-report.json',dict(generation=generation,spec_digest=digest(spec),
             timing=timing,scope='Operational wall timings; not rating or qualification evidence'))
         units='PL points vs g1290' if spec.get('baseline')==SEED else 'PL points'
-        print(f'Rating generation {generation}: {c["setups"]*4} main + {sum(p["games"] for p in panels["panels"].values())} panel games; '
+        print(f'Rating generation {generation}: {main_games} main +{sum(p["games"] for p in panels["panels"].values())} panel games; '
               f'{fitted["ratings"][spec["candidate"]]["points"]:.1f} {units}; '
               f'{fitted["bootstrap_refits"]} bootstrap refits; {timing["slot_seconds"]:.1f}s '
               f'(games+validate={timing["games_and_validation_seconds"]:.1f}s '
