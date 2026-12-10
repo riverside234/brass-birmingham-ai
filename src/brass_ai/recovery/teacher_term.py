@@ -255,15 +255,17 @@ def staleness_sample(rows, count, *, seed, generation, age):
 
 class TeacherTerm:
     def __init__(self, model, config, aged_rows, *, seed, generation, state=None, revision=None, soft=None,
-                 beta_eta=None):
+                 beta_eta=None, beta_rho=None):
         """``revision`` (g3270): rebuilt targets at a label scale, planned no-repeat batches, sampled staleness.
 
         ``soft`` (S1 of the soft policy plan): a ``soft_policy.SoftPolicy`` trained on the same drawn rows.
 
         ``beta_eta`` (g9966): the adaptive teacher beta's step; None is the reviewed controller's .1.
+        ``beta_rho`` (g10336): its norm averages' weight on their last value; None is the reviewed controller's .9.
         """
-        from .adaptive_teacher_beta import ETA
+        from .adaptive_teacher_beta import ETA, RHO
         self.beta_eta = ETA if beta_eta is None else beta_eta
+        self.beta_rho = RHO if beta_rho is None else beta_rho
         self.config = config; self.mode = config['mode']; self.seed = seed; self.generation = generation
         self.revision = copy.deepcopy(revision); self.soft = soft
         self.batches = None; self.plan_report = None; self.bonus = None; self.position = None
@@ -608,11 +610,11 @@ class TeacherTerm:
             # A new measurement changes the basis and starts an empty EMA.
             controller = adaptive.restore(self.adaptive, self.beta, self.beta_basis())
             if not self.remeasure_pending:
-                controller = adaptive.advance(controller, actor, teacher, target, eta=self.beta_eta)
+                controller = adaptive.advance(controller, actor, teacher, target, eta=self.beta_eta, rho=self.beta_rho)
             self.state[adaptive.KEY] = self.adaptive = controller
             self.beta = controller['beta']
-            self.beta_report[adaptive.KEY] = dict(share_target=target, eta=self.beta_eta, beta_used=self.beta_used,
-                beta_next=self.beta,
+            self.beta_report[adaptive.KEY] = dict(share_target=target, eta=self.beta_eta, rho=self.beta_rho,
+                beta_used=self.beta_used, beta_next=self.beta,
                 paired_steps=len(pairs), actor_norm_mean=actor, raw_teacher_norm_mean=teacher,
                 actor_ema=controller['actor_ema'], raw_teacher_ema=controller['teacher_ema'],
                 updates=controller['updates'], ema_share=self.beta_used * controller['teacher_ema'] / controller['actor_ema']

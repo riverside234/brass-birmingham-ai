@@ -268,6 +268,10 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         help="Adopt the g9966 revision at this committed generation (after the g9680 revision): the adaptive teacher "
              "beta moves .05 of the way to its desired value per iteration (was .1); rho .9, the share target and "
              "the saved controller state are kept. Trainer-only; set once (training_revision_g9966).")
+    parser.add_argument('--teacher-beta-rho-095', action='store_true',
+        help="Adopt the g10336 revision at this committed generation (after the g9966 revision): the adaptive teacher "
+             "beta's norm averages keep .95 of their last value per iteration (was .9); the saved controller state is "
+             "kept. Trainer-only; set once (training_revision_g10336).")
     parser.add_argument('--teacher-search-head-weight', type=int, choices=(0, 1),
         help='Override the teacher search-head weight in the retuned recipe. '
              'After --reset-search-head the override applies from Stage C. The setting persists.')
@@ -359,6 +363,7 @@ def main(*, run=RUN, teacher_fast=128, description=__doc__, share_target_require
         recovery.entropy_0005 = False
         recovery.pl_80_checkpoints_192_games = False
         recovery.teacher_beta_eta_005 = False
+        recovery.teacher_beta_rho_095 = False
         state = module.continuation(recovery, mode='on', expected=generation, iterations=1, revise_stages=True)
         generation = state['iteration']
     done, needed = calibrated(state,skip_utility_qualification=args.skip_utility_qualification)

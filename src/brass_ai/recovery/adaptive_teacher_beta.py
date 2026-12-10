@@ -45,15 +45,16 @@ def paired_norms(steps):
     return [(a, t) for a, t in pairs if positive(a) and positive(t)]
 
 
-def advance(state, actor_mean, teacher_mean, target, eta=ETA):
-    """One iteration's update. `eta` is the step toward the desired beta (.05 with the g9966 revision)."""
+def advance(state, actor_mean, teacher_mean, target, eta=ETA, rho=RHO):
+    """One iteration's update. `eta` is the step toward the desired beta (.05 with the g9966 revision) and `rho` the
+    norm averages' weight on their last value (.95 with the g10336 revision)."""
     if not (positive(actor_mean) and positive(teacher_mean)):
         return state
-    require(0 < eta <= ETA, 'Invalid adaptive teacher beta step')
+    require(0 < eta <= ETA and RHO <= rho < 1, 'Invalid adaptive teacher beta step')
     actor, teacher = actor_mean, teacher_mean
     if state['updates']:
-        actor = RHO * state['actor_ema'] + (1 - RHO) * actor
-        teacher = RHO * state['teacher_ema'] + (1 - RHO) * teacher
+        actor = rho * state['actor_ema'] + (1 - rho) * actor
+        teacher = rho * state['teacher_ema'] + (1 - rho) * teacher
     desired = fixed_beta(target, (teacher + EPSILON) / actor)
     beta = (1 - eta) * state['beta'] + eta * desired
     return dict(state, beta=max(.01, min(10., beta)), actor_ema=actor, teacher_ema=teacher, updates=state['updates'] + 1)

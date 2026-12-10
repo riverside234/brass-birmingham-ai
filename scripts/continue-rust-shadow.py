@@ -108,7 +108,7 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             g6670_revision=False,pool_revision=False,pool_trim=False,pool_cap_24=False,ppg_floor_125=False,ppg_floor_25=False,
             teacher_cotton_off=False,ppg_floor_125_clip_24=False,ppg_floor_1875=False,ppg_clip_30_entropy_0008=False,
             readmit_top3_entropy_00064=False,entropy_0005=False,pl_80_checkpoints_192_games=False,
-            teacher_beta_eta_005=False):
+            teacher_beta_eta_005=False,teacher_beta_rho_095=False):
     from brass_ai.bank import read,sha
     from brass_ai.learning.contracts import project_path,require
     from brass_ai.recovery.collector_runtime import configured,cpu_block,from_config,recipe,validate_teacher_budget
@@ -334,6 +334,10 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
         if teacher_beta_eta_005:
             # The adaptive teacher beta's step .1 -> .05 from the next iteration; its saved state is kept.
             config=g9966.configure(config,state)
+        from brass_ai.recovery import training_revision_g10336 as g10336
+        if teacher_beta_rho_095:
+            # The adaptive teacher beta's norm averages keep .95 (was .9) from the next iteration; its state is kept.
+            config=g10336.configure(config,state)
         require(is_on(config) if mode=='on' else is_shadow(config),'Invalid teacher continuation recipe')
         diagnostic_only=qualification_upgrade(before,config)
         require(config==before or diagnostic_only or state['iteration']==expected,'Change shadow settings at the requested starting generation')
@@ -510,6 +514,8 @@ def prepare(root,run_path,expected,iterations,share_target=.25,*,mode='shadow',r
             prefix=prefix.replace('-share', '-'+g9680.tag(config)+'-share');stages.append(prefix)
         if g9966.applied(config):
             prefix=prefix.replace('-share', '-'+g9966.tag(config)+'-share');stages.append(prefix)
+        if g10336.applied(config):
+            prefix=prefix.replace('-share', '-'+g10336.tag(config)+'-share');stages.append(prefix)
         output=recipe_path(root,run.name,prefix,tag)
         adopting_teacher=g3270.applied(config) and not g3270.applied(before)
         adopting_soft=g3423.applied(config) and config.get(g3423.KEY)!=before.get(g3423.KEY)
@@ -696,6 +702,7 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
         if getattr(args,'entropy_0005',False):kwargs['entropy_0005']=True
         if getattr(args,'pl_80_checkpoints_192_games',False):kwargs['pl_80_checkpoints_192_games']=True
         if getattr(args,'teacher_beta_eta_005',False):kwargs['teacher_beta_eta_005']=True
+        if getattr(args,'teacher_beta_rho_095',False):kwargs['teacher_beta_rho_095']=True
         state,config,remaining=prepare(ROOT,args.run,expected,iterations,args.share_target,**kwargs)
         from brass_ai.recovery.collector_runtime import from_config
         options=read(config);report['collector_runtime']=from_config(options)
@@ -1022,8 +1029,13 @@ def continuation(args,*,mode,expected,iterations,revise_stages=False,revision=No
             report['g9966_revision']=g9966.summary(options)
             r=report['g9966_revision']
             print(f"g9966 revision (from g{r['from_generation']}): the adaptive teacher beta steps "
-                  f"{r['teacher_beta_eta']:g} of the way to its desired value per iteration (was .1); rho .9 and the "
-                  f"saved controller state are kept.",flush=True)
+                  f"{r['teacher_beta_eta']:g} of the way to its desired value per iteration (was .1).",flush=True)
+        from brass_ai.recovery import training_revision_g10336 as g10336
+        if g10336.applied(options):
+            report['g10336_revision']=g10336.summary(options)
+            r=report['g10336_revision']
+            print(f"g10336 revision (from g{r['from_generation']}): the adaptive teacher beta's norm averages keep "
+                  f"{r['teacher_beta_rho']:g} of their last value per iteration (was .9).",flush=True)
         cap=getattr(args,'gpu_memory_cap_gib',None)
         report['gpu_memory_cap_gib']=cap
         if cap is not None:

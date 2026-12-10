@@ -98,6 +98,11 @@ teacher beta moves .05 of the way to its desired value per iteration (was .1), s
 are about a third smaller. rho .9, the share target and the saved controller state are kept. Kept afterwards without
 the flag.
 
+--teacher-beta-rho-095 (once, at the committed generation given by --expected-generation; the user's request at g10336)
+adopts the g10336 revision (the same note, section g10336): the adaptive teacher beta's norm averages keep .95 of
+their last value per iteration (was .9), over the g9966 step .05. The share target and the saved controller state are
+kept. Kept afterwards without the flag.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB for that call,
 never below the 8 GiB training floor. Pass it on every call that should be capped.
 """
@@ -295,6 +300,9 @@ def main():
     parser.add_argument('--teacher-beta-eta-005', action='store_true',
                         help='Adopt the g9966 revision (the adaptive teacher beta step eta .05, was .1) at this '
                              'committed generation (once, then kept)')
+    parser.add_argument('--teacher-beta-rho-095', action='store_true',
+                        help='Adopt the g10336 revision (the adaptive teacher beta norm averages rho .95, was .9) at '
+                             'this committed generation (once, then kept)')
     parser.add_argument('--gpu-memory-cap-gib', type=float,
                         help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap; "
                              'never below the 8 GiB training floor)')
@@ -395,6 +403,7 @@ def main():
         *(['--entropy-0005'] if args.entropy_0005 else []),
         *(['--pl-80-checkpoints-192-games'] if args.pl_80_checkpoints_192_games else []),
         *(['--teacher-beta-eta-005'] if args.teacher_beta_eta_005 else []),
+        *(['--teacher-beta-rho-095'] if args.teacher_beta_rho_095 else []),
         *(['--gpu-memory-cap-gib', f'{args.gpu_memory_cap_gib:g}'] if args.gpu_memory_cap_gib is not None else []),
     ], cwd=ROOT)
 
