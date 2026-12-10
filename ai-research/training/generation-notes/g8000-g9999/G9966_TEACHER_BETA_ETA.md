@@ -76,3 +76,17 @@ Later calls leave the flag out.
   - The g9967 term resumes the saved controller.
   - On g9965's norms, the first step is +3.55e-6 instead of +7.10e-6.
 - **Execution identity:** re-recorded as `fd25389b…`, with predecessor `64877098…`.
+
+## g10336: rho .95 as well
+
+The user's request of 2026-12-10, at g10336: also set rho to .95, so the controller runs with rho .95 and eta .05 (the "Both" row above).
+
+- **Change:** `training_revision_g10336` (block `g10336_revision`), adopted once with `--teacher-beta-rho-095` after the g9966 revision. The norm averages keep .95 of their last value per iteration (was .9), through `TeacherTerm(beta_rho=...)` and `advance(rho=...)`. The reviewed controller block and the saved state stay as they are.
+- **Effect in the replay:** average |Δbeta| 1.94e-5 → 1.33e-5 (−31% from eta .05 alone, −56% from the original settings).
+- **Cost:** no compute. Beta follows real drift in the norm ratio about 38 iterations behind (28 with eta .05 alone, 18 originally). Share-target edits and restart warm-ups keep the g9966 speed, because only eta sets it. After a teacher-on remeasurement, the first iteration's norms keep half their weight for about 14 iterations (was 7).
+- **Reports:** `adaptive_beta.rho`, and `beta_rho=` in the teacher log line.
+- **Checks:** the 5 tests in `tests/Recovery/test_g10336_revision.py` pass. In a dry run on the g10336 export's state, only the block changes, the saved controller resumes and the transitions are right. Execution identity `f807c125…`, predecessor `fd25389b…`.
+
+```
+python scripts/continue-rust-g6190.py --expected-generation 10336 --iterations 10 --share-target 0.065 --teacher-beta-rho-095
+```

@@ -63,12 +63,13 @@ def is_shadow(config):
     from brass_ai.recovery.training_revision_g9403 import previous as before_g9403_revision
     from brass_ai.recovery.training_revision_g9680 import previous as before_g9680_revision
     from brass_ai.recovery.training_revision_g9966 import previous as before_g9966_revision
+    from brass_ai.recovery.training_revision_g10336 import previous as before_g10336_revision
     try:
         config=previous_tables(previous_opening(before_value_revision(before_rating_cadence(
             before_teacher_revision(before_soft_policy(before_eighth_floor(before_teacher_search(
                 before_teacher_training(before_table_revision(before_era_head_revision(
                     before_optimizer_revision(before_auxiliary_revision(before_clip_revision(
-                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(before_g8031_restart(before_g8136_restart(before_g8564_revision(before_g8994_revision(before_g9403_revision(before_g9680_revision(before_g9966_revision(recipe(config))))))))))))))))))))))))))))))))))
+                        before_soft_head_revision(before_g6670_revision(before_g6190_restart(before_g6370_pool(before_g6430_pool(before_g6690_pool(before_g6806_floor(before_g7010_floor(before_g7119_restart(before_g7272_cotton(before_g7770_ppg(before_g7979_floor(before_g8031_restart(before_g8136_restart(before_g8564_revision(before_g8994_revision(before_g9403_revision(before_g9680_revision(before_g9966_revision(before_g10336_revision(recipe(config)))))))))))))))))))))))))))))))))))
         config=previous_rating(previous_recipe(previous_reward(without_utility_qualification(config))))
     except (ValueError,TypeError):return False
     before=copy.deepcopy(config);phase=before.pop('teacher_phase',None)
@@ -304,6 +305,11 @@ def signature_transition(before,after):
     # trainer-only.
     from brass_ai.recovery import training_revision_g9966 as g9966
     old=g9966.project(old,new)
+    if old is None:return False
+    # g10336 revision: the adaptive teacher beta's norm averages keep .95 (was .9) from the next iteration; adopted
+    # once, then kept; trainer-only.
+    from brass_ai.recovery import training_revision_g10336 as g10336
+    old=g10336.project(old,new)
     if old is None:return False
     # Width changes need a converted checkpoint, not an ordinary recipe switch.
     if old.get('utility_hidden',32)!=new.get('utility_hidden',32):return False

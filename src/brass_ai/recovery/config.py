@@ -933,6 +933,13 @@ def validate_config(config):
         require(G9680_REVISION in config and phase.get('mode')=='on' and phase.get(ADAPTIVE_BETA)==adaptive_settings(),
                 'The g9966 revision follows the g9680 revision with the teacher on under the adaptive teacher beta')
         fields.add(G9966_REVISION)
+    from .training_revision_g10336 import KEY as G10336_REVISION,validate as validate_g10336
+    if G10336_REVISION in config:
+        # g10336: the adaptive teacher beta's norm averages keep .95 (was .9), over g9966's step; the g9966 check above
+        # holds the teacher-on recipe and the reviewed controller.
+        validate_g10336(config[G10336_REVISION])
+        require(G9966_REVISION in config,'The g10336 revision follows the g9966 revision')
+        fields.add(G10336_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

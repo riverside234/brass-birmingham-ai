@@ -356,6 +356,11 @@ then kept:
   Teacher beta the adaptive teacher beta moves .05 of the way to its desired value per iteration
                (was .1); rho .9, the share target and the saved controller state are kept.
 
+--teacher-beta-rho-095 (at a committed generation, after the g9966 revision) adopts the g10336
+revision (the same note, section g10336); set once, then kept:
+  Teacher beta the adaptive teacher beta's norm averages keep .95 of their last value per
+               iteration (was .9); the saved controller state is kept.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB,
 never below the 8 GiB training floor; the optional device rows fit themselves under the cap.
 """

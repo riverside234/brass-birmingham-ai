@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "fd25389be5cf6c9ef9ffad89a9801017c84f13556a0119cff1a8bdeddbe31682",
+  "execution_implementation": "f807c125ccd8bc43b92dae420fb0506df6608d7d25e9388b8fb8486da2e0ab16",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -74,7 +74,7 @@
     },
     "src/brass_ai/recovery/config.py": {
       "before": "30082bf54f1cc25ce045df01c0bcebefe76e273abfb95958e37c7e2bdb547afa",
-      "after": "633247cfecb417d77d8c075d4174584d364239432b06856f4711072a937c510f"
+      "after": "771f0507e96142e1155432b05c9120c7fcf88874b63e69e0acaa55eff63705d9"
     },
     "src/brass_ai/recovery/entropy_schedule.py": {
       "before": "e3b333823fe734e282c283f1b969ad3d933c23c6d044508f523e9706f6bb2ea4",
@@ -114,7 +114,7 @@
     },
     "src/brass_ai/recovery/league.py": {
       "before": "62e4a3613e44ea69f910f9ecde342e1b36d31bfa9005eec383311f8e8055097b",
-      "after": "70c652d56e0004c1ee4dae25b1cb2fec8c3bbf25826e5083cb660de3e736bd55"
+      "after": "ef7ed2f426828871e611f804e11cf45779c038431c1485399f4d1dc6dcb5a594"
     },
     "src/brass_ai/recovery/ordinary.py": {
       "before": "1caa8aaa7d0e9ad5cb555da8b6cd105b21250460b2d297292b269e52770476e6",
@@ -190,7 +190,7 @@
     },
     "src/brass_ai/recovery/teacher_phase.py": {
       "before": "39c0af06ae0b59fede563760cd0b0b239f15bf79ed4cdfd3d6172be17043f328",
-      "after": "1e5b089f006445ec5fec3f6d497dd3a911267b17b317e84b44f95000144ef6e3"
+      "after": "fc1e14d68c127121778260c341f9213ea4cc2b3326d17cea8b96c3dd5d3ddf10"
     },
     "src/brass_ai/recovery/teacher_phase_config.py": {
       "before": "739bab126c983d42bac73b6c14a7c80288c2e9972d6e01c442f65c9b8e30366f",
@@ -198,7 +198,7 @@
     },
     "src/brass_ai/recovery/teacher_term.py": {
       "before": "750f69097b19f230db5ee7f68de342ce96919953e288ace145eb57e8e8de8da8",
-      "after": "f5a16f23c255e6a93ffb662fb7f1299dff550825bf1c374c814e317f1632210b"
+      "after": "54716646f37737211abf02124633b0a2ca49370f5187380c27fab64c21ba28c2"
     },
     "src/brass_ai/recovery/teacher_value.py": {
       "before": "b77180209a7f14bc3df6e49e119f524a7b339f8212558c572fb04dd3bf6aadff",
@@ -290,7 +290,7 @@
     },
     "src/brass_ai/rust_backend/lab_shadow_config.py": {
       "before": null,
-      "after": "fb3453d9d2e702e785d03a19a18c0493b7522db7836015b0cdc0925d0e52451c"
+      "after": "ccd100d8275b80b989aa60a787b54a82f4ff95afdfeeaae1918aef36b1c4ee39"
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "c7771fe81ea594bb6551624ac9ccef18da27a6a9da102cb6b77f9dd0fdf73476"
+      "after": "6dfe1b3148357de66dacad5670efaa8e30f13ebeadd637980624f8fd4270b2b1"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -382,7 +382,7 @@
     },
     "scripts/continue-rust-shadow.py": {
       "before": "69d4821ed5d04a8bc6f558f5512c1191926b8bd8ce0adace0ba1335f5ec04848",
-      "after": "02ea9aab4fc3c24a82e6c437e90285052e615fcb0a1260131b907a3a8b301c20"
+      "after": "5e42d7cf8e77155fd2c7658c7d0c5d5caa1be037693b3d0de9479102e0e17d6d"
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
@@ -422,11 +422,11 @@
     },
     "scripts/continue-rust-g1190-restart-2.py": {
       "before": null,
-      "after": "805cceee29a6d05f0bf41ec8b43eee6e0cf62a8f3acb8dd925afb801b0b5c3a5"
+      "after": "ff672fa1e0d88aa20f59b418d56bccab5233a4e7eeda9efd3c6986cc4797cf62"
     },
     "src/brass_ai/recovery/adaptive_teacher_beta.py": {
       "before": null,
-      "after": "9f03b886b75f2067abf349aea5ee03c4c60f3e96e2d579ead9bfce67b8235e86"
+      "after": "95cb38538bcaaadec8e25ceb0967be1d5b5431b9244f646038efc14f77e6ea23"
     },
     "src/brass_ai/recovery/search_head_refresh.py": {
       "before": null,
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "f05933afb40d8c29041ce5d372ce004f5d10e02451f608a140748ae27e4cb9ee"
+      "after": "cbf905557ff864d5b8bc9fe932fa2f87a38b992b58cd375d146f0cb92bf2349c"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -1075,6 +1075,14 @@
     "tests/Recovery/test_g9966_revision.py": {
       "before": null,
       "after": "4bdd23662a8557ea03f78a0f8fcd9873fc35bbeaf493b3928bcf877b3cefbde8"
+    },
+    "src/brass_ai/recovery/training_revision_g10336.py": {
+      "before": null,
+      "after": "0a52a422fec2c0f680b6cd12dea88358b66b04b3145afc45c4fb4c93d926b5dd"
+    },
+    "tests/Recovery/test_g10336_revision.py": {
+      "before": null,
+      "after": "01954e8fdecee5c383dc51168684d135e55e3e15cdd8caea307d102c612f0226"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1635,6 +1643,11 @@
       "implementation": "64877098456998a07f7c3effe8569bb0cda86c6fdb4727fa2485899be23029c6",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "01b7ca46b42fd6f4dd864bcc18c8d44520f194dcd367f330ca357172bde642da"
+    },
+    {
+      "implementation": "fd25389be5cf6c9ef9ffad89a9801017c84f13556a0119cff1a8bdeddbe31682",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "a27e5aad9bc7ddd97eafe45dc505abaedd6051ea0e76a2e3778316abdb4d4ddc"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2208,6 +2221,10 @@
   },
   "g9966_revision": {
     "scope": "--teacher-beta-eta-005 (scripts/continue-rust-g6190.py, once at a committed generation after the g9680 revision) adopts training_revision_g9966 (block g9966_revision): the adaptive teacher beta moves .05 of the way to its desired value per iteration (was .1). teacher_phase.adaptive_beta keeps the reviewed controller (adaptive-teacher-beta/1.0.0, rho .9) and the saved controller state carries over. adaptive_teacher_beta.advance takes eta (default .1, at most .1); teacher_term.TeacherTerm takes beta_eta and reports it in adaptive_beta.eta; teacher_phase passes training_revision_g9966.teacher_beta_eta(config); league's teacher log line shows beta_eta. config.py validates the block after the g9680 revision with the teacher on under the reviewed adaptive beta; lab_shadow_config peels it innermost and adopts it once (training_revision_g9966.project). No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g10336_revision": {
+    "scope": "--teacher-beta-rho-095 (scripts/continue-rust-g6190.py, once at a committed generation after the g9966 revision) adopts training_revision_g10336 (block g10336_revision): the adaptive teacher beta's norm averages keep .95 of their last value per iteration (was .9), over the g9966 step eta .05. teacher_phase.adaptive_beta keeps the reviewed controller (adaptive-teacher-beta/1.0.0) and the saved controller state carries over. adaptive_teacher_beta.advance takes rho (default .9, from .9 to below 1); teacher_term.TeacherTerm takes beta_rho and reports it in adaptive_beta.rho; teacher_phase passes training_revision_g10336.teacher_beta_rho(config); league's teacher log line shows beta_rho. config.py validates the block after the g9966 revision; lab_shadow_config peels it innermost and adopts it once (training_revision_g10336.project). No CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }
