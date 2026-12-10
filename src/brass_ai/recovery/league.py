@@ -1205,7 +1205,8 @@ def _train(root,run_path,config,*,iterations=1,device='cpu',initial=None,mono=No
                             f' fixed_beta={tt.get("fixed_beta")} target={qualification["target"]}')
                     if 'adaptive_beta' in tt:
                         beta = tt['adaptive_beta']
-                        teacher_line += (f' beta_next={beta["beta_next"]:.6g} actor_norm={beta["actor_norm_mean"]}'
+                        teacher_line += ((f' beta_eta={beta["eta"]:g}' if 'eta' in beta else '')
+                                         + f' beta_next={beta["beta_next"]:.6g} actor_norm={beta["actor_norm_mean"]}'
                                          f' teacher_raw_norm={beta["raw_teacher_norm_mean"]} ema_share={beta["ema_share"]}')
                     if 'beta_remeasurement' in tt:
                         measurement = tt['beta_remeasurement']

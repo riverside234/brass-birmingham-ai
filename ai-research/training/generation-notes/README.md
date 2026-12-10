@@ -12,6 +12,7 @@ each note. For plans that cover several generations, see the [training index](..
 
 | Generation | Note |
 | --- | --- |
+| g9966 | [The adaptive teacher beta steps .05 per iteration](g8000-g9999/G9966_TEACHER_BETA_ETA.md) |
 | g9680 | [The PL rating keeps 80 checkpoints and plays 192 games per slot](g8000-g9999/G9680_PL_CHECKPOINTS_80.md) |
 | g9403 | [PPO entropy weight .0005 and soft head weight 4.5](g8000-g9999/G9403_ENTROPY_AND_SOFT_WEIGHT.md) |
 | g9385 | [Root-distinct leaf waves in the CPU teacher](g8000-g9999/G9385_TEACHER_WAVES.md) |
