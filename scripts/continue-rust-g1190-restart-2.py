@@ -350,6 +350,12 @@ then kept:
                32 games, the 64 added go to history opponents, 12 per slot (was 8).
   PL fit       the latest 61,440 rated games (was 40,960).
 
+--teacher-beta-eta-005 (at a committed generation, after the g9680 revision) adopts the g9966
+revision (ai-research/training/generation-notes/g8000-g9999/G9966_TEACHER_BETA_ETA.md); set once,
+then kept:
+  Teacher beta the adaptive teacher beta moves .05 of the way to its desired value per iteration
+               (was .1); rho .9, the share target and the saved controller state are kept.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB,
 never below the 8 GiB training floor; the optional device rows fit themselves under the cap.
 """

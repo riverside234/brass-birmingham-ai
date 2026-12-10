@@ -365,8 +365,10 @@ class TeacherPhase:
             weight = copy.deepcopy(weight)
             before = weight[ADAPTIVE]['beta']
             weight['beta'] = warmup; weight[ADAPTIVE]['beta'] = warmup
+        # g9966: the adaptive teacher beta's step .05 (the reviewed controller's .1 before).
+        from .training_revision_g9966 import teacher_beta_eta
         self.term = TeacherTerm(model, self.options, rows, seed=self.config['seed'], generation=self.generation, state=weight,
-                                revision=settings, soft=self.soft)
+                                revision=settings, soft=self.soft, beta_eta=teacher_beta_eta(self.config))
         if warmup is not None:
             require(self.term.beta_used == warmup, 'The restart teacher beta warm-up did not take effect')
             self.metrics['restart_beta_warmup'] = dict(generation=self.generation, beta=warmup, controller_beta=before)

@@ -924,6 +924,15 @@ def validate_config(config):
                 'The g9680 revision follows the g9403 revision on the g6670 PL window with the g1290-baseline rating '
                 'of 32 setups and 8 opponents enabled')
         fields.add(G9680_REVISION)
+    from .training_revision_g9966 import KEY as G9966_REVISION,validate as validate_g9966
+    if G9966_REVISION in config:
+        # g9966: the adaptive teacher beta's step .1 -> .05 (teacher_phase.adaptive_beta keeps the reviewed controller).
+        validate_g9966(config[G9966_REVISION])
+        from .adaptive_teacher_beta import KEY as ADAPTIVE_BETA,settings as adaptive_settings
+        phase=config.get('teacher_phase') or {}
+        require(G9680_REVISION in config and phase.get('mode')=='on' and phase.get(ADAPTIVE_BETA)==adaptive_settings(),
+                'The g9966 revision follows the g9680 revision with the teacher on under the adaptive teacher beta')
+        fields.add(G9966_REVISION)
     if 'context_evaluation' in config:
         from .context_evaluation_config import validate as validate_context_evaluation
         fields.add('context_evaluation');validate_context_evaluation(config['context_evaluation'],config)

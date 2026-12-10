@@ -92,6 +92,12 @@ up to 80. Nothing retires until 80 are kept; the window fills one rating slot at
 games (48 setups, was 128): the g1290 baseline keeps its 32 games and the 64 added go to history opponents, 12 per
 slot (was 8). The PL fit reads the latest 61,440 rated games (was 40,960). Kept afterwards without the flag.
 
+--teacher-beta-eta-005 (once, at the committed generation given by --expected-generation; the user's request at g9966)
+adopts the g9966 revision (ai-research/training/generation-notes/g8000-g9999/G9966_TEACHER_BETA_ETA.md): the adaptive
+teacher beta moves .05 of the way to its desired value per iteration (was .1), so its iteration-to-iteration changes
+are about a third smaller. rho .9, the share target and the saved controller state are kept. Kept afterwards without
+the flag.
+
 --gpu-memory-cap-gib N (any call; default no cap) caps the trainer's reserved GPU memory at N GiB for that call,
 never below the 8 GiB training floor. Pass it on every call that should be capped.
 """
@@ -286,6 +292,9 @@ def main():
                         help='Adopt the g9680 revision (the PL rating keeps the latest 80 rated checkpoints, was 64; '
                              '192 main games and 12 history opponents per slot, was 128 and 8; PL fit over the latest '
                              '61,440 games, was 40,960) at this committed generation (once, then kept)')
+    parser.add_argument('--teacher-beta-eta-005', action='store_true',
+                        help='Adopt the g9966 revision (the adaptive teacher beta step eta .05, was .1) at this '
+                             'committed generation (once, then kept)')
     parser.add_argument('--gpu-memory-cap-gib', type=float,
                         help="Cap the trainer's reserved GPU memory at this many GiB for this call (default: no cap; "
                              'never below the 8 GiB training floor)')
@@ -385,6 +394,7 @@ def main():
         *(['--readmit-top3-entropy-00064'] if args.readmit_top3_entropy_00064 else []),
         *(['--entropy-0005'] if args.entropy_0005 else []),
         *(['--pl-80-checkpoints-192-games'] if args.pl_80_checkpoints_192_games else []),
+        *(['--teacher-beta-eta-005'] if args.teacher_beta_eta_005 else []),
         *(['--gpu-memory-cap-gib', f'{args.gpu_memory_cap_gib:g}'] if args.gpu_memory_cap_gib is not None else []),
     ], cwd=ROOT)
 
