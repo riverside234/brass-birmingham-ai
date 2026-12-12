@@ -1,0 +1,56 @@
+{
+  "format": "migration-test-nn/1.0.0",
+  "created_utc": "2026-12-12T01:24:54.330268+00:00",
+  "source_run": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked",
+  "committed_generation": 11002,
+  "state_sha256": "da6ea3daf2b2e565bba1e2feb6b2597f97475abd65e0d90887fd46ad2e5e3d3a",
+  "recorded_checkpoint": {
+    "path": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked/population/weights-14f8d284a594fa959c061915e1b95324cc3eaae4bc4e67d70c9d9c2bae9ba3c3-aux-c37eb9a1cf1b803d.pt",
+    "sha256": "5b619ab4482d16ffb3565f92a171705ee168742e76c6ed6f657cd377e60d9827",
+    "model_id": "14f8d284a594fa959c061915e1b95324cc3eaae4bc4e67d70c9d9c2bae9ba3c3",
+    "generation": 9910,
+    "auxiliary_heads": {
+      "contract": "saved-companion-heads/1.0.0",
+      "identity": "c37eb9a1cf1b803d4de3421ede27f5857161ea4d9003f52b5350dabc402df1ea",
+      "generation": 9910,
+      "model_id": "14f8d284a594fa959c061915e1b95324cc3eaae4bc4e67d70c9d9c2bae9ba3c3",
+      "head_sha256": "d74a0a54e356da425e8f2f9672b20725eb763ef590eb17f18faaba0ff08a6f58"
+    },
+    "weights_only": true
+  },
+  "checkpoint": {
+    "path": "checkpoint.pt",
+    "bytes": 70235207,
+    "sha256": "5b619ab4482d16ffb3565f92a171705ee168742e76c6ed6f657cd377e60d9827"
+  },
+  "parts": [
+    {
+      "path": "checkpoint.pt.part0001",
+      "bytes": 50331648,
+      "sha256": "07262f1b8c01c587e69d9afbe99bbe0b72aa09534f4d393947a4ebe61096f71a"
+    },
+    {
+      "path": "checkpoint.pt.part0002",
+      "bytes": 19903559,
+      "sha256": "7edd804868acb4ba4247918a7370b10e2b09a41a447d8150fc170a57d2eb18fc"
+    }
+  ],
+  "metadata": [
+    {
+      "path": "state.json",
+      "bytes": 22664671,
+      "sha256": "da6ea3daf2b2e565bba1e2feb6b2597f97475abd65e0d90887fd46ad2e5e3d3a"
+    },
+    {
+      "path": "config.json",
+      "bytes": 84444,
+      "sha256": "76998c7fe89d0229ccdc197d996a3a48f463124fffe3dd3af3fbf51307226c8b"
+    },
+    {
+      "path": "source.json",
+      "bytes": 171,
+      "sha256": "ad3074d16e87d8aa1ec455b65cb4163fb574718b0e7855acc8f67020aa848313"
+    }
+  ],
+  "config_scope": "Source run at snapshot time; checkpoint.model_config and reward are authoritative for an older best/anchor. Not a resume bundle."
+}
