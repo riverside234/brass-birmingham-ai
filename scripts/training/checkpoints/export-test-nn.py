@@ -30,6 +30,14 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def normalize_selection(value):
+    if value in ('latest', 'best', 'both', 'IL') or RATED_GENERATION.fullmatch(value):
+        return value
+    if match := re.fullmatch(r'g([0-9]{1,6})', value):
+        return f'generation-{int(match[1]):06d}'
+    raise ValueError('choose latest, best, both, IL, gNNNN or generation-NNNNNN')
+
+
 def below(root, name):
     root = Path(root).resolve()
     path = Path(name)
@@ -87,14 +95,21 @@ def find_run(root, name=None, *, choice='latest'):
         return below(root, name or DEFAULT_IL_RUN)
     if name:
         return below(root, name)
+    rated = RATED_GENERATION.fullmatch(choice) is not None
     preferred = below(root, DEFAULT_RUN)
-    if (preferred / 'state.json').is_file():
+    if not rated and (preferred / 'state.json').is_file():
         return preferred
     candidates = []
     for path in sorted((root / 'artifacts/step5').glob('*/state.json')):
         state = read(below(root, path))
-        if state.get('history') or state.get('last'):
+        if rated:
+            matches = state.get('ratings', {}).get('agents', {}).get(choice, {}).get('kind') == 'model'
+        else:
+            matches = state.get('history') or state.get('last')
+        if matches:
             candidates.append(path.parent)
+    if rated:
+        require(candidates, f'No run records {choice} as a committed rated checkpoint. Check --run.')
     require(len(candidates) == 1,
             'Cannot choose a unique run; pass --run. Candidates: ' +
             ', '.join(str(p.relative_to(root)) for p in candidates))
@@ -102,6 +117,7 @@ def find_run(root, name=None, *, choice='latest'):
 
 
 def selections(state, choice):
+    choice = normalize_selection(choice)
     labels = ('latest', 'best') if choice == 'both' else (choice,)
     result = {}
     for label in labels:
@@ -316,6 +332,7 @@ def calibrate_bundle(root, bundle, options, label, part_bytes):
 def export(root, run=None, choice='latest', *, part_bytes=48 * CHUNK, calibration=None):
     root = Path(root).resolve()
     require(0 < part_bytes <= 48 * CHUNK, 'Part size must be 1 byte to 48 MiB')
+    choice = normalize_selection(choice)
     run = find_run(root, run, choice=choice)
     snapshot = 'upgrade.json' if choice == 'IL' and (run / 'upgrade.json').is_file() else 'state.json'
     raw_state = below(root, run / snapshot).read_bytes()
@@ -350,6 +367,7 @@ def export(root, run=None, choice='latest', *, part_bytes=48 * CHUNK, calibratio
 
 
 def materialize(root, label, *, restore=True):
+    label = normalize_selection(label)
     output = below(Path(root).resolve(), 'test_nn')
     pointer = read(below(output, label + '.json'))
     require(pointer.get('format') == POINTER and pointer.get('selection') == label,
@@ -378,18 +396,17 @@ def materialize(root, label, *, restore=True):
 
 
 def selection_argument(value):
-    if value in ('latest', 'best', 'both', 'IL') or RATED_GENERATION.fullmatch(value):
-        return value
-    if match := re.fullmatch(r'g([0-9]{1,6})', value):
-        return f'generation-{int(match[1]):06d}'
-    raise argparse.ArgumentTypeError('choose latest, best, both, IL, gNNNN or generation-NNNNNN')
+    try:
+        return normalize_selection(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
-    parser.add_argument('--run', help='Project-relative run; defaults to the v11.2 self-play run, '
-                                    'or the v11.2 IL run for --select IL')
+    parser.add_argument('--run', help='Project-relative run. Rated selections look for a unique run with the checkpoint. '
+                                    'Other selections default to the v11.2 self-play run or the v11.2 IL run.')
     parser.add_argument('--select', type=selection_argument, default='latest',
                         metavar='{latest,best,both,IL,gNNNN,generation-NNNNNN}',
                         help='Select a committed checkpoint. Use gNNNN or generation-NNNNNN for a rated checkpoint. '
