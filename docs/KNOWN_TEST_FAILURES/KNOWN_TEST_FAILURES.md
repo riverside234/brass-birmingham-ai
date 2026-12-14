@@ -360,3 +360,11 @@ Found while testing the 1.4.64 local search speed work. Each test fails the same
 | `test_local.AdmissionTests.test_unaccepted_model_and_fabricated_calibration_fail_startup` | same | same |
 
 The same cancel, shutdown, EOF, delivery-reserve, short-remainder and idle-health checks pass on the beta-g1290 package with both the HEAD and the 1.4.64 workers (`tmp/local-perf/protocol_check.py`, scratch, not a test).
+
+## Damaged value shard error type on unmodified HEAD (found 2026-12-13, still in the tree)
+
+Found while testing the g12002 teacher turn overlap; it fails the same way with HEAD's `search_value_rows.py` (HEAD 1f2a0742).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_b045.B045.test_root_oracle_and_reward_bound_heldout_buffer` | `gzip.BadGzipFile: Not a gzipped file (b'ba')` where the test expects `ValueError` | Since g6120 a damaged shard is caught by gzip's own check (an `OSError`), as `test_ppo_speed_g6120.ValueRows` expects; the older assertion was not updated |

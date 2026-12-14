@@ -73,8 +73,20 @@ def evaluation_evidence(report):
     return out
 
 
+def _without_retired(value):
+    """g12002: a summary keeps how many receipts the teacher buffer had retired, not the receipts. They were 3.6 of
+    the 3.9 MB of each summary at g12002 (7,453 receipts), so the history that compact_history reads, re-compacts and
+    rewrites at every cleanup had grown to about 500 MB. compact_history re-compacts the summaries it keeps, so the
+    ones written before this change lose theirs at the next cleanup. No reader of the history uses the buffer."""
+    buffer=value.get('buffer')
+    if not isinstance(buffer,dict) or not isinstance(buffer.get('retired'),list):return value
+    kept={k:v for k,v in buffer.items() if k!='retired'}
+    return dict(value,buffer=dict(kept,retired_count=len(buffer['retired'])))
+
+
 def _teacher_summary(value):
     if not isinstance(value,dict):return value
+    value=_without_retired(value)
     collection=value.get('collection')
     if not isinstance(collection,dict) or 'collection_metrics' not in collection:return value
     if collection.get('vp') is not None:

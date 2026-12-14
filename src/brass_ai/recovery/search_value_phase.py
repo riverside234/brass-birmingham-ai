@@ -65,6 +65,10 @@ class SearchValuePhase:
         timings, labels = {}, []
         reused_roots = 0; maps = 0; extra_counts = defaultdict(int)
         self.report.update(rows=counts,value_admission_per_table_seconds=timings)
+        # g12002: this iteration's tables only. The report lives as long as the trainer process, so the dict kept every
+        # table since the process started (54,000 at g12001: 20.6 of the report's 31.3 MB, deep-copied every iteration).
+        # teacher_vp reads each report's own tables, and only for reports without collection.vp.
+        self.report.pop('vp_payments_per_table', None)
         for job in jobs:
             table_began = time.monotonic()
             result = by_id[job['expected']['job_id']]

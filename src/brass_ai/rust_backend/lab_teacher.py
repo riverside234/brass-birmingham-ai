@@ -1,4 +1,5 @@
 """Opt-in B04 native teacher collection; returns no ordinary replay records."""
+import collections
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, nullcontext
 import copy
@@ -198,12 +199,31 @@ class Worker:
     def collect(self, expected, core_source, *, calibration=False, verifier=None, turn_probe=False, defer_logits=False):
         rows = []; values = []; hello = False; started = last = time.monotonic()
         meta = None; self.failure = None; verified_turns = 0; stream_turns = False
+        # g12002: streamed turns submitted to the verifier and not yet finished, in arrival order.
+        pending = collections.deque(); overlap = getattr(verifier, 'submit', None) is not None
+
+        def finish_turns(block):
+            # The head turn first, so turns publish in arrival order. Not blocking, a turn finishes once its
+            # rows are back from the helpers; blocking (before the table's last event), every turn does.
+            # As before, checking time counts toward neither watchdog.
+            nonlocal started, last, verified_turns
+            while pending and (block or verifier.ready(pending[0][1])):
+                turn, ticket = pending[0]
+                began = time.monotonic()
+                verifier.finish(ticket)
+                pending.popleft()
+                spent = time.monotonic()-began
+                started += spent; last += spent
+                verified_turns += 1
+                rows.extend(turn['rows'])
+                if turn.get('value_row') is not None: values.append(turn['value_row'])
         try:
             while True:
                 require(not self.cancel.is_set(),'Teacher table cancelled; discard unpublished labels')
                 counted = getattr(self, 'counted', False)
                 require(time.monotonic()-started < (COUNT_TABLE_SECONDS if counted else 420 if getattr(self, 'job', {}).get('h2h') else 180),'Teacher table watchdog; incomplete table discarded')
                 require(time.monotonic()-last < (COUNT_TURN_SECONDS if counted else 30),'Stuck native search watchdog; no labels admitted')
+                if pending: finish_turns(False)
                 try:event = self.events.get(timeout=.05)
                 except queue.Empty:continue
                 if isinstance(event,BaseException):
@@ -213,6 +233,7 @@ class Worker:
                 received = stamp[0] if stamp else last
                 raw = {'raw': stamp[1]} if len(stamp) > 1 and stamp[1] is not None else {}
                 kind = meta['event']
+                if pending and kind != 'turn': finish_turns(True)
                 if kind == 'hello':
                     require(not hello and not payload and meta['contract'] == CONTRACT and meta['job'] == expected
                         and meta['core']['source_sha256'] == core_source and meta['method'] == 'search_v1'
@@ -230,8 +251,15 @@ class Worker:
                     # also labels its short searches: all 64 turns.
                     revision = getattr(self, 'job', {}).get('teacher_revision')
                     require(not calibration and verifier is not None and
-                            len(rows)+len(meta['rows']) <= (128 if revision else 32),
+                            len(rows)+sum(len(m['rows']) for m, _ in pending)+len(meta['rows']) <= (128 if revision else 32),
                             'Unexpected/unverified/excess teacher turn')
+                    if stream_turns and overlap:
+                        # g12002: the native search does not wait for a streamed turn, so neither does the lane:
+                        # the helpers prepare its rows while the table keeps searching (finish_turns above).
+                        pending.append((meta, verifier.submit(meta,received,**raw)))
+                        ready = time.monotonic()
+                        started += ready-last; last = ready
+                        continue
                     if stream_turns:
                         verifier.verify(meta,received,**raw)
                     elif counted:
@@ -294,6 +322,9 @@ class Worker:
         except BaseException as error:
             self.failure = dict(error=str(error),type=type(error).__name__,last_frame=meta,
                                 verified_turns=verified_turns,elapsed_seconds=time.monotonic()-started)
+            for _, ticket in pending:
+                try:verifier.discard(ticket)
+                except BaseException:pass
             raise
         finally:
             try:self.close()

@@ -156,7 +156,7 @@ class RowSession:
         self.key = uuid.uuid4().hex
         self.unavailable = False
         self.lock = threading.Lock()
-        self.metrics = dict(turns=0, rows=0, worker_seconds=0., wait_seconds=0., fallback=False)
+        self.metrics = dict(turns=0, rows=0, worker_seconds=0., wait_seconds=0., turn_seconds=0., fallback=False)
         lineage = [dict(generation=e['generation'], model_id=e['model_id']) for e in history]
         try:
             self.configured = [executor.submit(_configure, self.key, lineage, sorted(sources))
@@ -178,16 +178,20 @@ class RowSession:
             except FutureTimeout:
                 continue
 
-    def prepare(self, identity, expected, rows, *, raw=None):
-        """Accepted LabelRows over the caller's own frozen rows and rejection counts; None if helpers died.
+    def _unusable(self, error):
+        """A dead or shut-down pool sends the caller to in-process preparation; any other error is the turn's own."""
+        if isinstance(error, RuntimeError) and not isinstance(error, BrokenProcessPool) and \
+                'after shutdown' not in str(error):
+            raise error
+        self._broken()
 
-        g7258 ``raw``: the turn's metadata frame exactly as the caller parsed it into ``rows``; the helper parses
-        those bytes itself instead of the trainer encoding the rows again. Each accepted row comes back with its
-        label-shard line (canonical_inputs.attach_row), so publication does not encode it on the trainer.
+    def submit(self, identity, expected, rows, *, raw=None):
+        """g12002: hand a turn to its table's helper and return at once; collect() takes its rows back.
+
+        A lane submits each streamed turn as it arrives and keeps reading, so a table's turns are prepared while it
+        searches instead of one after another behind it. Each helper is one process and takes its turns in order.
+        None if the helpers are gone: the caller then prepares the turn in process (identical rows).
         """
-        from brass_ai.learning.features import Encoded
-        from brass_ai.recovery.canonical_inputs import attach_row
-        from brass_ai.recovery.teacher_labels import LabelRow
         if self.unavailable:
             return None
         index = route(identity, len(self.pool.executors))
@@ -199,13 +203,39 @@ class RowSession:
             else:
                 payload = json.dumps(list(rows), separators=(',', ':'))
                 future = self.pool.executors[index].submit(_prepare, self.key, dict(expected), payload)
-            arrays, rejected, spent = self._wait(future)
         except (BrokenProcessPool, RuntimeError) as error:
-            if isinstance(error, RuntimeError) and not isinstance(error, BrokenProcessPool) and \
-                    'after shutdown' not in str(error):
-                raise
-            self._broken()
+            self._unusable(error)
             return None
+        return dict(future=future, rows=rows, began=began, blocked=time.perf_counter() - began)
+
+    @staticmethod
+    def ready(ticket):
+        return ticket is None or ticket['future'].done()
+
+    @staticmethod
+    def discard(ticket):
+        """A failed or cancelled table's turns that no helper has started yet are dropped."""
+        if ticket is not None:
+            ticket['future'].cancel()
+
+    def collect(self, ticket):
+        """Accepted LabelRows over the caller's own frozen rows and rejection counts; None if helpers died.
+
+        g7258: each accepted row comes back with its label-shard line (canonical_inputs.attach_row), so publication
+        does not encode it on the trainer.
+        """
+        from brass_ai.learning.features import Encoded
+        from brass_ai.recovery.canonical_inputs import attach_row
+        from brass_ai.recovery.teacher_labels import LabelRow
+        if ticket is None:
+            return None
+        began = time.perf_counter()
+        try:
+            arrays, rejected, spent = self._wait(ticket['future'])
+        except (BrokenProcessPool, RuntimeError) as error:
+            self._unusable(error)
+            return None
+        rows = ticket['rows']
         accepted = []
         for position, state, actions, mapping, ids, version, line in arrays:
             for array in (state, actions, mapping):
@@ -213,15 +243,27 @@ class RowSession:
             if line is not None:
                 attach_row(rows[position], line)
             accepted.append(LabelRow(rows[position], Encoded(state, actions, mapping, tuple(ids), version)))
+        ended = time.perf_counter()
         with self.lock:
             self.metrics['turns'] += 1
             self.metrics['rows'] += len(rows)
             self.metrics['worker_seconds'] += spent
-            self.metrics['wait_seconds'] += time.perf_counter() - began
+            self.metrics['wait_seconds'] += ticket['blocked'] + ended - began
+            self.metrics['turn_seconds'] += ended - ticket['began']
         return accepted, rejected
+
+    def prepare(self, identity, expected, rows, *, raw=None):
+        """One turn submitted and collected at once (acknowledged turns, and callers without a lane).
+
+        g7258 ``raw``: the turn's metadata frame exactly as the caller parsed it into ``rows``; the helper parses
+        those bytes itself instead of the trainer encoding the rows again.
+        """
+        return self.collect(self.submit(identity, expected, rows, raw=raw))
 
     def report(self):
         with self.lock:
             return dict(self.metrics, workers=len(self.pool.executors),
                         scope='Schema validation and feature encoding of labelled teacher turns in helper processes; '
-                              'wait_seconds is the trainer-side wall time including the handoff')
+                              'wait_seconds is the time a lane was blocked on them (g12002: streamed turns are '
+                              'submitted on arrival and collected later); turn_seconds runs from each submission to '
+                              'its rows back (the former wait_seconds)')

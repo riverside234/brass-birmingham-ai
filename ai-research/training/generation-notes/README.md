@@ -3,10 +3,18 @@
 Find continuation commands, changes, and run reviews by the generation named in
 each note. For plans that cover several generations, see the [training index](../README.md).
 
+- [g12000 to g13999](#g12000-to-g13999)
 - [g8000 to g9999](#g8000-to-g9999)
 - [g6000 to g7999](#g6000-to-g7999)
 - [g3000 to g5999](#g3000-to-g5999)
 - [g0000 to g2999](#g0000-to-g2999)
+
+## g12000 to g13999
+
+| Generation | Note |
+| --- | --- |
+| g12002 | [The pool refresh and the cleanup stop growing with the run](g12000-g13999/G12002_BOUNDED_HISTORY.md) |
+| g12002 | [The teacher's turn checks overlap its search](g12000-g13999/G12002_TEACHER_TURN_OVERLAP.md) |
 
 ## g8000 to g9999
 

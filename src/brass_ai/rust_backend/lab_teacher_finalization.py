@@ -180,7 +180,18 @@ class TurnVerifier:
         finally:self.lock.release()
 
     def verify(self, meta, received, *, raw=None):
-        """``raw``: the metadata frame ``meta`` was parsed from (g7258), handed to the row helpers as it is."""
+        """``raw``: the metadata frame ``meta`` was parsed from (g7258), handed to the row helpers as it is.
+
+        One turn checked and published at once: the acknowledged paths, where the next search waits for it.
+        """
+        return self.finish(self.submit(meta, received, raw=raw))
+
+    def submit(self, meta, received, *, raw=None):
+        """g12002: a turn's own checks, and its labelled rows handed to the row helpers; finish() completes it.
+
+        A streamed lane submits each turn as it arrives and finishes its turns in arrival order, so the helpers
+        prepare a table's rows while it searches. Everything that admits or publishes stays in finish().
+        """
         identity = meta['job']['job_id']; job = self.jobs[identity]
         require(meta['job'] == job['expected'] and meta['timing'] == TIMING,
                 'Stale turn/job/timing identity')
@@ -211,15 +222,49 @@ class TurnVerifier:
         def check():
             require(not self.cancel.is_set(), 'Turn verification cancelled')
         check()
+        # Sparsely timed, as before: the clock is read only for the turns finish() will sample (the first of each
+        # profile and every 64th). Turns finish in submission order, so the first submitted is the first finished.
+        if not hasattr(self, 'sampling'):self.sampling = {}
+        seen = self.sampling.setdefault(identity, set())
+        timed = profile not in seen or meta['index'] % 64 == 0
+        seen.add(profile)
+        frozen = [_freeze(row) for row in meta['rows']]
+        ticket = dict(meta=meta, received=received, identity=identity, job=job, profile=profile, fast=fast,
+                      revised=revised, frozen=frozen, began=time.monotonic() if timed else None, prepared=None)
+        if meta['rows'] and not self.diagnostic:
+            require(all(not row.get('diagnostic',False) for row in frozen), 'Calibration probes cannot enter the teacher buffer')
+            # Helper processes prepare identical rows; if they died, this collection continues in process.
+            rows = getattr(self, 'rows', None)
+            if rows is not None:ticket['prepared'] = rows.submit(identity, job['expected'], frozen, raw=raw)
+        return ticket
+
+    def ready(self, ticket):
+        """Whether finish() would find this turn's rows prepared (in-process turns are always ready)."""
+        rows = getattr(self, 'rows', None)
+        return ticket['prepared'] is None or rows is None or rows.ready(ticket['prepared'])
+
+    def discard(self, ticket):
+        rows = getattr(self, 'rows', None)
+        if rows is not None and ticket['prepared'] is not None:rows.discard(ticket['prepared'])
+
+    def finish(self, ticket):
+        """The turn's order, admission and publication, exactly as one verify() call checked them."""
+        meta, received, identity, job = ticket['meta'], ticket['received'], ticket['identity'], ticket['job']
+        profile, fast, revised = ticket['profile'], ticket['fast'], ticket['revised']
+        def check():
+            require(not self.cancel.is_set(), 'Turn verification cancelled')
+        check()
         record = self.cache.setdefault(identity, dict(raw=[], accepted=[], rejected=Counter(), timings=[], last=0,
                                                       sampled_profiles=set(), deferred=[], values=[]))
         require(meta['index'] == record['last'] + 1 and len(meta['rows']) <= 2,
                 'Duplicate/out-of-order/excess teacher turn')
         sampled = profile not in record['sampled_profiles'] or meta['index'] % 64 == 0
-        began = time.monotonic() if sampled else None
+        # g12002: from the turn's submission, so a sampled timing includes its time queued behind earlier turns.
+        began = ticket['began']
+        if sampled and began is None:began = time.monotonic()
         # A single detached immutable owner, shared by the admitted LabelRows.
         # deepcopy(FrozenDict) is identity; cold/mutable callers retain copies.
-        frozen = [_freeze(row) for row in meta['rows']]
+        frozen = ticket['frozen']
         if not meta['rows']:
             # Fast/value-only turns never wait for the shared policy model.
             accepted, rejected = [], {}
@@ -233,11 +278,10 @@ class TurnVerifier:
                 accepted,rejected=admit_rows(frozen,model=self.model,expected=job['expected'],
                     history=self.history,admitted_sources={job['expected']['source_fingerprint']})
         else:
-            require(all(not row.get('diagnostic',False) for row in frozen), 'Calibration probes cannot enter the teacher buffer')
             self._check_model()
-            # Helper processes prepare identical rows; if they died, this collection continues in process.
+            # The helper's rows, or None when it was never reached or has died: then prepared here, identically.
             rows = getattr(self, 'rows', None)
-            prepared_rows = rows.prepare(identity, job['expected'], frozen, raw=raw) if rows is not None else None
+            prepared_rows = rows.collect(ticket['prepared']) if rows is not None and ticket['prepared'] is not None else None
             if prepared_rows is not None:
                 accepted,rejected = prepared_rows
             else:

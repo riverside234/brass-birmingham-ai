@@ -227,9 +227,13 @@ class FailureLogs(unittest.TestCase):
             method='search_v1',v205_enabled=False,turn_handoff=STREAM_TURNS),b''))
         worker.events.put((dict(event='turn',rows=[]),b''))
         worker.events.put((dict(event='finished',job=expected),b''))
-        verifier=Mock();verifier.verify.side_effect=ValueError('bad turn')
+        # g12002: a streamed turn is submitted on arrival and finished in order; its refusal still ends the table
+        # before the finished frame is read.
+        verifier=Mock();verifier.finish.side_effect=ValueError('bad turn')
+        verifier.verify.side_effect=AssertionError('a streamed turn is not verified at once')
         with self.assertRaisesRegex(ValueError,'bad turn'):
             worker.collect(expected,'core',verifier=verifier)
+        verifier.submit.assert_called_once();verifier.discard.assert_called_once()
         worker.send.assert_not_called()
         worker.close.assert_called_once()
         self.assertEqual(worker.events.qsize(),1)

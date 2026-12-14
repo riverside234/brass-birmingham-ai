@@ -3,6 +3,7 @@ import copy
 import gzip
 import hashlib
 import json
+import re
 from pathlib import Path
 from functools import lru_cache
 
@@ -15,6 +16,14 @@ from brass_ai.step5.league import write_json
 from .admitted_inputs import FrozenDict, FrozenList, _freeze
 
 CONTRACT = 'search-value-buffer/1.0.0'
+# g12002: how many generations a retired shard's receipt stays listed in the committed buffer. Every teacher table
+# publishes one shard, which retires 16 (train) or 8 (held-out) generations later, 54 a generation; the list kept all
+# of them (about 209,000 receipts at g12002, ~26 MB pickled in every checkpoint's training payload, ~10 s of each
+# weights-only load of a checkpoint or of a pool member, rated opponent or population file made from one). The shards
+# stay on disk; the directory check reads an older shard's generation from its name. 24 is above every window (train 16,
+# held-out 20) and above the held-out ages search_head_refresh reads back from this list (under HELDOUT_ITERATIONS, 20).
+RETIRED_GENERATIONS = 24
+SHARD_NAME = re.compile(r'(\d{6,})-(?:train|heldout)(?:-[0-9a-f]{64})?\.json\.gz')
 
 
 @lru_cache(maxsize=1)
@@ -142,13 +151,20 @@ class ValueBuffer:
         self.cache = {}
         require(len({r['file'] for r in self.receipts}) == len(self.receipts), 'Duplicate value shard receipt')
         known = {r['file'] for r in self.receipts+self.retired}
+        # g12002: a shard older than every listed receipt retired before the list's horizon (RETIRED_GENERATIONS).
+        # An unfinished publication is never older than a committed receipt, so it is still refused.
+        listed = [r['generation'] for r in self.receipts+self.retired]
+        floor = min(listed) if listed else None
+        def retired_before(name):
+            match = SHARD_NAME.fullmatch(name)
+            return floor is not None and match is not None and int(match.group(1)) < floor
         require(all(isinstance(name,str) and Path(name).name==name and name.endswith('.json.gz') for name in pending_files),
             'Invalid pending value shard names')
         staged=set(pending_files);partials={Path(name).with_suffix('.partial').name for name in staged}
         self.recovered_partials=[]
         if self.directory.exists():
             files=list(self.directory.iterdir());allowed=known|staged|(partials if pending_directory is not None else set())
-            require(all(p.is_file() and not p.is_symlink() and p.name in allowed for p in files),
+            require(all(p.is_file() and not p.is_symlink() and (p.name in allowed or retired_before(p.name)) for p in files),
                 'Unknown/uncommitted value files; recover the interrupted publication before resume')
             for p in files:
                 if p.name in partials and pending_directory is not None:
@@ -223,6 +239,9 @@ class ValueBuffer:
         """Retire the shards outside their split's window at `generation`; returns how many left the buffer."""
         keep = [r for r in self.receipts if r['reward_id'] == self.reward_id and
                 0 <= generation-r['generation'] < self.windows[r['split']]]
+        # g12002: only recently retired receipts stay listed (before the membership test below, which was 54 x the
+        # whole list each generation).
+        self.retired = [r for r in self.retired if generation - r['generation'] <= RETIRED_GENERATIONS]
         for r in self.receipts:
             if r not in keep:
                 if r not in self.retired: self.retired.append(r)

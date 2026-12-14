@@ -14,6 +14,12 @@ from .teacher_labels import LabelRow, validate_improved_policy
 
 CONTRACT = 'teacher-label-buffer/1.0.0'
 OWNER = dict(contract=CONTRACT, purpose='policy-only search-v1 labels')
+# g12002: how many generations a retired receipt stays listed in the committed buffer. A receipt leaves the window at
+# most `iterations` + lag generations after its own, and only the commit of that iteration reads it (committed()
+# releases its rows). The list kept every receipt since the last restart: 7,715 at g12002, about 3.7 MB of JSON in
+# state.json three times (teacher_phase and both recent_training reports), in every report (so 128 times in the
+# retention history) and in every checkpoint. Nothing else reads it. The shards themselves stay on disk.
+RETIRED_GENERATIONS = 24
 
 
 def shard_content(rows):
@@ -150,6 +156,8 @@ class TeacherBuffer:
                 and 0 <= generation - r['generation'] < self.iterations + self.lag(r)
                 and self._matches_scale(r, generation)]
         removed = [r for r in self.pending if r not in keep]
+        # g12002: only recently retired receipts stay listed; this iteration's always do, for committed().
+        self.retired = [r for r in self.retired if generation - r['generation'] <= RETIRED_GENERATIONS]
         for r in removed:
             if r not in self.retired: self.retired.append(r)
         self.pending = keep

@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "f807c125ccd8bc43b92dae420fb0506df6608d7d25e9388b8fb8486da2e0ab16",
+  "execution_implementation": "4607cd02dc34ad1bbaec54b6cc79137d647cd59e9f2036261f841649008499af",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -162,7 +162,7 @@
     },
     "src/brass_ai/recovery/search_value_phase.py": {
       "before": "9bd6cff9d5a34fa41f997eea6005d0c2d4ba31ca53c0479d15cc74474f5380d2",
-      "after": "123e96fe17ffbb1cf89539c636c047c015bc06b0f6e1a4a6324f8972e375ba17"
+      "after": "54caf7dbebf1e2f66fc052efd89488ea950d46d3f19d5fe7cf5a235e9f773c3e"
     },
     "src/brass_ai/recovery/search_value_retention.py": {
       "before": null,
@@ -170,7 +170,7 @@
     },
     "src/brass_ai/recovery/search_value_rows.py": {
       "before": "f2b3fe9c9465f6103b9d6509dfa30a50e6ff255f8c18a76cd03fa11c03a5c3ce",
-      "after": "60bade783b1b2274aa6b0f04b2232b856924af5d9655d99c1db7c34780387f2a"
+      "after": "105ed6efe88cbfda01b0c2c5cac406ca6d8350618cdede1d874cb6fd5d5903a6"
     },
     "src/brass_ai/recovery/search_value_schedule.py": {
       "before": null,
@@ -298,7 +298,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher.py": {
       "before": "2fa41cbf32b1bdfb21e4f92c7a755119ea011e38a01727dd099352f7cb0a93fb",
-      "after": "e3689b368880af64882c3ec8ab6c732d66947a2f8846b9deef4cd118810d5713"
+      "after": "9516654d8c32c95c0da09f8f975184fbc7771d4b5153fd6d458454f7a51c3ae4"
     },
     "src/brass_ai/rust_backend/lab_teacher_activation.py": {
       "before": null,
@@ -306,7 +306,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher_finalization.py": {
       "before": "1719b9dc55148b22bc4cab0e4ce2630f0e4ffd0003f776ed1d0de72b50a6d5a8",
-      "after": "2b19882dad7ca7ff8181e5a612ab6e55a43aa709f8f731efc47b0525e5a96bb4"
+      "after": "1554ffce9adfbd83c8821ae882e8cf4810cb8c784413a407c18e41d35555bc0a"
     },
     "src/brass_ai/rust_backend/lab_teacher_overlay.py": {
       "before": "44914835c17e109063a5b181a3293e78195f04ecd3d8e1e014dcface60de804e",
@@ -482,7 +482,7 @@
     },
     "src/brass_ai/recovery/history.py": {
       "before": "45417634aee97fa6a5759a50e773163ca0a36967a76ab80d830ec3b1011714c2",
-      "after": "6656d47243e381fc4e00b10412229aa5da8d2edc015e30681b576467bf87775a"
+      "after": "3f57e180a7d2ae08f67cf3f2ebf4e5c3d58a119c678cc055161b2208afa4d6a7"
     },
     "src/brass_ai/recovery/rating_ingress.py": {
       "before": "8d57a76f5b63adfd7850af5ba688c046a8fffc892f341fc273c0fb5eada43458",
@@ -542,7 +542,7 @@
     },
     "src/brass_ai/recovery/teacher_buffer.py": {
       "before": "5268e0099a3432fab6597d8dd23e2dccc77d2d7d2e46a1bc7bcbeb2d5704a7d0",
-      "after": "c48d5709f76e76eb45695429d6723994b9e51f788bf6feacb6843550d5a3d14e"
+      "after": "037a63049d2c1f5b286e6c7a30115fa5c9467a28f305cafabb7d0d248998c625"
     },
     "src/brass_ai/recovery/opening_objective.py": {
       "before": "546bdc056740e125ce592adf2448efc51d0c72d313b2ae14fffb94c0edb6c059",
@@ -966,7 +966,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher_rows.py": {
       "before": "a756194b97acbbc84478f798f9a6ff2bd91ba46107272041d24492eee725c712",
-      "after": "faac199af79b54118a727641bc3a6ef7831b45a26ff08b17f10d19923d67f13f"
+      "after": "8e9693681891d551c89124bb25533e9e0995037cc57ff889712d97c2dfa86a13"
     },
     "src/brass_ai/recovery/training_revision_g7272.py": {
       "before": null,
@@ -1083,6 +1083,18 @@
     "tests/Recovery/test_g10336_revision.py": {
       "before": null,
       "after": "01954e8fdecee5c383dc51168684d135e55e3e15cdd8caea307d102c612f0226"
+    },
+    "tests/Recovery/test_bounded_history_g12002.py": {
+      "before": null,
+      "after": "d70fb3008a63fb7859da0bb414447c8806f2edacd02606ca682b805340b2e015"
+    },
+    "tests/RustBackendLab/test_teacher_turn_overlap_g12002.py": {
+      "before": null,
+      "after": "cfdc6708a2e1cf34b5db8149bbc220bebf2112ce439ff800d92b75388624438e"
+    },
+    "tests/RustBackendLab/test_shadow_verification.py": {
+      "before": "cb300d64e369ca9ea7ee70ad91aa4105a3da81d34b510efa5d4ba8c7ab8448ae",
+      "after": "08d34f014d45c687cbaf46e2030a152b5ced2e3e492717533b75981b5e2c34a0"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1648,6 +1660,16 @@
       "implementation": "fd25389be5cf6c9ef9ffad89a9801017c84f13556a0119cff1a8bdeddbe31682",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "a27e5aad9bc7ddd97eafe45dc505abaedd6051ea0e76a2e3778316abdb4d4ddc"
+    },
+    {
+      "implementation": "f807c125ccd8bc43b92dae420fb0506df6608d7d25e9388b8fb8486da2e0ab16",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "83e906aeaeaa80ece9f187116aefbc66cc2672ac1f02882f959258778aa8484a"
+    },
+    {
+      "implementation": "96f396a2a0c700c43de0fc9837e07106ded7c62b383ad94c62453b547ceeb65d",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "e41260876e4485c47dd755e3e62239c020280672980278bf8989e2154a4ab2c2"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2225,6 +2247,14 @@
   },
   "g10336_revision": {
     "scope": "--teacher-beta-rho-095 (scripts/continue-rust-g6190.py, once at a committed generation after the g9966 revision) adopts training_revision_g10336 (block g10336_revision): the adaptive teacher beta's norm averages keep .95 of their last value per iteration (was .9), over the g9966 step eta .05. teacher_phase.adaptive_beta keeps the reviewed controller (adaptive-teacher-beta/1.0.0) and the saved controller state carries over. adaptive_teacher_beta.advance takes rho (default .9, from .9 to below 1); teacher_term.TeacherTerm takes beta_rho and reports it in adaptive_beta.rho; teacher_phase passes training_revision_g10336.teacher_beta_rho(config); league's teacher log line shows beta_rho. config.py validates the block after the g9966 revision; lab_shadow_config peels it innermost and adopts it once (training_revision_g10336.project). No CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g12002_bounded_history": {
+    "scope": "Code-only, no recipe or config change; trainer Python only (ai-research/training/generation-notes/g12000-g13999/G12002_BOUNDED_HISTORY.md). The committed buffers keep retired shard receipts for RETIRED_GENERATIONS (24) generations instead of for good: TeacherBuffer.window and ValueBuffer.retire trim the list before appending the receipts retiring now, so committed() still releases their rows. 24 is above both value windows (train 16, held-out 20) and the held-out ages search_head_refresh reads back. The value buffer's resume check accepts a shard whose name has a generation below every listed receipt (retired before the horizon); unfinished publications and unknown names are still refused. search_value.vp_payments_per_table holds the current iteration's tables (it kept every table since the trainer process started). History summaries keep teacher_phase.buffer.retired_count instead of the receipts; compact_history re-compacts kept summaries at the next cleanup. Shards stay on disk; the windows, labels, rows, replay and native code are unchanged. A buffer saved before the change resumes and is trimmed at its first retirement.",
+    "qualified_implementation_unchanged": true
+  },
+  "g12002_teacher_turn_overlap": {
+    "scope": "Code-only, no recipe or config change; trainer Python only, no CPU teacher rebuild (ai-research/training/generation-notes/g12000-g13999/G12002_TEACHER_TURN_OVERLAP.md). A streamed (fixed-count CPU) table's lane submits each labelled turn to the row helpers on arrival (TurnVerifier.submit -> RowSession.submit) and keeps reading; it finishes the head turn once its rows are back and every remaining turn, in order, before the table's next non-turn event, so a refused turn still ends the table before its result. TurnVerifier.finish runs the former verify() admission and publication unchanged (order check, in-process fallback, model binding, check_turn, cache record); verify() is finish(submit()) for the acknowledged paths. Sampled timings still read the clock only for sampled turns (now from submission). row_preparation.wait_seconds is the lane's blocked time; turn_seconds the former submit-to-rows wait. Same checks in the same order, so labels are unchanged.",
     "qualified_implementation_unchanged": true
   }
 }
