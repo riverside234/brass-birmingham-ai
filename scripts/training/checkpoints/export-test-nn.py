@@ -329,28 +329,36 @@ def calibrate_bundle(root, bundle, options, label, part_bytes):
     return module.prepare(root, bundle, options, label, part_bytes=part_bytes)
 
 
+def capture_selection(root, run, choice):
+    run = find_run(root, run, choice=choice)
+    name = 'upgrade.json' if choice == 'IL' and (run / 'upgrade.json').is_file() else 'state.json'
+    snapshot = below(root, run / name)
+    raw_state = snapshot.read_bytes()
+    state = json.loads(raw_state.decode('utf-8-sig'))
+    selected = selections(state, choice)
+    for value in selected.values():
+        value['source'] = checkpoint_path(root, run, value['entry'])
+    return snapshot, raw_state, state, selected
+
+
 def export(root, run=None, choice='latest', *, part_bytes=48 * CHUNK, calibration=None):
     root = Path(root).resolve()
     require(0 < part_bytes <= 48 * CHUNK, 'Part size must be 1 byte to 48 MiB')
     choice = normalize_selection(choice)
-    run = find_run(root, run, choice=choice)
-    snapshot = 'upgrade.json' if choice == 'IL' and (run / 'upgrade.json').is_file() else 'state.json'
-    raw_state = below(root, run / snapshot).read_bytes()
-    state = json.loads(raw_state.decode('utf-8-sig'))
-    selected = selections(state, choice)
+    snapshot, raw_state, state, selected = capture_selection(root, run, choice)
+    run = snapshot.parent
     config = provenance = None
     if choice == 'IL':
         # Base IL has no utility head. Preserve its original checkpoint bytes.
         calibration = None
-        config = dict(architecture=state['architecture']) if snapshot == 'upgrade.json' else state['signature']
-        provenance = dict(source_state_path=(run / snapshot).relative_to(root).as_posix(),
+        config = dict(architecture=state['architecture']) if snapshot.name == 'upgrade.json' else state['signature']
+        provenance = dict(source_state_path=snapshot.relative_to(root).as_posix(),
                           config_scope='IL architecture/upgrade or training signature from source_state_path; '
                                        'checkpoint.model_config is authoritative. Not a resume bundle.')
-    sources = {label: checkpoint_path(root, run, value['entry']) for label, value in selected.items()}
     output = below(root, 'test_nn')
     output.mkdir(exist_ok=True)
     bundles = {label: make_bundle(root, output, run, raw_state, state, value['entry'],
-                                 sources[label], part_bytes, config=config, provenance=provenance)
+                                 value['source'], part_bytes, config=config, provenance=provenance)
                for label, value in selected.items()}
     if calibration is not None:
         completed = {}
@@ -414,6 +422,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--restore', action='store_true', help='After Git pull: verify and reconstruct checkpoint.pt')
     mode.add_argument('--verify', action='store_true', help='Verify exported bytes without creating checkpoints')
+    mode.add_argument('--check-source', action='store_true',
+                      help='Check the selected committed source file and SHA-256 without exporting')
     parser.add_argument('--part-mib', type=int, default=48, choices=range(1, 49), metavar='1..48')
     parser.add_argument('--no-utility-validation', '--no-calibrate', action='store_true',
                         help='Byte-copy only; does not issue a new utility readiness receipt')
@@ -428,10 +438,18 @@ def main():
     args = parser.parse_args()
     try:
         if args.restore or args.verify:
-            require(not args.run, '--run is only used when exporting on the lab')
+            require(not args.run, '--run is only used when checking or exporting the lab source')
             for label in (('latest', 'best') if args.select == 'both' else (args.select,)):
                 path = materialize(args.root, label, restore=args.restore)
                 print(f'{label}: {path}' if args.restore else f'{label}: verified')
+        elif args.check_source:
+            _, _, _, selected = capture_selection(args.root.resolve(), args.run, args.select)
+            for label, value in selected.items():
+                path = value['source']
+                actual = receipt(path)
+                require(actual['bytes'] > 0 and actual['sha256'] == value['entry']['sha256'].lower(),
+                        f'{label}: source checkpoint hash differs from committed state: {path}')
+                print(f"{label}: {path} ({actual['bytes']} bytes, SHA-256 {actual['sha256']})")
         else:
             calibration = None if args.no_utility_validation else dict(
                 games=args.validation_games, rows_per_game=args.validation_rows_per_game, seed=args.validation_seed,

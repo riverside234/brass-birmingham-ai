@@ -11,7 +11,7 @@ verification and `--no-utility-validation` byte-copy exports use only the standa
 From the repository root, export the latest committed model:
 
 ```bash
-python scripts/export-test-nn.py
+python scripts/training/checkpoints/export-test-nn.py
 ```
 
 The default run is `artifacts/step5/joint7-v11-2-grouped-lr-critic`. If it is
@@ -21,9 +21,9 @@ multiple candidates require `--run`.
 To choose another run or selection:
 
 ```bash
-python scripts/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select latest
-python scripts/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select best
-python scripts/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select both
+python scripts/training/checkpoints/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select latest
+python scripts/training/checkpoints/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select best
+python scripts/training/checkpoints/export-test-nn.py --run artifacts/step5/joint7-v11-2-grouped-lr-critic --select both
 ```
 
 `latest` means the checkpoint referenced by the captured committed state, never
@@ -32,10 +32,25 @@ otherwise the accepted `champion`, otherwise the qualified policy anchor. The
 manifest records this choice; an anchor is not a claim of globally best strength.
 If no such selection exists, `best` fails rather than substituting latest.
 
+To export a specific rated checkpoint, use `gNNNN` or `generation-NNNNNN`.
+The exporter reads the checkpoint receipt from the run's active PL rating
+registry. `--check-source` verifies the source file against its recorded SHA-256
+without creating an export or starting utility validation.
+
+```bash
+run=artifacts/step5/joint7-v11-2-g6190-soft8-unmasked
+python scripts/training/checkpoints/export-test-nn.py --run "$run" --select g11170 --check-source
+python scripts/training/checkpoints/export-test-nn.py --run "$run" --select g11170 --no-utility-validation
+```
+
+Omit `--no-utility-validation` to run the regular utility validation during
+export. The lab must still have the checkpoint file referenced by the rating
+registry. The exported training reports provide metadata for inspection.
+
 To export the IL model:
 
 ```bash
-python scripts/export-test-nn.py --select IL
+python scripts/training/checkpoints/export-test-nn.py --select IL
 ```
 
 `IL` defaults to `artifacts/step5/features4-v11-2-batch7-il`; use `--run` to
@@ -45,7 +60,7 @@ The original metadata snapshot is preserved as the bundle's `state.json`, with
 its original path recorded in `manifest.json` as `source_state_path`.
 IL exports copy the original checkpoint bytes and skip utility validation because
 IL has no utility head. They write a separate `IL.json` selection pointer.
-After pulling locally, use `python scripts/export-test-nn.py --restore --select IL`
+After pulling locally, use `python scripts/training/checkpoints/export-test-nn.py --restore --select IL`
 (or `--verify --select IL` to verify without reconstructing the checkpoint).
 
 The script first preserves a byte-for-byte source bundle, verifies its SHA-256
@@ -103,8 +118,8 @@ used by training. Run in the existing lab training environment; the configured
 rules host must already be prepared. Options include:
 
 ```bash
-python scripts/export-test-nn.py --select best --validation-games 4
-python scripts/export-test-nn.py --select best --validation-device cuda:0
+python scripts/training/checkpoints/export-test-nn.py --select best --validation-games 4
+python scripts/training/checkpoints/export-test-nn.py --select best --validation-device cuda:0
 ```
 
 `--validation-host` selects an already prepared host; `--validation-seed`,
@@ -122,7 +137,7 @@ the export. The active run and original checkpoints are never modified.
 For a raw copy **without** a readiness claim, explicitly select:
 
 ```bash
-python scripts/export-test-nn.py --select best --no-utility-validation
+python scripts/training/checkpoints/export-test-nn.py --select best --no-utility-validation
 ```
 
 Training can continue during export. An atomic committed-state snapshot and the
@@ -144,13 +159,13 @@ Git ignore/attribute rules onto the lab before exporting.
 
 ```bash
 git pull
-python scripts/export-test-nn.py --restore --select latest
+python scripts/training/checkpoints/export-test-nn.py --restore --select latest
 ```
 
 For an export containing both selections:
 
 ```bash
-python scripts/export-test-nn.py --restore --select both
+python scripts/training/checkpoints/export-test-nn.py --restore --select both
 ```
 
 The command verifies every part and metadata receipt, reconstructs the exported
@@ -162,7 +177,7 @@ same checkpoint/state, they share one bundle.
 Verify an export without reconstructing model files:
 
 ```bash
-python scripts/export-test-nn.py --verify --select latest
+python scripts/training/checkpoints/export-test-nn.py --verify --select latest
 ```
 
 Restoration never reruns validation or needs the lab host/PyTorch; the saved receipt is

@@ -163,6 +163,36 @@ class CheckpointExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unique run'):
             exporter.find_run(self.root)
 
+    def test_rated_source_check_and_export_use_the_same_receipt(self):
+        self.run = 'artifacts/step5/joint7-v11-2-g6190-soft8-unmasked'
+        payload = b'rated weights and companion heads'
+        rated = self.checkpoint('population/weights-model-aux-test.pt', payload, 11170)
+        rated.update(weights_only=True, auxiliary_heads=dict(identity='test-heads'))
+        full = self.checkpoint('generation-11170.pt', b'full checkpoint with optimizer', 11170)
+        latest = self.checkpoint('generation-12002.pt', b'latest model', 12002)
+        label = 'generation-011170'
+        self.state.update(iteration=12002, history=[full, latest],
+                          ratings=dict(agents={label: dict(kind='model', checkpoint=rated)}))
+        self.write_state()
+        command = [sys.executable, str(ROOT / 'scripts/training/checkpoints/export-test-nn.py'),
+                   '--root', str(self.root), '--select', 'g11170', '--check-source']
+
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(rated['sha256'], result.stdout)
+        self.assertFalse((self.root / 'test_nn').exists())
+
+        self.put(rated['path'], b'changed checkpoint')
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('source checkpoint hash differs', result.stderr)
+        self.assertFalse((self.root / 'test_nn').exists())
+
+        self.put(rated['path'], payload)
+        bundle = self.export('g11170', run=self.run)[label]
+        self.assertEqual(exporter.verify_bundle(bundle)['recorded_checkpoint'], rated)
+        self.assertEqual(exporter.materialize(self.root, 'g11170').read_bytes(), payload)
+
     def il_upgrade(self):
         run = self.root / exporter.DEFAULT_IL_RUN
         source = self.put(exporter.DEFAULT_IL_RUN + '/candidate.pt', b'upgraded IL checkpoint')
