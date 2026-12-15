@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "65aa005f8851a919508b09d18dbb184be651a8424501f988f7855b3bb26d4eaf",
+  "execution_implementation": "84f826e746751addc36cd57a7edd4f09400022520573a1b88659b673ad9e94a9",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -334,7 +334,7 @@
     },
     "scripts/continue-rust-g1491.py": {
       "before": "2b83f47ca47823ae62134142fd0c39426f19c51ccf09ea0cae009b0d9362c6ea",
-      "after": "6dfe1b3148357de66dacad5670efaa8e30f13ebeadd637980624f8fd4270b2b1"
+      "after": "d338eef09633369c55d6f915749f30721938b1f6790b8f1f1ed5d132ab9c6c2c"
     },
     "scripts/prepare-rust-cpu-inference.py": {
       "before": "d3265802135796023e5d1e01635c3da09774c362406e6d24082eaab34d0736e6",
@@ -634,7 +634,7 @@
     },
     "src/brass_ai/recovery/training_revision_g3423.py": {
       "before": null,
-      "after": "722d421a3a4f2aa01ce7c564e49630bd9a8019e21be89d8b201ac6ef7947e831"
+      "after": "f20be1567fd14ee21d945e45e11b5ebc06e28ea6ff51581027a808bb7ea8e936"
     },
     "tests/Recovery/test_search_auxiliary_g3423.py": {
       "before": null,
@@ -742,7 +742,7 @@
     },
     "scripts/continue-rust-g4970.py": {
       "before": null,
-      "after": "dcaaf6b5a835ac467acfe42e6498da75057df65e3487442587ba28265b9923a3"
+      "after": "6c37a5b2d5ad4e16828095b3ee59f9b97f22f33f7b6e8d7bcd8c7d8bfbd9062e"
     },
     "scripts/reports/export-training-reports.py": {
       "before": "abd0c78e87cce84d01659b590d5664e8062418b4e790ff2a735263ac35abdcc6",
@@ -858,7 +858,7 @@
     },
     "scripts/continue-rust-g6190.py": {
       "before": null,
-      "after": "cbf905557ff864d5b8bc9fe932fa2f87a38b992b58cd375d146f0cb92bf2349c"
+      "after": "1da71b12e83623979da49b015cfd5ae5494e60b7c3cf73525550729e2931a779"
     },
     "src/brass_ai/recovery/restart_g6190.py": {
       "before": null,
@@ -1107,6 +1107,10 @@
     "tests/RustBackendLab/test_shared_pages_g12457.py": {
       "before": null,
       "after": "73c81c08a9ca406f8be4795a6ac8564293d77a3719e8d1907cdc465417f009e5"
+    },
+    "tests/Recovery/test_soft_weight_5.py": {
+      "before": null,
+      "after": "cc03bef0e3f962ec634f4adfe4891bceee159ad8a7e0fc60d6fd1faa605c8c6c"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1687,6 +1691,11 @@
       "implementation": "4607cd02dc34ad1bbaec54b6cc79137d647cd59e9f2036261f841649008499af",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "5a1f151bed0e11b64f64e22bc380845cbf4209cc1a8b93dac12a74f93e7a5b5d"
+    },
+    {
+      "implementation": "65aa005f8851a919508b09d18dbb184be651a8424501f988f7855b3bb26d4eaf",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "c39640bfa977444588813dbc5ed6c1346ccfb1ea1149c4ddcb93fb2c282fdb97"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2276,6 +2285,10 @@
   },
   "g12457_collection_pace": {
     "scope": "Code-only, no recipe or config change; trainer Python only, no CPU teacher rebuild (ai-research/training/generation-notes/g12000-g13999/G12457_COLLECTION_PACE.md). (1) A teacher table gives its CPU ticket back, and its lane's core when no table follows, as its native search reports finished (Worker.collect on_native_end), not after its remaining turn checks; a table that fails or never reports finished still releases once as its lane ends. (2) Ordinary games: a fresh publisher names its prepared rows' feature arrays by their pages in the lease it decoded (lab_shared.by_page) instead of pickling them; the trainer copies the lease once and rebuilds each row as sealed read-only views of that copy (Registry.attach, lab_transport.page_arrays with its structure check) before it releases the lease. The publisher's seal already ran the finiteness and selector checks, so the trainer does not repeat them (seal_encoded _checked=True). Rows not on a page travel as before. (3) The collection window runs at a 1 ms interpreter switch interval (collection_gc.SWITCH_INTERVAL) and restores the previous one. (4) Teacher tables go to the row helpers in turn by collection order (RowSession order; 54 tables: 14/14/13/13) instead of by a hash of the job id, and on Linux each helper's call and result pipes hold 1 MB (lab_teacher_rows.PIPE_BYTES; a refused size keeps 64 KB). (5) Teacher spool and pipe readers take every arrived byte in one read and cut the frames from memory (lab_teacher.Frames); the same bounds, end-of-output and stop checks. (6) Each table records its trainer-clock times (lane start, request, finished received and taken, ticket released and the release's own time, core released, lane end); finalization.table_times reduces them and names the last table. Rows, labels and admission checks are otherwise unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g12582_soft_weight_5": {
+    "scope": "Soft policy head weight 5 x beta added to the reviewed weights (training_revision_g3423.WEIGHTS and the --soft-policy-weight choices of scripts/continue-rust-g6190.py, continue-rust-g1491.py and continue-rust-g4970.py), for the user's request at g12582 (4 -> 5). The change itself is the soft block's own reviewed weight change (set_weight: weight_change {generation 12582, before 4}); head, Adam and warm-up carry over. No other change; no CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

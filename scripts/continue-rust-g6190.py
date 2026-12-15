@@ -252,7 +252,7 @@ def main():
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--share-target', type=float, help='Defaults to the current share target in this run')
     parser.add_argument('--workers', type=int, default=64)
-    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 4.5, 6., 8., 10., 12., 16.),
+    parser.add_argument('--soft-policy-weight', type=float, choices=(2., 3., 4., 4.5, 5., 6., 8., 10., 12., 16.),
                         help="The soft head's weight x beta from this committed generation; defaults to the weight in "
                              'force in this run (8 from the g6190 restart, 4 from the g7119 restart, 3 from the g8136 '
                              'restart, 4.5 from g9403)')
