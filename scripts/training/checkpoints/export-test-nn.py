@@ -2,6 +2,8 @@
 
 Checkpoint bytes travel as bounded Git-friendly parts. After pulling, --restore
 verifies the bundle and rebuilds checkpoint.pt, which stays ignored by Git.
+Settled buffer receipts (training.<name>.buffer.retired) are dropped from the
+exported copy and replaced by their count; see slim_bundle.
 """
 import argparse
 from datetime import datetime, timezone
@@ -14,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -21,6 +24,7 @@ DEFAULT_RUN = 'artifacts/step5/joint7-v11-2-grouped-lr-critic'
 DEFAULT_IL_RUN = 'artifacts/step5/features4-v11-2-batch7-il'
 FORMAT = 'migration-test-nn/1.0.0'
 POINTER = 'migration-test-nn-selection/1.0.0'
+SLIMMED = 'test-nn-retired-receipts-dropped/1.0.0'
 CHUNK = 1024 * 1024
 RATED_GENERATION = re.compile(r'generation-([0-9]{6,})')
 
@@ -202,6 +206,17 @@ def verify_bundle(bundle):
         require(receipt(path) == {k: item[k] for k in ('bytes', 'sha256')},
                 f'Metadata hash differs: {path}')
     require(digest((bundle / 'state.json').read_bytes()) == manifest['state_sha256'], 'State snapshot differs')
+    # A validated bundle's parent is the recorded checkpoint, or its slimmed copy.
+    parent = manifest['recorded_checkpoint']['sha256'].lower()
+    if 'slimmed' in manifest:
+        slim = manifest['slimmed']
+        require(slim.get('contract') == SLIMMED and slim['source_checkpoint_sha256'] == parent and
+                manifest['derived_checkpoint']['model_id'] == manifest['recorded_checkpoint'].get('model_id'),
+                'Slimmed checkpoint source differs')
+        parent = slim['checkpoint_sha256']
+        if 'calibration' not in manifest:
+            require(manifest['derived_checkpoint']['sha256'] == parent == manifest['checkpoint']['sha256'],
+                    'Slimmed checkpoint identity differs')
     if 'calibration' in manifest:
         proof = manifest['calibration']
         report = read(below(bundle, 'calibration.json'))
@@ -209,8 +224,8 @@ def verify_bundle(bundle):
                 report['calibration_receipt'].get('ready') is True,
                 'Calibrated bundle does not have a passed utility receipt')
         require(proof['request_id'] == report['request_id'] and
-                proof['source_checkpoint_sha256'] == report['source_checkpoint_sha256'] ==
-                manifest['recorded_checkpoint']['sha256'].lower(), 'Calibration parent/request differs')
+                proof['source_checkpoint_sha256'] == report['source_checkpoint_sha256'] == parent,
+                'Calibration parent/request differs')
         require(manifest['derived_checkpoint']['sha256'] == manifest['checkpoint']['sha256'] and
                 manifest['derived_checkpoint']['model_id'] == report['exported_model_id'],
                 'Calibrated checkpoint identity differs')
@@ -299,6 +314,82 @@ def make_bundle(root, output, run, raw_state, state, entry, source, part_bytes, 
             shutil.rmtree(stage)
 
 
+def mentions_retired(path):
+    """A torch checkpoint is a zip whose pickle names every dict key. Without the
+    key there is nothing to drop and the export stays a standard-library byte copy."""
+    if not zipfile.is_zipfile(path):
+        return False
+    with zipfile.ZipFile(path) as archive:
+        return any(b'retired' in archive.read(name) for name in archive.namelist() if name.endswith('data.pkl'))
+
+
+def drop_retired(training):
+    """Each training.<name>.buffer keeps live receipts, plus a retired list of every
+    receipt it ever settled: 162,956 search-value and 6,051 teacher receipts (55 of
+    93 MB) at g11170. Only a resume reads them, and a test bundle is not one."""
+    kept, dropped = dict(training), {}
+    for name, value in training.items():
+        buffer = value.get('buffer') if isinstance(value, dict) else None
+        if isinstance(buffer, dict) and isinstance(buffer.get('retired'), list) and buffer['retired']:
+            rest = {key: item for key, item in buffer.items() if key != 'retired'}
+            kept[name] = dict(value, buffer=dict(rest, retired_count=len(buffer['retired'])))
+            dropped[name] = len(buffer['retired'])
+    return kept, dropped
+
+
+def slim_bundle(root, output, run, raw_state, state, entry, source, part_bytes, *, config=None, origin=None):
+    """Export the recorded checkpoint without settled buffer receipts. Returns the
+    bundle and its derived entry, or None as the entry when there was nothing to drop.
+    Every other value (weights, model ID, optimizer, RNG, metadata) is kept and checked."""
+    try:
+        import torch
+    except ImportError as error:
+        raise ValueError('This checkpoint carries retired buffer receipts; dropping them needs PyTorch. '
+                         'Export from the lab training environment.') from error
+
+    def same(a, b):
+        if isinstance(a, torch.Tensor):
+            return isinstance(b, torch.Tensor) and a.dtype == b.dtype and a.shape == b.shape and torch.equal(a, b)
+        if isinstance(a, dict):
+            return isinstance(b, dict) and list(a) == list(b) and all(same(a[k], b[k]) for k in a)
+        if isinstance(a, (list, tuple)):
+            return type(a) is type(b) and len(a) == len(b) and all(map(same, a, b))
+        return type(a) is type(b) and (a == b or a != a and b != b)
+
+    stage = Path(tempfile.mkdtemp(prefix='.staging-slim-', dir=output))
+    try:
+        # Copy first, so a retention change cannot alter the file between hashing and loading.
+        copy, checksum = stage / 'recorded.pt', hashlib.sha256()
+        with source.open('rb') as reader, copy.open('xb') as writer:
+            while block := reader.read(CHUNK):
+                writer.write(block)
+                checksum.update(block)
+        require(checksum.hexdigest() == entry['sha256'].lower(),
+                'Checkpoint hash differs from captured committed state; nothing published. '
+                'Retry if training retention advanced during copying.')
+        raw = torch.load(copy, map_location='cpu', weights_only=True)
+        training, dropped = drop_retired(raw.get('training') or {})
+        if not dropped:
+            return make_bundle(root, output, run, raw_state, state, entry, copy, part_bytes, config=config), None
+        payload = dict(raw, training=training)
+        slim = stage / 'checkpoint.pt'
+        torch.save(payload, slim)
+        require(same(torch.load(slim, map_location='cpu', weights_only=True), payload),
+                'Slimmed checkpoint differs beyond the dropped receipts')
+        derived = dict(path='checkpoint.pt', generation=entry.get('generation'), model_id=entry.get('model_id'),
+                       sha256=receipt(slim)['sha256'], derived=True)
+        record = dict(contract=SLIMMED, source_checkpoint_sha256=entry['sha256'].lower(),
+                      source_bytes=receipt(copy)['bytes'], checkpoint_sha256=derived['sha256'],
+                      retired_receipts_dropped=dropped, **(origin or {}))
+        bundle = make_bundle(root, output, run, raw_state, state, derived, slim, part_bytes, config=config,
+                             provenance=dict(recorded_checkpoint=entry, derived_checkpoint=derived, slimmed=record))
+        return bundle, derived
+    finally:
+        require(stage.parent.resolve() == output.resolve() and stage.name.startswith('.staging-slim-')
+                and not stage.is_symlink(), 'Unsafe staging cleanup target')
+        shutil.rmtree(stage)
+
+
 def write_pointer(output, label, bundle, entry, reason):
     target = below(output, label + '.json')
     if target.exists():
@@ -357,9 +448,20 @@ def export(root, run=None, choice='latest', *, part_bytes=48 * CHUNK, calibratio
                                        'checkpoint.model_config is authoritative. Not a resume bundle.')
     output = below(root, 'test_nn')
     output.mkdir(exist_ok=True)
-    bundles = {label: make_bundle(root, output, run, raw_state, state, value['entry'],
-                                 value['source'], part_bytes, config=config, provenance=provenance)
-               for label, value in selected.items()}
+    bundles, made = {}, {}
+    for label, value in selected.items():
+        key = value['entry']['sha256'].lower()
+        if key not in made:
+            # IL keeps its original bytes; it has no training buffers.
+            if choice != 'IL' and mentions_retired(value['source']):
+                made[key] = slim_bundle(root, output, run, raw_state, state, value['entry'], value['source'],
+                                        part_bytes, config=config)
+            else:
+                made[key] = make_bundle(root, output, run, raw_state, state, value['entry'], value['source'],
+                                        part_bytes, config=config, provenance=provenance), None
+        bundles[label], derived = made[key]
+        if derived is not None:
+            selected[label] = dict(entry=derived, reason=value['reason'] + '; retired buffer receipts dropped')
     if calibration is not None:
         completed = {}
         for label, bundle in list(bundles.items()):

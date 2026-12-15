@@ -287,6 +287,9 @@ def prepare(root, source_bundle, values, label, *, part_bytes=48 * 1024 * 1024):
                                              weights_unchanged=True,
                                              source_checkpoint_sha256=source_hash,
                                              source_bundle=source_bundle.name, contract=CONTRACT))
+            if 'slimmed' in parent:
+                # The validated copy inherits the parent's dropped receipts.
+                metadata['slimmed'] = parent['slimmed']
             bundle = io.make_bundle(root, output, io.below(root, parent['source_run']),
                                     (source_bundle / 'state.json').read_bytes(),
                                     io.read(source_bundle / 'state.json'), derived, validated,

@@ -183,6 +183,77 @@ class RealCalibrationTests(unittest.TestCase):
                 reused, _ = calibration.prepare(root, bundle, opt, 'latest', part_bytes=1024 * 1024)
             self.assertEqual(reused, candidate)
 
+    def test_export_drops_retired_buffer_receipts_and_validation_keeps_them_out(self):
+        import torch
+        from brass_ai.learning.checkpoint import save_checkpoint, load_checkpoint
+        receipt = lambda i: dict(file=f'{i:06d}-train.json.gz', generation=i, rows=160)
+        training = dict(preserved='original metadata',
+                        search_value=dict(stage='paused', buffer=dict(contract='search-value-buffer/1.0.0',
+                                          receipts=[receipt(9)], retired=[receipt(i) for i in range(5)])),
+                        teacher_phase=dict(buffer=dict(contract='teacher-label-buffer/1.0.0',
+                                           receipts=[receipt(8)], retired=[receipt(i) for i in range(3)])),
+                        exploration=dict(buffer=dict(retired=[])))
+        with tempfile.TemporaryDirectory(prefix='nn-slim-', dir=ROOT / 'artifacts') as temporary:
+            root = Path(temporary).resolve()
+            run = root / exporter.DEFAULT_RUN
+            run.mkdir(parents=True)
+            source = run / 'generation-0012.pt'
+            identity = save_checkpoint(source, self.model, optimizer=torch.optim.Adam(self.model.parameters()),
+                                       step=12, training=training)
+            original = exporter.receipt(source)
+            entry = dict(path=source.relative_to(root).as_posix(), generation=12,
+                         model_id=identity, sha256=original['sha256'])
+            (run / 'state.json').write_bytes(exporter.encode(dict(iteration=12, history=[entry],
+                                                                  signature=dict(config=dict(host='unused')))))
+            bundle = exporter.export(root)['latest']
+            manifest = exporter.verify_bundle(bundle)
+            self.assertEqual(manifest['recorded_checkpoint'], entry)
+            self.assertEqual(manifest['slimmed']['retired_receipts_dropped'], dict(search_value=5, teacher_phase=3))
+            self.assertEqual(manifest['slimmed']['source_checkpoint_sha256'], original['sha256'])
+            pointer = exporter.read(root / 'test_nn/latest.json')
+            self.assertEqual(pointer['checkpoint_sha256'], manifest['checkpoint']['sha256'])
+            self.assertNotEqual(pointer['checkpoint_sha256'], original['sha256'])
+            self.assertIn('retired buffer receipts dropped', pointer['selection_reason'])
+            self.assertEqual(exporter.export(root)['latest'], bundle)  # deterministic: reused, not duplicated
+            self.assertEqual(exporter.receipt(source), original)
+            _, raw = load_checkpoint(exporter.materialize(root, 'latest'))
+            _, parent_raw = load_checkpoint(source)
+            self.assertEqual(raw['model_id'], identity)
+            self.assertEqual(raw['training']['search_value'], dict(stage='paused', buffer=dict(
+                contract='search-value-buffer/1.0.0', receipts=[receipt(9)], retired_count=5)))
+            self.assertEqual(raw['training']['teacher_phase']['buffer']['retired_count'], 3)
+            self.assertEqual(raw['training']['exploration'], training['exploration'])  # nothing to drop
+            self.assertEqual(raw['training']['preserved'], 'original metadata')
+            self.assertEqual(raw['optimizer'], parent_raw['optimizer'])
+            self.assertTrue(all(torch.equal(v, raw['state_dict'][k]) for k, v in parent_raw['state_dict'].items()))
+
+            for name in ('src/brass_ai/recovery/utility.py', 'src/brass_ai/recovery/updates.py',
+                         'src/brass_ai/learning/model.py', 'src/brass_ai/learning/utility_model.py',
+                         'src/brass_ai/recovery/execution.py', 'src/brass_ai/learning/features.py'):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            games = [dict(game_id=f'validation-{i}', setup_group=f'setup-{i}', complete=True,
+                          path=f'validation-games/{i}.jsonl.gz') for i in range(2)]
+
+            def collect_fixture(root, stage, *args):
+                for game in games:
+                    (stage / game['path']).parent.mkdir(exist_ok=True)
+                    (stage / game['path']).write_bytes(b'authored fixture')
+                return self.validation.data, games, dict(authored_fixture=True)
+
+            with patch.object(calibration, 'collect_data', side_effect=collect_fixture):
+                candidate, derived = calibration.prepare(root, bundle, calibration.options(dict(games=2)), 'latest',
+                                                         part_bytes=1024 * 1024)
+            validated = exporter.verify_bundle(candidate)
+            self.assertEqual(validated['slimmed'], manifest['slimmed'])
+            self.assertEqual(validated['calibration']['source_checkpoint_sha256'], manifest['checkpoint']['sha256'])
+            exporter.write_pointer(root / 'test_nn', 'latest', candidate, derived, 'read-only validation')
+            _, raw = load_checkpoint(exporter.materialize(root, 'latest'))
+            self.assertIs(raw['training']['utility_calibration']['ready'], True)
+            self.assertEqual(raw['training']['search_value']['buffer']['retired_count'], 5)
+            self.assertNotIn('retired', raw['training']['teacher_phase']['buffer'])
+
     def test_failed_validation_keeps_original_pointer(self):
         # The orchestration must never publish an unqualified derivative.
         import test_export_test_nn

@@ -1,0 +1,74 @@
+{
+  "format": "migration-test-nn/1.0.0",
+  "created_utc": "2026-12-15T06:07:17.552669+00:00",
+  "source_run": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked",
+  "committed_generation": 12002,
+  "state_sha256": "10823fd6bfcffd20541314393e7d060ec345d5758c3d26b88f0ea99df195e384",
+  "recorded_checkpoint": {
+    "path": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked/population/weights-2a124aa4807a16caaaae5682c3039d55021bfc71bf0da9f4424c5a6ba3bb073b-aux-f666225ce167a3c5.pt",
+    "sha256": "582b19cb35d4f9a43fe80a8c4c3d1dbe2298dd237047ddcaebe9ae9a94ab15fa",
+    "model_id": "2a124aa4807a16caaaae5682c3039d55021bfc71bf0da9f4424c5a6ba3bb073b",
+    "generation": 11170,
+    "auxiliary_heads": {
+      "contract": "saved-companion-heads/1.0.0",
+      "identity": "f666225ce167a3c5fdf13c9371ef80dead3205c71f7b9af745592d0ac76fce98",
+      "generation": 11170,
+      "model_id": "2a124aa4807a16caaaae5682c3039d55021bfc71bf0da9f4424c5a6ba3bb073b",
+      "head_sha256": "d74a0a54e356da425e8f2f9672b20725eb763ef590eb17f18faaba0ff08a6f58"
+    },
+    "weights_only": true
+  },
+  "checkpoint": {
+    "path": "checkpoint.pt",
+    "bytes": 38194607,
+    "sha256": "517234e5c3315649fb40be0fe3d40062e4cf012805b2b0fab4bc17c8e569629e"
+  },
+  "parts": [
+    {
+      "path": "checkpoint.pt.part0001",
+      "bytes": 38194607,
+      "sha256": "517234e5c3315649fb40be0fe3d40062e4cf012805b2b0fab4bc17c8e569629e"
+    }
+  ],
+  "metadata": [
+    {
+      "path": "state.json",
+      "bytes": 26235838,
+      "sha256": "10823fd6bfcffd20541314393e7d060ec345d5758c3d26b88f0ea99df195e384"
+    },
+    {
+      "path": "config.json",
+      "bytes": 84444,
+      "sha256": "76998c7fe89d0229ccdc197d996a3a48f463124fffe3dd3af3fbf51307226c8b"
+    },
+    {
+      "path": "source.json",
+      "bytes": 3031,
+      "sha256": "3347799ce377d0f2d752e20b453bae311bb2666f5f91544cf0281ccd4294b39f"
+    }
+  ],
+  "config_scope": "Source run at snapshot time; checkpoint.model_config and reward are authoritative for an older best/anchor. Not a resume bundle.",
+  "derived_checkpoint": {
+    "path": "checkpoint.pt",
+    "generation": 11170,
+    "model_id": "2a124aa4807a16caaaae5682c3039d55021bfc71bf0da9f4424c5a6ba3bb073b",
+    "sha256": "517234e5c3315649fb40be0fe3d40062e4cf012805b2b0fab4bc17c8e569629e",
+    "derived": true
+  },
+  "slimmed": {
+    "contract": "test-nn-retired-receipts-dropped/1.0.0",
+    "source_checkpoint_sha256": "582b19cb35d4f9a43fe80a8c4c3d1dbe2298dd237047ddcaebe9ae9a94ab15fa",
+    "source_bytes": 93084423,
+    "checkpoint_sha256": "517234e5c3315649fb40be0fe3d40062e4cf012805b2b0fab4bc17c8e569629e",
+    "retired_receipts_dropped": {
+      "teacher_phase": 6051,
+      "search_value": 162956
+    },
+    "source_bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g11170-582b19cb35d4-10823fd6bfcf",
+    "source_export": {
+      "commit": "987f2c764f3f9ffc9e0898076512acef4b028863",
+      "tracked_changes": "",
+      "scope": "Exporter checkout; checkpoint source identity remains in state.signature"
+    }
+  }
+}

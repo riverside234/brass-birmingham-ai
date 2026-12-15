@@ -1,10 +1,10 @@
 {
   "format": "migration-test-nn-selection/1.0.0",
   "selection": "generation-011170",
-  "selection_reason": "committed rating checkpoint generation-011170",
-  "bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g11170-582b19cb35d4-10823fd6bfcf",
+  "selection_reason": "committed rating checkpoint generation-011170; retired buffer receipts dropped",
+  "bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g11170-517234e5c331-10823fd6bfcf",
   "generation": 11170,
   "model_id": "2a124aa4807a16caaaae5682c3039d55021bfc71bf0da9f4424c5a6ba3bb073b",
-  "checkpoint_sha256": "582b19cb35d4f9a43fe80a8c4c3d1dbe2298dd237047ddcaebe9ae9a94ab15fa",
-  "manifest_sha256": "8fe124d452a6ddf203f120cbb31b86cf9a2e702c7ee116a05f2df0db442bd6dd"
+  "checkpoint_sha256": "517234e5c3315649fb40be0fe3d40062e4cf012805b2b0fab4bc17c8e569629e",
+  "manifest_sha256": "2b835274c04ca8f6e45af5bf42f0b28293ab2349e5745b59a7c6da09f17ac7a0"
 }

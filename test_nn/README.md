@@ -3,8 +3,10 @@
 This folder transfers selected committed lab checkpoints to the local migration
 tests through ordinary Git. Exports perform read-only utility validation
 by default, using the lab's existing PyTorch environment and prepared rules host.
-The active training run and original checkpoints remain unchanged. Restoration,
-verification and `--no-utility-validation` byte-copy exports use only the standard library.
+The active training run and original checkpoints remain unchanged. Restoration and
+verification use only the standard library. A `--no-utility-validation` export is a
+byte copy unless the checkpoint carries retired buffer receipts; dropping those needs
+PyTorch (see below).
 
 ## On the lab
 
@@ -63,8 +65,8 @@ IL has no utility head. They write a separate `IL.json` selection pointer.
 After pulling locally, use `python scripts/training/checkpoints/export-test-nn.py --restore --select IL`
 (or `--verify --select IL` to verify without reconstructing the checkpoint).
 
-The script first preserves a byte-for-byte source bundle, verifies its SHA-256
-against the training receipt, and then exports a copy with a validation receipt.
+The script first copies the source checkpoint, verifies its SHA-256 against the
+training receipt, and then exports a copy with a validation receipt.
 Checkpoint parts are at most 48 MiB. Source metadata includes:
 
 - `state.json`: exact captured source state;
@@ -79,6 +81,26 @@ archive or an ONNX export. The validated copy preserves every weight, model ID,
 optimizer/RNG value and other training metadata. Only `training.utility_calibration`
 is replaced, so the file hash changes. Its manifest retains the exact original
 checkpoint entry and source-bundle link.
+
+## Retired buffer receipts
+
+Self-play checkpoints keep, under `training.<name>.buffer.retired`, a receipt for
+every label shard their buffers ever settled. Only a training resume reads them.
+At g11170 they were 162,956 search-value and 6,051 teacher receipts, 55 of the
+checkpoint's 93 MB. The export drops each such list and keeps its length as
+`retired_count`, as the trainer's own history summaries do. Live receipts, weights,
+model ID, optimizer, RNG and all other metadata are kept; the export reloads the
+copy and checks that nothing else changed. The checkpoint hash changes, so the
+bundle is named after the new hash, and its manifest records:
+
+- `recorded_checkpoint`: the training receipt, with the original hash;
+- `derived_checkpoint` and `slimmed`: the new hash, the original hash and size,
+  and how many receipts each buffer dropped.
+
+A checkpoint whose pickle has no `retired` key (IL, and runs before the teacher
+and search-value buffers) is still exported byte for byte, without PyTorch.
+Utility validation of a slimmed bundle keeps the receipts out and carries
+`slimmed` into the validated manifest.
 
 ## Read-only utility validation
 
