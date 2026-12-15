@@ -16,11 +16,22 @@ each chunk while copying it, the publisher no longer re-hashes each chunk it det
 decode no longer re-hashes every row against the lane's record seals: three SHA-256 passes
 over each game's export (about 33 MB at g6118). Sizes, page bindings and row counts are
 still checked.
+
+g12457: a fresh publisher returns its prepared rows to the trainer through a pipe. Each row's
+features were about 60 KB of arrays, 22 MB per game, which the trainer unpickled and then sealed
+again (a finiteness and selector pass over every row, then a copy): about 110 ms of the trainer's
+interpreter lock per game, so the trainer, not the lanes or publishers, set the ordinary pace
+(about 4 games per second at g12457). Those arrays are exact views of the game's feature pages,
+which are still in the parent's lease. The publisher now names each row's page (Page); the trainer
+copies the pages it needs from its own mapping once and seals read-only views of that copy without
+a second numerical pass (Registry.attach), then releases the lease. The publisher checked these
+exact bytes; the lease is parent-owned and was written once, before the publisher read it.
 """
 import json
 from multiprocessing import shared_memory
 import threading
 import time
+from typing import NamedTuple
 import uuid
 
 from brass_ai.learning.contracts import require
@@ -42,12 +53,48 @@ OFFER = 64 * 1024**2      # first pre-issued lease; then 1.25 x the largest expo
 _TIMING_KEYS = ('capacity_wait_seconds', 'mapping_setup_seconds')
 
 
+class Page(NamedTuple):
+    """g12457: a prepared row's features, left in its family's shared export: the part (0 parent, 1 child), the page's
+    byte offset in that part's lease and the row's choice ids (they fix the page's size)."""
+    part: int
+    offset: int
+    choice_ids: tuple
+
+
+def page_index(parts):
+    """Publisher side: id(state) -> (part, offset, decoded arrays) for each feature page of the decoded shared parts."""
+    index = {}
+    for number, part in enumerate(parts):
+        game = part.get('game') if isinstance(part, dict) else None
+        arrays, offsets = getattr(game, '_native_arrays', None), getattr(game, '_native_offsets', None)
+        if arrays is None or offsets is None:continue
+        for e, offset in zip(arrays, offsets, strict=True):index[id(e.state)] = (number, offset, e)
+    return index
+
+
+def by_page(prepared, index):
+    """Publisher side: each prepared row whose arrays are exactly one decoded page's views names that page instead of
+    carrying the arrays. A row with any other arrays keeps them (the trainer then seals it as before)."""
+    headers, rows, diagnostics, metrics = prepared
+    out = []
+    for row, target, identity, e in rows:
+        hit = index.get(id(e.state))
+        if hit is not None:
+            part, offset, source = hit
+            if (source.state is e.state and source.actions is e.actions and source.stable_to_relative is e.stable_to_relative
+                    and source.choice_ids == e.choice_ids):
+                e = Page(part, offset, e.choice_ids)
+        out.append((row, target, identity, e))
+    return headers, out, diagnostics, metrics
+
+
 class Registry:
     def __init__(self, cancel, *, budget=BUDGET):
         self.cancel, self.budget = cancel, budget
         self.condition = threading.Condition(); self.leases = {}; self.used = self.peak = 0
         self.waiting = 0; self.largest = 0
         self.offers = dict(issued=0, used=0, released=0, too_small=0)
+        self.pages = dict(families=0, rows=0, rows_with_arrays=0, bytes=0, seconds=0.)  # g12457: attach()
 
     def allocate(self, size):
         require(type(size) is int and 0 < size <= min(self.budget, LIMIT), 'Shared part exceeds bound')
@@ -155,13 +202,67 @@ class Registry:
         with self.condition:
             return 0 if self.waiting else lanes
 
+    def attach(self, handles, prepared):
+        """g12457: the rows a fresh publisher named by Page get read-only views of one copy of their pages, taken from
+        this registry's own mapping of the part's lease, sealed without a second numerical pass (the publisher checked
+        these exact bytes). Other rows pass unchanged. ``handles``: the family's (parent, child) part handles, still
+        leased: call before releasing them."""
+        from brass_ai.recovery.replay_binding import seal_encoded
+        from .lab_transport import page_arrays, page_bytes
+        began = time.perf_counter()
+        headers, rows, diagnostics, metrics = prepared
+        spans = {}
+        for *_, e in rows:
+            if type(e) is Page:
+                stop = e.offset + page_bytes(len(e.choice_ids))
+                low, high = spans.get(e.part, (e.offset, stop))
+                spans[e.part] = (min(low, e.offset), max(high, stop))
+        copies = {}
+        for part, (low, high) in spans.items():
+            require(type(part) is int and 0 <= part < len(handles), 'Shared page names no family part')
+            copies[part] = (low, memoryview(self._copy(handles[part], low, high)))
+        out = []; paged = 0
+        for row, target, identity, e in rows:
+            if type(e) is Page:
+                low, data = copies[e.part]; at = e.offset - low
+                e = seal_encoded(page_arrays(data[at:at + page_bytes(len(e.choice_ids))], e.choice_ids), _checked=True)
+                paged += 1
+            out.append((row, target, identity, e))
+        with self.condition:
+            self.pages['families'] += 1; self.pages['rows'] += paged; self.pages['rows_with_arrays'] += len(rows) - paged
+            self.pages['bytes'] += sum(len(data) for _, data in copies.values())
+            self.pages['seconds'] += time.perf_counter() - began
+        return headers, out, diagnostics, metrics
+
+    def _copy(self, handle, low, high):
+        """Bytes [low, high) of a live lease, one immutable copy through this registry's own mappings."""
+        require(type(handle) is dict and handle.get('format') == FORMAT, 'Shared page without its lease')
+        expected, owners = self._expected(handle)
+        require(type(low) is int and type(high) is int and 0 <= low < high <= expected['size'],
+                'Shared page outside its lease')
+        pieces = []; start = 0
+        try:
+            for chunk, owner in zip(expected['chunks'], owners, strict=True):
+                stop = start + chunk['size']
+                if stop > low and start < high:pieces.append(owner.buf[max(low, start)-start:min(high, stop)-start])
+                start = stop
+            # bytes.join copies a large result without holding the interpreter lock.
+            return b''.join(pieces)
+        finally:
+            for piece in pieces:piece.release()
+
     def close(self):
         for handle, _ in list(self.leases.values()):self.release(handle)
 
     def report(self):
         with self.condition:return dict(active_bytes=self.used, peak_bytes=self.peak,
                                          budget_bytes=self.budget, active_leases=len(self.leases),
-                                         preissued_leases=dict(self.offers), largest_part_bytes=self.largest)
+                                         preissued_leases=dict(self.offers), largest_part_bytes=self.largest,
+                                         pages=dict(self.pages, scope=PAGES_SCOPE))
+
+
+PAGES_SCOPE = ('g12457: prepared rows rebuilt in the trainer from the feature pages in its own leases (rows), and rows '
+               'that still crossed the result pipe with their arrays (rows_with_arrays); bytes copied and seconds spent')
 
 
 class Export:
@@ -255,10 +356,14 @@ def read(handle):
     require(0 < header_size <= 4*1024**2, 'Invalid shared header size')
     header = json.loads(bytes(take(header_size)))
     pages = [(p['meta'], take(p['size'])) for p in header['records']]
-    features = [take(size) for size in header['features']]
+    features = []; offsets = []
+    for size in header['features']:
+        offsets.append(consumed); features.append(take(size))
     require(consumed == handle['size'] and header['metadata']['branch_expected'] == handle['branch_expected'],
             'Shared part coverage changed')
-    return Export(header['metadata'], pages, features)
+    export = Export(header['metadata'], pages, features)
+    export.feature_offsets = offsets  # g12457: each feature page's byte offset in the parent's lease
+    return export
 
 
 def decode(part):
@@ -295,6 +400,7 @@ def decode(part):
     value['game'] = CheckedGame(game).bind(arrays)
     value['game'].actor_validated = value.pop('actor_validated')
     value['game']._native_arrays = arrays
+    value['game']._native_offsets = getattr(part, 'feature_offsets', None)  # g12457: where each page is in the lease
     # Not part of the replay: an attribute, reported in the publication timings.
     value['game'].decode_sharing = (dict(parsed=shared.parsed, reused=shared.reused, fallbacks=shared.fallbacks)
                                     if shared is not None else dict(disabled=True))

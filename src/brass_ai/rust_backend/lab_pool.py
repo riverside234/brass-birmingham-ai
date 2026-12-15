@@ -212,10 +212,14 @@ class Publisher:
         if preparation is not None:
             from brass_ai.recovery.ingress import _prepare_inner
             published()
+            pickled=getattr(self,'results_pickled',False)
+            # g12457: rows whose features are still in the family's shared export name their page there instead of
+            # crossing the result pipe; the trainer reads them from its own lease (lab_shared.Registry.attach).
+            pages=lab_shared.page_index((parent,child)) if pickled and replay_binding.enabled() else {}
             del value, parent, child
             # g7536: a writer process's result crosses a pickle to the learner, which detaches it (_prepare_inner).
-            return record, _prepare_inner(([record],*preparation),_published_game=live[0],
-                                          detach=not getattr(self,'results_pickled',False))
+            prepared=_prepare_inner(([record],*preparation),_published_game=live[0],detach=not pickled)
+            return record,(lab_shared.by_page(prepared,pages) if pages else prepared)
         return record
 
 
@@ -565,8 +569,11 @@ class NativePool:
                     prepared=None
                     try:
                         if preparation is not None and handles and route(job)[0]=='rust':
+                            # g12457: the leases outlive the durable-publication ack; the prepared rows' feature
+                            # pages are read from them (attach) before release.
                             record,prepared=self.call('publish',job,parent,child,validation=validations[job['index']],
-                                preparation=preparation,on_published=release)
+                                preparation=preparation,on_published=lambda:None)
+                            prepared=owner.shared.attach((parent,child),prepared)
                         else:
                             record=self.call('publish',job,parent,child,validation=validations[job['index']])
                     finally:release()

@@ -11,6 +11,15 @@ same process, so its validation cache stays warm as in a single process. The
 trainer keeps its own frozen rows and receives exactly the arrays prepare_rows
 computes in process; identity, legality, turn, logit and publication checks
 are unchanged and stay in the trainer.
+
+g12457: at g12457 the helpers, not the searches, set the teacher's pace (about
+10 turns a second each). Two things held them back. A hash of the job id gave
+some helpers far more tables than others, and the busiest set the end; tables
+now go to the helpers in turn, by their order in the collection (54 tables:
+14/14/13/13). And on Linux each helper's call and result pipes held 64 KB, so
+a turn of a few hundred KB took several writes and reads, and between them the
+helper waited for the trainer's queue threads to get the interpreter lock;
+those pipes are now 1 MB (PIPE_BYTES), room for a whole turn either way.
 """
 import atexit
 from collections import OrderedDict
@@ -19,6 +28,7 @@ from concurrent.futures.process import BrokenProcessPool
 import hashlib
 import json
 import multiprocessing
+import sys
 import threading
 import time
 import uuid
@@ -27,6 +37,9 @@ from brass_ai.learning.contracts import require
 
 WORKERS = 4
 SESSIONS = 8
+# g12457: a helper's call and result pipe size on Linux (64 KB by default). 1 MB is the most an unprivileged process
+# may set by default (/proc/sys/fs/pipe-max-size); a refused size leaves the pipe as it was.
+PIPE_BYTES = 1 << 20
 
 _encoder = None
 _sessions = OrderedDict()
@@ -92,6 +105,29 @@ def _prepare(key, expected, rows, raw=False):
     return arrays, rejected, time.perf_counter() - began
 
 
+def _widen(executor):
+    """g12457: the executor's call and result pipes at PIPE_BYTES; their sizes after, or None off Linux.
+
+    A pipe's size belongs to the pipe, so setting it on the trainer's end also covers the helper's end.
+    """
+    if not sys.platform.startswith('linux'):
+        return None
+    import fcntl
+    grow, size = getattr(fcntl, 'F_SETPIPE_SZ', 1031), getattr(fcntl, 'F_GETPIPE_SZ', 1032)
+    sizes = {}
+    for name in ('call', 'result'):
+        try:
+            fd = getattr(executor, '_' + name + '_queue')._writer.fileno()
+            try:
+                fcntl.fcntl(fd, grow, PIPE_BYTES)
+            except OSError:
+                pass  # Refused (pipe-max-size, or the user's pipe budget): the pipe keeps its size.
+            sizes[name] = fcntl.fcntl(fd, size)
+        except (AttributeError, OSError, ValueError):
+            sizes[name] = None
+    return sizes
+
+
 class RowPool:
     """Persistent single-process executors; a table is always prepared by the same one."""
     def __init__(self, workers):
@@ -99,6 +135,7 @@ class RowPool:
         context = multiprocessing.get_context('spawn')
         self.executors = [ProcessPoolExecutor(max_workers=1, mp_context=context, initializer=_initialize)
                           for _ in range(workers)]
+        self.pipe_bytes = [_widen(executor) for executor in self.executors]
         self.ready = [executor.submit(_warm) for executor in self.executors]
         self.broken = False
 
@@ -141,6 +178,7 @@ def close():
 
 
 def route(identity, count):
+    """A table outside the session's order (none in a collection): its helper by a hash of its job id."""
     return int(hashlib.sha256(identity.encode()).hexdigest()[:8], 16) % count
 
 
@@ -150,13 +188,18 @@ class RowSession:
     If a helper dies, ``unavailable`` is set and the caller prepares the rest of
     the collection in process (identical results); the next collection starts
     a new pool.
+
+    ``order`` (g12457): the collection's job ids in order; table i always goes to helper i % helpers.
     """
-    def __init__(self, pool, history, sources, cancel):
+    def __init__(self, pool, history, sources, cancel, order=()):
         self.pool, self.cancel = pool, cancel
         self.key = uuid.uuid4().hex
         self.unavailable = False
         self.lock = threading.Lock()
-        self.metrics = dict(turns=0, rows=0, worker_seconds=0., wait_seconds=0., turn_seconds=0., fallback=False)
+        count = len(pool.executors)
+        self.assigned = {identity: position % count for position, identity in enumerate(order)}
+        self.metrics = dict(turns=0, rows=0, worker_seconds=0., wait_seconds=0., turn_seconds=0., fallback=False,
+                            helper_turns=[0]*count, helper_seconds=[0.]*count)
         lineage = [dict(generation=e['generation'], model_id=e['model_id']) for e in history]
         try:
             self.configured = [executor.submit(_configure, self.key, lineage, sorted(sources))
@@ -194,7 +237,9 @@ class RowSession:
         """
         if self.unavailable:
             return None
-        index = route(identity, len(self.pool.executors))
+        index = self.assigned.get(identity)
+        if index is None:
+            index = route(identity, len(self.pool.executors))
         began = time.perf_counter()
         try:
             self._wait(self.configured[index])
@@ -206,7 +251,7 @@ class RowSession:
         except (BrokenProcessPool, RuntimeError) as error:
             self._unusable(error)
             return None
-        return dict(future=future, rows=rows, began=began, blocked=time.perf_counter() - began)
+        return dict(future=future, rows=rows, began=began, blocked=time.perf_counter() - began, helper=index)
 
     @staticmethod
     def ready(ticket):
@@ -250,6 +295,10 @@ class RowSession:
             self.metrics['worker_seconds'] += spent
             self.metrics['wait_seconds'] += ticket['blocked'] + ended - began
             self.metrics['turn_seconds'] += ended - ticket['began']
+            helper = ticket.get('helper')
+            if helper is not None:
+                self.metrics['helper_turns'][helper] += 1
+                self.metrics['helper_seconds'][helper] += spent
         return accepted, rejected
 
     def prepare(self, identity, expected, rows, *, raw=None):
@@ -261,9 +310,19 @@ class RowSession:
         return self.collect(self.submit(identity, expected, rows, raw=raw))
 
     def report(self):
+        count = len(self.pool.executors)
+        tables = [0]*count
+        for index in self.assigned.values():
+            tables[index] += 1
         with self.lock:
-            return dict(self.metrics, workers=len(self.pool.executors),
+            return dict(self.metrics, workers=count,
+                        helper_turns=list(self.metrics['helper_turns']),
+                        helper_seconds=list(self.metrics['helper_seconds']),
+                        helper_tables=tables, pipe_bytes=getattr(self.pool, 'pipe_bytes', None),
                         scope='Schema validation and feature encoding of labelled teacher turns in helper processes; '
                               'wait_seconds is the time a lane was blocked on them (g12002: streamed turns are '
                               'submitted on arrival and collected later); turn_seconds runs from each submission to '
-                              'its rows back (the former wait_seconds)')
+                              'its rows back (the former wait_seconds). g12457: helper_tables, the tables given to '
+                              'each helper in turn by collection order; helper_turns and helper_seconds, the turns '
+                              'each prepared and its own time on them; pipe_bytes, each helper\'s call and result '
+                              'pipe sizes (null off Linux)')

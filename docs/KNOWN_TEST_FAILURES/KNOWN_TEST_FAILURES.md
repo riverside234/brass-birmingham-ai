@@ -368,3 +368,13 @@ Found while testing the g12002 teacher turn overlap; it fails the same way with 
 | Test | Message | Cause |
 |---|---|---|
 | `test_b045.B045.test_root_oracle_and_reward_bound_heldout_buffer` | `gzip.BadGzipFile: Not a gzipped file (b'ba')` where the test expects `ValueError` | Since g6120 a damaged shard is caught by gzip's own check (an `OSError`), as `test_ppo_speed_g6120.ValueRows` expects; the older assertion was not updated |
+
+## Own-data hash checks expected by older collector tests, on unmodified HEAD (found 2026-12-14, still in the tree)
+
+Found while testing the g12457 ticket release and ordinary page handoff; each fails the same way with HEAD's copies of every edited file (HEAD 6f033695). Each expects a content hash of the trainer's own data to be checked; the trainer no longer re-verifies its own data (g6120, user 2026-11-26).
+
+| Test | Message | Cause |
+|---|---|---|
+| `test_collector_performance.Performance.test_chunk_boundary_tamper_lease_identity_and_release` | `AssertionError: "changed" does not match "Extra data: line 1 column 69 (char 68)"` | Expects a hash check of a flipped shared-memory byte; the flip now shows up as the metadata's JSON error |
+| `test_collector_performance.Performance.test_raw_seal_context_and_row_order_are_rejected` | `AssertionError: ValueError not raised` | Expects `decode` to check the export's `records_sha256` seal |
+| `test_b07.B07.test_changed_parts_receipts_and_scope_fail_closed` | `AssertionError: (<class 'ValueError'>, <class 'FileNotFoundError'>) not raised` | Expects `publish` to refuse a part handle with a changed `sha256` |

@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "4607cd02dc34ad1bbaec54b6cc79137d647cd59e9f2036261f841649008499af",
+  "execution_implementation": "65aa005f8851a919508b09d18dbb184be651a8424501f988f7855b3bb26d4eaf",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -274,7 +274,7 @@
     },
     "src/brass_ai/rust_backend/lab_pool.py": {
       "before": "1561e48d93b258d57511f4c79e6b0e5de98baedbc9dda0b1cfe325ec57af22f1",
-      "after": "be6f97c4dda7a4acaed7904c4f34eb5991f15d9168ec3129b7121bf0485c360f"
+      "after": "e42a307c7e027770e0051a6843e9c2821849fcbde51adfff570c9d9bb9a0690b"
     },
     "src/brass_ai/rust_backend/lab_replay_compat.py": {
       "before": null,
@@ -294,11 +294,11 @@
     },
     "src/brass_ai/rust_backend/lab_shared.py": {
       "before": null,
-      "after": "83a32898ae20890d5154bb9ae0e54957401bbe3151a6d2223368841c7b1d2e9d"
+      "after": "49ee07ef3c59be6f0dc4ab0295188e643bf1b3005d192e5ac844f712e46bf04d"
     },
     "src/brass_ai/rust_backend/lab_teacher.py": {
       "before": "2fa41cbf32b1bdfb21e4f92c7a755119ea011e38a01727dd099352f7cb0a93fb",
-      "after": "9516654d8c32c95c0da09f8f975184fbc7771d4b5153fd6d458454f7a51c3ae4"
+      "after": "8a3f2c6dd8b274aae9ef20aa70c2638b94f51646172293614696ef9a4f499ecb"
     },
     "src/brass_ai/rust_backend/lab_teacher_activation.py": {
       "before": null,
@@ -306,7 +306,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher_finalization.py": {
       "before": "1719b9dc55148b22bc4cab0e4ce2630f0e4ffd0003f776ed1d0de72b50a6d5a8",
-      "after": "1554ffce9adfbd83c8821ae882e8cf4810cb8c784413a407c18e41d35555bc0a"
+      "after": "6eed95914250633919687816c79db697b0b596e8392c0368fbe137d7f61538ed"
     },
     "src/brass_ai/rust_backend/lab_teacher_overlay.py": {
       "before": "44914835c17e109063a5b181a3293e78195f04ecd3d8e1e014dcface60de804e",
@@ -318,7 +318,7 @@
     },
     "src/brass_ai/rust_backend/lab_transport.py": {
       "before": "94d9883f480e5a3bb44e8da0b0e91302fc61e62478739b0d70f666bcfd8554b9",
-      "after": "8a7d3805c8cbe9d16351f9323aa7ee606a75ece1efc7044b0cfa929c550966cc"
+      "after": "16c3880dd68f34d5f8a40f8e38c6aab133b72913803a6b2317af75b8166d631e"
     },
     "src/brass_ai/step5/league.py": {
       "before": "7ccf73825ec333d5d1169161ac897f89ec488f41051e828413aaad9b409b9ddb",
@@ -386,7 +386,7 @@
     },
     "tests/RustBackendLab/test_collection_overlap.py": {
       "before": null,
-      "after": "9be1807d04f9062f4becc4cf22384cadaf6667c80e34e7acb5601702ff6f077b"
+      "after": "fd0780aa5a34cf5829f7887c0a936578489dd10436458feca6424abd5d36f160"
     },
     "tests/RustBackendLab/test_cpu_inference.py": {
       "before": null,
@@ -586,7 +586,7 @@
     },
     "src/brass_ai/recovery/collection_gc.py": {
       "before": null,
-      "after": "912a8dc0d87f4c35b47d89445511b0c7a7de6423aafc70e128d87a89e1747b8c"
+      "after": "9e8ef75115ad4fc3f454f18194ea7ae5c461e3bd2be9c4363976081d68d3e2bd"
     },
     "tests/Recovery/test_teacher_revision_g3270.py": {
       "before": null,
@@ -966,7 +966,7 @@
     },
     "src/brass_ai/rust_backend/lab_teacher_rows.py": {
       "before": "a756194b97acbbc84478f798f9a6ff2bd91ba46107272041d24492eee725c712",
-      "after": "8e9693681891d551c89124bb25533e9e0995037cc57ff889712d97c2dfa86a13"
+      "after": "d1eda05fc54ca43d335c6e68d1e21c4b1a322b50f3aeca01b004e3f0923ecd4f"
     },
     "src/brass_ai/recovery/training_revision_g7272.py": {
       "before": null,
@@ -1095,6 +1095,18 @@
     "tests/RustBackendLab/test_shadow_verification.py": {
       "before": "cb300d64e369ca9ea7ee70ad91aa4105a3da81d34b510efa5d4ba8c7ab8448ae",
       "after": "08d34f014d45c687cbaf46e2030a152b5ced2e3e492717533b75981b5e2c34a0"
+    },
+    "tests/RustBackendLab/test_teacher_ticket_release_g12457.py": {
+      "before": null,
+      "after": "44d2166beca6bae5e3244782030c033d9fc07c1abb047879f22022f69bbd2312"
+    },
+    "tests/RustBackendLab/test_teacher_pace_g12457.py": {
+      "before": null,
+      "after": "690e877cf82c9b2c36bdf1cdb777d7b9e9ca91182a2675b7520e0210dbad1470"
+    },
+    "tests/RustBackendLab/test_shared_pages_g12457.py": {
+      "before": null,
+      "after": "73c81c08a9ca406f8be4795a6ac8564293d77a3719e8d1907cdc465417f009e5"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1670,6 +1682,11 @@
       "implementation": "96f396a2a0c700c43de0fc9837e07106ded7c62b383ad94c62453b547ceeb65d",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "e41260876e4485c47dd755e3e62239c020280672980278bf8989e2154a4ab2c2"
+    },
+    {
+      "implementation": "4607cd02dc34ad1bbaec54b6cc79137d647cd59e9f2036261f841649008499af",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "5a1f151bed0e11b64f64e22bc380845cbf4209cc1a8b93dac12a74f93e7a5b5d"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2255,6 +2272,10 @@
   },
   "g12002_teacher_turn_overlap": {
     "scope": "Code-only, no recipe or config change; trainer Python only, no CPU teacher rebuild (ai-research/training/generation-notes/g12000-g13999/G12002_TEACHER_TURN_OVERLAP.md). A streamed (fixed-count CPU) table's lane submits each labelled turn to the row helpers on arrival (TurnVerifier.submit -> RowSession.submit) and keeps reading; it finishes the head turn once its rows are back and every remaining turn, in order, before the table's next non-turn event, so a refused turn still ends the table before its result. TurnVerifier.finish runs the former verify() admission and publication unchanged (order check, in-process fallback, model binding, check_turn, cache record); verify() is finish(submit()) for the acknowledged paths. Sampled timings still read the clock only for sampled turns (now from submission). row_preparation.wait_seconds is the lane's blocked time; turn_seconds the former submit-to-rows wait. Same checks in the same order, so labels are unchanged.",
+    "qualified_implementation_unchanged": true
+  },
+  "g12457_collection_pace": {
+    "scope": "Code-only, no recipe or config change; trainer Python only, no CPU teacher rebuild (ai-research/training/generation-notes/g12000-g13999/G12457_COLLECTION_PACE.md). (1) A teacher table gives its CPU ticket back, and its lane's core when no table follows, as its native search reports finished (Worker.collect on_native_end), not after its remaining turn checks; a table that fails or never reports finished still releases once as its lane ends. (2) Ordinary games: a fresh publisher names its prepared rows' feature arrays by their pages in the lease it decoded (lab_shared.by_page) instead of pickling them; the trainer copies the lease once and rebuilds each row as sealed read-only views of that copy (Registry.attach, lab_transport.page_arrays with its structure check) before it releases the lease. The publisher's seal already ran the finiteness and selector checks, so the trainer does not repeat them (seal_encoded _checked=True). Rows not on a page travel as before. (3) The collection window runs at a 1 ms interpreter switch interval (collection_gc.SWITCH_INTERVAL) and restores the previous one. (4) Teacher tables go to the row helpers in turn by collection order (RowSession order; 54 tables: 14/14/13/13) instead of by a hash of the job id, and on Linux each helper's call and result pipes hold 1 MB (lab_teacher_rows.PIPE_BYTES; a refused size keeps 64 KB). (5) Teacher spool and pipe readers take every arrived byte in one read and cut the frames from memory (lab_teacher.Frames); the same bounds, end-of-output and stop checks. (6) Each table records its trainer-clock times (lane start, request, finished received and taken, ticket released and the release's own time, core released, lane end); finalization.table_times reduces them and names the last table. Rows, labels and admission checks are otherwise unchanged.",
     "qualified_implementation_unchanged": true
   }
 }

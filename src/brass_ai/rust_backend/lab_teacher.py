@@ -117,6 +117,57 @@ class Spool:
             self.unlinked = True
 
 
+class Frames:
+    """g12457: length-prefixed frames from a teacher's spool (or pipe); one read takes every byte that has arrived.
+
+    The readers took each frame in two reads at least, its length and then its body. A read gives up the interpreter
+    lock and must take it back, and behind the trainer's busy threads each retake can wait a whole switch interval,
+    so one group reader serving 27 tables fell behind them. Now a read fills the buffer with all that the spool
+    holds, and every frame in it is cut from memory before the next read.
+    """
+    CHUNK = 4*1024**2  # a group reader's buffer (27 tables); a frame larger than the buffer grows it
+    TABLE_CHUNK = 1024**2  # a single table's reader (a table writes about 1 MB/s)
+
+    def __init__(self, source, spooled, process, stop, chunk=None):
+        self.source, self.spooled, self.process, self.stop = source, spooled, process, stop
+        self.buffer = bytearray(chunk or self.CHUNK); self.start = self.end = 0
+        self.reads = self.frames = self.bytes = 0
+
+    def _fill(self, need):
+        # Until `need` bytes from `start` are held. The buffer is never resized in place (a view may be live).
+        while self.end-self.start < need:
+            if self.start:
+                held = self.end-self.start
+                self.buffer[:held] = self.buffer[self.start:self.end]
+                self.start, self.end = 0, held
+            if need > len(self.buffer):
+                grown = bytearray(need); grown[:self.end] = self.buffer[:self.end]; self.buffer = grown
+            got = self.source.readinto(memoryview(self.buffer)[self.end:])
+            if not got:
+                require(self.spooled, 'Native teacher closed output')
+                # A file has no more bytes yet. Bytes written before the worker exited are visible.
+                require(not self.stop.is_set(), 'Teacher output reader stopped')
+                if self.process.poll() is None:
+                    time.sleep(SPOOL_POLL_SECONDS);continue
+                got = self.source.readinto(memoryview(self.buffer)[self.end:])
+                require(got, 'Native teacher closed output')
+            self.end += got; self.reads += 1; self.bytes += got
+
+    def frame(self, low, high, message):
+        """The next frame's body, its length first required in (low, high]."""
+        self._fill(4)
+        n = struct.unpack_from('<I', self.buffer, self.start)[0]
+        require(low < n <= high, message)
+        self._fill(4+n)
+        data = self.buffer[self.start+4:self.start+4+n]
+        self.start += 4+n; self.frames += 1
+        if self.start == self.end:self.start = self.end = 0
+        return data
+
+    def report(self):
+        return dict(reads=self.reads, frames=self.frames, bytes=self.bytes)
+
+
 class Worker:
     """Length-bounded stdout pump permits cancellation even in native traversal.
 
@@ -145,28 +196,12 @@ class Worker:
             pin_child(self.process.pid,cpu)
         self.events = queue.Queue() if self.stream_turns else queue.Queue(2)
         self.stop = threading.Event(); self.stderr = bytearray()
-        def read(n):
-            data = bytearray(n)
-            remaining = memoryview(data)
-            while remaining:
-                got = source.readinto(remaining)
-                if got:
-                    remaining = remaining[got:];continue
-                require(self.spool is not None, 'Native teacher closed output')
-                # A file has no more bytes yet. Bytes written before the worker exited are visible.
-                require(not self.stop.is_set(), 'Teacher output reader stopped')
-                if self.process.poll() is not None:
-                    got = source.readinto(remaining)
-                    require(got, 'Native teacher closed output')
-                    remaining = remaining[got:];continue
-                time.sleep(SPOOL_POLL_SECONDS)
-            return data
+        self.frames = Frames(source, self.spool is not None, self.process, self.stop, chunk=Frames.TABLE_CHUNK)
         def pump():
             try:
                 while not self.stop.is_set():
-                    n = struct.unpack('<I',read(4))[0]; require(4 < n <= LIMIT,'Teacher frame bound')
-                    data = read(n); size = struct.unpack('<I',data[:4])[0]
-                    require(0 < size <= n-4,'Teacher metadata bound')
+                    data = self.frames.frame(4, LIMIT, 'Teacher frame bound'); size = struct.unpack('<I',data[:4])[0]
+                    require(0 < size <= len(data)-4,'Teacher metadata bound')
                     received = time.monotonic()
                     raw = memoryview(data)[4:4+size].tobytes()
                     # g7258: the parsed frame travels with its bytes, so the row helpers parse those instead of a re-encoding.
@@ -183,6 +218,7 @@ class Worker:
                 if len(self.stderr) < 32768:self.stderr.extend(part[:32768-len(self.stderr)])
         self.reader = threading.Thread(target=pump,daemon=True); self.reader.start()
         self.err_reader = threading.Thread(target=errors,daemon=True); self.err_reader.start()
+        self.requested = time.monotonic()  # g12457: the table's request, as a grouped table's
         try:
             self.send(request)
         except BaseException:
@@ -196,7 +232,10 @@ class Worker:
         while view:
             n = self.process.stdin.write(view);require(n,'Teacher input closed');view = view[n:]
 
-    def collect(self, expected, core_source, *, calibration=False, verifier=None, turn_probe=False, defer_logits=False):
+    def collect(self, expected, core_source, *, calibration=False, verifier=None, turn_probe=False, defer_logits=False,
+                on_native_end=None):
+        """``on_native_end`` (g12457): called once, as the table's ``finished`` frame arrives and before its remaining
+        turns are checked. The native search is over by then, so the caller can give its CPU back."""
         rows = []; values = []; hello = False; started = last = time.monotonic()
         meta = None; self.failure = None; verified_turns = 0; stream_turns = False
         # g12002: streamed turns submitted to the verifier and not yet finished, in arrival order.
@@ -233,6 +272,12 @@ class Worker:
                 received = stamp[0] if stamp else last
                 raw = {'raw': stamp[1]} if len(stamp) > 1 and stamp[1] is not None else {}
                 kind = meta['event']
+                if kind == 'finished':
+                    # g12457: when the reader received the frame and when this lane took it up (trainer clock).
+                    self.finished_received, self.finished_taken = received, last
+                    if on_native_end is not None:
+                        # The native search has ended; the checks below run in the trainer and its row helpers.
+                        on_native_end(); on_native_end = None
                 if pending and kind != 'turn': finish_turns(True)
                 if kind == 'hello':
                     require(not hello and not payload and meta['contract'] == CONTRACT and meta['job'] == expected
@@ -391,6 +436,7 @@ class TableGroup:
         self.lock = threading.Lock(); self.writing = threading.Lock()
         self.tables = {}; self.done = set(); self.count = 0; self.inputs_closed = False; self.closed = False
         self.stop = threading.Event(); self.stderr = bytearray(); self.exit_seconds = None
+        self.frames = Frames(self.source, self.spool is not None, self.process, self.stop)
         self.reader = threading.Thread(target=self.pump, daemon=True, name='teacher-group-reader'); self.reader.start()
         self.err_reader = threading.Thread(target=self.errors, daemon=True); self.err_reader.start()
         try:
@@ -407,28 +453,11 @@ class TableGroup:
             while view:
                 n = self.process.stdin.write(view);require(n,'Teacher input closed');view = view[n:]
 
-    def read(self, n):
-        data = bytearray(n)
-        remaining = memoryview(data)
-        while remaining:
-            got = self.source.readinto(remaining)
-            if got:
-                remaining = remaining[got:];continue
-            require(self.spool is not None, 'Native teacher closed output')
-            require(not self.stop.is_set(), 'Teacher output reader stopped')
-            if self.process.poll() is not None:
-                got = self.source.readinto(remaining)
-                require(got, 'Native teacher closed output')
-                remaining = remaining[got:];continue
-            time.sleep(SPOOL_POLL_SECONDS)
-        return data
-
     def pump(self):
         try:
             while not self.stop.is_set():
-                n = struct.unpack('<I',self.read(4))[0]; require(12 < n <= LIMIT+8,'Teacher group frame bound')
-                data = self.read(n); index = struct.unpack('<I',data[:4])[0]
-                m = struct.unpack('<I',data[4:8])[0]; require(4 < m == n-8,'Teacher frame bound')
+                data = self.frames.frame(12, LIMIT+8, 'Teacher group frame bound'); index = struct.unpack('<I',data[:4])[0]
+                m = struct.unpack('<I',data[4:8])[0]; require(4 < m == len(data)-8,'Teacher frame bound')
                 size = struct.unpack('<I',data[8:12])[0]; require(0 < size <= m-4,'Teacher metadata bound')
                 received = time.monotonic()
                 raw = memoryview(data)[12:12+size].tobytes(); meta = json.loads(raw)
@@ -533,9 +562,12 @@ class NodeGroups:
         return dict(tables=self.count, processes=len(self.groups),
                     nodes={str(node): group.count for node, group in self.groups.items()},
                     pin_seconds=dict(median=pins[len(pins)//2], max=pins[-1]) if pins else None,
+                    readers={str(node): group.frames.report() for node, group in self.groups.items()
+                             if getattr(group, 'frames', None) is not None},
                     scope='Tables in one worker process per NUMA node (g7765), confined to that node before its first '
                           'table; each process shares one prepacked copy of the network weights. pin_seconds: from a '
-                          "table's request to its thread pinned to its own CPU by the trainer")
+                          "table's request to its thread pinned to its own CPU by the trainer. readers (g12457): each "
+                          "process's spool reads, the frames cut from them and their bytes")
 
     def close(self, *, kill=False):
         errors = []
@@ -675,10 +707,43 @@ class TeacherCollector:
         def one(job, endpoint, reserved):
             nonlocal search_ended
             worker = None
+            # g12457: the table holds its CPU ticket from before its bootstrap until its native search reports
+            # `finished`. Its remaining turn checks run in the trainer and the row helpers, so the ticket, and the
+            # core when no further table follows on this lane, go back to ordinary collection then (native_end),
+            # not after those checks. Before, a lane kept both about 20 s past its search (the g12457 review).
+            lease = None; released = []; claimed = []; freed = []
+            lane_began = time.monotonic()
+
+            def give_back(at_native_end):
+                nonlocal lease
+                held, lease = lease, None
+                if held is not None:
+                    releasing = time.monotonic()
+                    held.__exit__(None, None, None)
+                    done = time.monotonic()
+                    released.append((done, at_native_end, done-releasing))
+
+            def follow():
+                # The lane's next table, claimed once; without one, the lane's core is free.
+                if not claimed:
+                    claimed.append(claim())
+                    if claimed[0] is None:
+                        releasing = time.monotonic()
+                        release_core(endpoint)
+                        done = time.monotonic()
+                        freed.append((done, done-releasing))
+                return claimed[0]
+
+            def native_end():
+                give_back(True)
+                follow()
+
             try:
                 from brass_ai.recovery.telemetry import Timings
                 timings=Timings()
-                with self.service.cpu.acquire(1,timings):
+                admission = self.service.cpu.acquire(1,timings)
+                admission.__enter__(); lease = admission
+                try:
                     require(not self.cancel.is_set(),'Teacher collection cancelled')
                     mono_began = time.monotonic()
                     with Pipe(self.bootstrap,binary=False) as bootstrap:origin = bootstrap.call('init',seed=job['seed'])
@@ -698,18 +763,34 @@ class TeacherCollector:
                         worker = group.table(request,getattr(endpoint,'cpu',None))
                     else:
                         worker = Worker(self.executable,request,client,self.cancel,cpu=getattr(endpoint,'cpu',None))
-                    result = worker.collect(job['expected'],self.core_source,verifier=self.verifier,
+                    result = worker.collect(job['expected'],self.core_source,verifier=self.verifier,on_native_end=native_end,
                                             **({'defer_logits': True} if defer_logits else {}))
+                finally:
+                    give_back(False)
+                ended = time.monotonic()
                 with failure_lock:
-                    search_ended = max(search_ended, time.monotonic())
-                following = claim()
-                if following is None:
-                    release_core(endpoint)
+                    search_ended = max(search_ended, ended)
+                following = follow()
                 result['metrics']['mono_bootstrap_seconds'] = mono_seconds
                 if getattr(worker, 'exit_seconds', None) is not None:
                     result['metrics']['worker_exit_seconds'] = worker.exit_seconds
                 result['metrics']['python_gpu_wait_seconds'] = client.wait_seconds
                 result['metrics']['cpu_admission'] = timings.report()
+                # g12457: trainer-clock times from the collection's start (the native times count from the table's);
+                # table_times() below reads them.
+                def since(at):
+                    return None if at is None else at-began
+                result['metrics'].update(
+                    lane_began_seconds=lane_began-began,
+                    requested_seconds=since(getattr(worker, 'requested', None)),
+                    finished_received_seconds=since(getattr(worker, 'finished_received', None)),
+                    finished_taken_seconds=since(getattr(worker, 'finished_taken', None)),
+                    ticket_released_seconds=released[0][0]-began,
+                    ticket_released_at_native_end=released[0][1],
+                    ticket_release_spent_seconds=released[0][2],
+                    core_released_seconds=freed[0][0]-began if freed else None,
+                    core_release_spent_seconds=freed[0][1] if freed else None,
+                    lane_end_seconds=ended-began)
                 if batcher is None:
                     return complete(job, result), following
                 checked = batcher.submit(job['expected']['job_id'])
@@ -756,6 +837,18 @@ class TeacherCollector:
             if batcher is not None:
                 self.finalization = dict(batcher.metrics, last_search_seconds=search_ended-began,
                                          tables_published_seconds=time.monotonic()-began)
+                releases = sorted(r['metrics']['ticket_released_seconds'] for r in results
+                                  if 'ticket_released_seconds' in r.get('metrics', {}))
+                if releases:
+                    self.finalization['ticket_release'] = dict(
+                        median_seconds=releases[len(releases)//2], last_seconds=releases[-1],
+                        at_native_end=sum(bool(r['metrics'].get('ticket_released_at_native_end')) for r in results),
+                        scope='g12457: when each table gave its CPU ticket back, from the collection start; at_native_end '
+                              'counts the tables that did so as their native search reported finished, before their turn '
+                              'checks ended (last_search_seconds still marks the last lane end)')
+                spans = table_times(results)
+                if spans is not None:
+                    self.finalization['table_times'] = spans
                 if row_pool is not None:
                     self.finalization['row_preparation'] = self.verifier.rows.report()
                 if group is not None:
@@ -776,6 +869,54 @@ class TeacherCollector:
                 if first_failure:
                     self.failures[0]['endpoint_cleanup_errors'] = [str(e) for e in close_errors]
                 else:raise close_errors[0]
+
+
+TABLE_TIMES = ('lane_began_seconds', 'requested_seconds', 'finished_received_seconds', 'finished_taken_seconds',
+               'ticket_released_seconds', 'lane_end_seconds')
+
+
+def table_times(results):
+    """g12457: where the teacher tables' time went on the trainer's clock, from their recorded times.
+
+    Each table's span from its lane's start to its lane's end, cut at its recorded times: ticket_and_bootstrap (the
+    CPU ticket wait and the bootstrap), native_and_reader (the native table, whose own clock gives elapsed_ns, plus
+    the reader's delay: reader_lag is the rest), lane_pickup (the received `finished` frame waiting for its lane),
+    release (to its ticket given back; release_spent and core_release_spent are the two releases' own times) and
+    turn_checks (its remaining turns checked). Median and maximum over the tables, and the whole timeline of the
+    table whose lane ended last. None without recorded times.
+    """
+    spans = collections.defaultdict(list); last = None
+    for result in results:
+        m = result.get('metrics') or {}
+        t = {k: m.get(k) for k in TABLE_TIMES}
+        if not all(isinstance(v, float) for v in t.values()):
+            continue
+        native = m.get('elapsed_ns')
+        native = native/1e9 if type(native) is int else None
+        row = dict(ticket_and_bootstrap=t['requested_seconds']-t['lane_began_seconds'],
+                   native_and_reader=t['finished_received_seconds']-t['requested_seconds'],
+                   reader_lag=None if native is None else t['finished_received_seconds']-t['requested_seconds']-native,
+                   lane_pickup=t['finished_taken_seconds']-t['finished_received_seconds'],
+                   release=t['ticket_released_seconds']-t['finished_taken_seconds'],
+                   release_spent=m.get('ticket_release_spent_seconds'),
+                   core_release_spent=m.get('core_release_spent_seconds'),
+                   turn_checks=t['lane_end_seconds']-t['ticket_released_seconds'])
+        for key, value in row.items():
+            if isinstance(value, float):
+                spans[key].append(value)
+        if last is None or t['lane_end_seconds'] > last['lane_end_seconds']:
+            last = dict(t, native_seconds=native, job_id=result.get('job_id'),
+                        ticket_release_spent_seconds=m.get('ticket_release_spent_seconds'),
+                        core_released_seconds=m.get('core_released_seconds'))
+    if last is None:
+        return None
+    summary = {}
+    for key, values in spans.items():
+        values = sorted(values)
+        summary[key] = dict(median=values[len(values)//2], max=values[-1])
+    return dict(tables=len(spans['turn_checks']), spans=summary, last_table=last,
+                scope='g12457: trainer-clock spans of each teacher table (lab_teacher.table_times), seconds; '
+                      'last_table: the times of the table whose lane ended last, from the collection start')
 
 
 class _CpuLane:

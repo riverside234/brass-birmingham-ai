@@ -74,6 +74,14 @@ every CPU-bundle export) checks at exit that its types and instances were freed,
 instances! leaked 4 types! ..." after the trainer's summary. thaw(), called once the command has returned
 (scripts/step5.py), settles the policy, unfreezes the heap and runs one timed full pass, so the shutdown frees the rest.
 
+g12457: the window also shortens the interpreter's switch interval from 5 ms to SWITCH_INTERVAL. Collection is the
+one phase where the trainer runs many threads at once: about 140 that mostly wait on pipes (teacher lanes, row-helper
+results, ordinary lanes and publishers) beside a few that compute (teacher finalization, deferred release, replay
+sealing). A thread whose pipe read returns waits for the lock until the computing thread is asked to drop it, up to the
+interval, so every read of a row helper's results cost up to 5 ms. A WSL benchmark of the teacher's row-helper
+pipeline beside two busy threads went from 10.5 to 16.6-17.0 turns per second per helper at 1 ms (18.2-18.9 at
+0.5 ms), with the busy threads 8-10% slower. stop() restores the previous interval; the report carries the value.
+
 BRASS_ITERATION_GC=0 keeps the g3270 window (freeze, unfreeze at the end of collection).
 BRASS_COLLECTION_GC_FREEZE=0 keeps the timing and skips any freeze or policy.
 """
@@ -102,6 +110,7 @@ GROWTH_BLOCKS = 2_000_000  # g7972: CPython blocks past the quiet pass's count t
 GROWTH_DEVICE_BYTES = 2 * 1024 ** 3  # g7972: device bytes past the quiet pass's that run a pass at once
 # The oldest generation never reaches this many young collections inside one iteration.
 NO_FULL = 2 ** 31 - 1
+SWITCH_INTERVAL = .001  # g12457: seconds, during collection (the interpreter's default is .005)
 
 # (thresholds, window) to restore if an iteration ended without finish() (an exception or a break).
 _outstanding = None
@@ -347,10 +356,12 @@ class Window:
             gc.freeze(); self.frozen = gc.get_freeze_count()
         if self.policy:
             _outstanding = (gc.get_threshold(), self); gc.disable()
+        self.switch = sys.getswitchinterval(); sys.setswitchinterval(SWITCH_INTERVAL)  # g12457
         self.active = True
 
     def stop(self):
         if not self.active: return self.report
+        sys.setswitchinterval(self.switch)
         if self.policy:
             # The window's survivors join the frozen heap without a pass; young passes resume, full passes wait for finish().
             young = _outstanding[0]
@@ -361,6 +372,7 @@ class Window:
         self.active = False
         self.report = dict(contract=CONTRACT, freeze=self.freeze, frozen_objects=self.frozen,
             window_seconds=time.perf_counter() - self._began, **self._passes(),
+            switch_interval_seconds=SWITCH_INTERVAL,
             policy='iteration' if self.policy else 'window',
             scope='Collector passes inside ordinary and teacher collection; every trainer thread waits during each')
         if self.policy:

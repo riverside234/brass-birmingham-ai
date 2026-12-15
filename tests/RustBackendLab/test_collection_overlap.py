@@ -383,7 +383,7 @@ class Tables(unittest.TestCase):
         class Worker:
             def __init__(self, executable, request, client, cancel, cpu=None):
                 self.job = request['job'];self.failure = None
-            def collect(self, expected, core, verifier=None, defer_logits=False):
+            def collect(self, expected, core, verifier=None, defer_logits=False, on_native_end=None):
                 assert defer_logits is defer
                 gates[self.job['expected']['job_id']].wait(10)
                 return dict(job_id=self.job['expected']['job_id'], rows=[], metrics={}, result={}, value_rows=[], final_spent=None)

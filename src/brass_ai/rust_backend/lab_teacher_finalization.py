@@ -158,7 +158,8 @@ class TurnVerifier:
         self.rows = None
         if row_pool is not None and not diagnostic:
             from .lab_teacher_rows import RowSession
-            self.rows = RowSession(row_pool, self.history, self.sources, cancel)
+            # g12457: tables go to the helpers in turn, in collection order.
+            self.rows = RowSession(row_pool, self.history, self.sources, cancel, order=tuple(self.jobs))
 
     def _binding(self):
         # No GPU synchronization or weight copy. The collection is exclusive

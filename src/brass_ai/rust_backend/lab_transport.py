@@ -377,11 +377,21 @@ def feature_context(model_id,style,intent):
 
 
 def decode_arrays(raw,choices):
-    count=len(choices)
-    require(len(raw)==(3128+count*327)*4+32, 'Native array dimensions differ')
+    return page_arrays(raw,tuple(x['id'] for x in choices))
+
+
+def page_bytes(count):
+    """Size of one feature page with `count` choices: state float32[3128], actions float32[count,327], seats int64[4]."""
+    return (3128+count*327)*4+32
+
+
+def page_arrays(raw,choice_ids):
+    """Read-only views of one feature page (g12457: also the trainer's rebuild of a page it holds, by choice ids)."""
+    count=len(choice_ids)
+    require(len(raw)==page_bytes(count), 'Native array dimensions differ')
     e=Encoded(np.frombuffer(raw,dtype='<f4',count=3128),
         np.frombuffer(raw,dtype='<f4',count=count*327,offset=3128*4).reshape(count,327),
-        np.frombuffer(raw,dtype='<i8',count=4,offset=(3128+count*327)*4),tuple(x['id'] for x in choices))
+        np.frombuffer(raw,dtype='<i8',count=4,offset=(3128+count*327)*4),choice_ids)
     for a in (e.state,e.actions,e.stable_to_relative):a.flags.writeable=False
     check_encoded(e)
     return e

@@ -15,6 +15,7 @@ each note. For plans that cover several generations, see the [training index](..
 | --- | --- |
 | g12002 | [The pool refresh and the cleanup stop growing with the run](g12000-g13999/G12002_BOUNDED_HISTORY.md) |
 | g12002 | [The teacher's turn checks overlap its search](g12000-g13999/G12002_TEACHER_TURN_OVERLAP.md) |
+| g12457 | [Ordinary games skip the trainer's second pass, and the teacher keeps pace](g12000-g13999/G12457_COLLECTION_PACE.md) |
 
 ## g8000 to g9999
 
