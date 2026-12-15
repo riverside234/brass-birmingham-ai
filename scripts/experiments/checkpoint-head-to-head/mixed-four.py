@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play g7450, g7570, g8550 and g8770 in a seat-balanced four-player arena."""
+"""Play g11710, g11210, g11870 and g11790 in a seat-balanced four-player arena."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -30,8 +30,11 @@ FORMAT = 'brass-four-checkpoint-arena/1.0.0'
 SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
 ANCHOR_AGENTS = ('generation-007450', 'generation-007570')
-FIXED_AGENTS = (*ANCHOR_AGENTS, 'generation-008550', 'generation-008770')
+# The first fixed agent is the arena PL baseline.
+FIXED_AGENTS = ('generation-011710', 'generation-011210', 'generation-011870', 'generation-011790')
 TWO_CHECKPOINT_AGENTS = ('generation-008770', 'source-generation-006630')
+# Named agents may also come from run history or a test_nn export once their rating retires.
+NAMED_AGENTS = frozenset((*ANCHOR_AGENTS, *FIXED_AGENTS, *TWO_CHECKPOINT_AGENTS))
 RECENT_ITERATIONS = 550
 CLOCKWISE_ORDERS = tuple((0, *order) for order in permutations((1, 2, 3)))
 
@@ -127,7 +130,7 @@ def locate_checkpoints(state, agents):
         retired = ratings.get('retired_agents', {}).get(agent, {})
         model_id = rated.get('model_id') or retired.get('model_id')
         candidates = [rated, pool.get(model_id, {})]
-        fixed = agent in FIXED_AGENTS or agent in TWO_CHECKPOINT_AGENTS
+        fixed = agent in NAMED_AGENTS
         if fixed:
             candidates.extend(entry for entry in state.get('history', [])
                               if entry['generation'] == generation and entry['model_id'] == model_id)
