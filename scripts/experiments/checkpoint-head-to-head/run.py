@@ -81,6 +81,19 @@ def replace_hooks(path, replacements):
     path.write_text(text, encoding='utf-8', newline='\n')
 
 
+# g9385 teacher waves: a CPU count search scores two to four of its leaves in one forward. Every leaf in a wave
+# comes from the same search, so the wave uses that search's model, as the single-leaf path does.
+WAVE_MODEL = (
+    '        let replies = crate::cpu_eval::teacher_wave_evaluate(self.search_value.as_ref())?;\n',
+    '        let model_id = infos[0].key.context.model_id.as_str();\n'
+    '        check(infos.iter().all(|info| info.key.context.model_id == model_id), "arena wave mixes models")?;\n'
+    '        let replies = crate::cpu_eval::teacher_wave_evaluate(self.search_value.as_ref(), model_id)?;\n')
+WAVE_SIGNATURE = (
+    'pub fn teacher_wave_evaluate(search_value: Option<&Value>) -> Result<Vec<(Vec<f64>, [f64; 4])>> {',
+    'pub fn teacher_wave_evaluate(search_value: Option<&Value>, model_id: &str) -> Result<Vec<(Vec<f64>, [f64; 4])>> {')
+WAVE_FORWARD = '        let (rows, forward_ns) = teacher.model.run_wave(&teacher.wave)?;\n'
+
+
 def patch_worker(directory, *, custom_c_scale=False):
     # The build is private to this experiment. The original worker is a single-model teacher.
     single_model = '''    check(
@@ -115,6 +128,7 @@ def patch_worker(directory, *, custom_c_scale=False):
         ('"c_scale":turn_work.c_scale}));',
          '"c_scale":turn_work.c_scale,"model_id":root.context.model_id,\n'
          '                    "w":peer.search_value.as_ref().map(|value| &value["w"])}));'),
+        WAVE_MODEL,
     ))
     cpu_eval = directory / 'cpu_eval.rs'
     if custom_c_scale:
@@ -144,6 +158,16 @@ def patch_worker(directory, *, custom_c_scale=False):
             teacher.opponent_positions += 1;
             teacher.opponent_model.forward(t, &t.remaining)?
         };'''),
+        WAVE_SIGNATURE,
+        (WAVE_FORWARD, '''        let (rows, forward_ns) = if teacher.model.model_id == model_id {
+            teacher.model.run_wave(&teacher.wave)?
+        } else {
+            check(teacher.opponent_model.model_id == model_id, "unknown arena model")?;
+            let scored = teacher.opponent_model.run_wave(&teacher.wave)?;
+            teacher.opponent_positions += scored.0.len() as u64;
+            scored
+        };
+'''),
         ('"model":t.model.receipt()}),',
          '"model":t.model.receipt(),"opponent_model":t.opponent_model.receipt(),\n'
          '            "opponent_positions":t.opponent_positions}),'),

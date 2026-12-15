@@ -19,7 +19,7 @@ from threading import Event
 from time import monotonic
 
 import run as two_checkpoint_arena
-from run import ArenaTurns, ROOT, load_model, replace_hooks
+from run import ArenaTurns, ROOT, WAVE_FORWARD, WAVE_MODEL, WAVE_SIGNATURE, load_model, replace_hooks
 
 from brass_ai.bank import sha
 from brass_ai.learning.contracts import digest, project_path, read_json, require
@@ -186,6 +186,7 @@ def patch_worker(directory):
         ('"c_scale":turn_work.c_scale}));',
          '"c_scale":turn_work.c_scale,"model_id":root.context.model_id,\n'
          '                    "w":peer.search_value.as_ref().map(|value| &value["w"])}));'),
+        WAVE_MODEL,
     ))
     replace_hooks(directory / 'cpu_eval.rs', (
         ('[DEFAULT_C_SCALE, 0.15, 0.20, 0.5, 0.6, 0.7, 1.0].contains(&c_scale)',
@@ -221,6 +222,19 @@ def patch_worker(directory):
             *positions += 1;
             model.forward(t, &t.remaining)?
         };'''),
+        WAVE_SIGNATURE,
+        (WAVE_FORWARD, '''        let (rows, forward_ns) = if teacher.model.model_id == model_id {
+            let scored = teacher.model.run_wave(&teacher.wave)?;
+            teacher.primary_positions += scored.0.len() as u64;
+            scored
+        } else {
+            let (model, positions) = teacher.arena_models.iter_mut()
+                .find(|(model, _)| model.model_id == model_id).ok_or("unknown arena model")?;
+            let scored = model.run_wave(&teacher.wave)?;
+            *positions += scored.0.len() as u64;
+            scored
+        };
+'''),
         ('"model":t.model.receipt()}),', '''"model":t.model.receipt(),"primary_positions":t.primary_positions,
             "arena_models":t.arena_models.iter().map(|(model, positions)|
                 json!({"model_id":model.model_id,"positions":positions})).collect::<Vec<_>>()}),'''),
