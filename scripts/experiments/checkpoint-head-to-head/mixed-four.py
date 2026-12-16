@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play g12010, g12150, g12430 and g12290 in a seat-balanced four-player arena."""
+"""Play g12790, g12310, g12290 and g12150 in a seat-balanced four-player arena."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -31,7 +31,7 @@ SIMULATIONS, K, W = 128, 8, 0.0
 DEFAULT_C_SCALE = 0.6
 ANCHOR_AGENTS = ('generation-007450', 'generation-007570')
 # The first fixed agent is the arena PL baseline.
-FIXED_AGENTS = ('generation-012010', 'generation-012150', 'generation-012430', 'generation-012290')
+FIXED_AGENTS = ('generation-012790', 'generation-012310', 'generation-012290', 'generation-012150')
 TWO_CHECKPOINT_AGENTS = ('generation-008770', 'source-generation-006630')
 # Named agents may also come from run history or a test_nn export once their rating retires.
 NAMED_AGENTS = frozenset((*ANCHOR_AGENTS, *FIXED_AGENTS, *TWO_CHECKPOINT_AGENTS))
