@@ -1,0 +1,10 @@
+{
+  "format": "migration-test-nn-selection/1.0.0",
+  "selection": "generation-012310",
+  "selection_reason": "committed rating checkpoint generation-012310; retired buffer receipts dropped; read-only utility validation; weights unchanged",
+  "bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g12310-62010412ba2b-85d727a604f9",
+  "generation": 12310,
+  "model_id": "00c4ab44cd13896b7d79c790f0f3e92d2e4976eeb6c9b3d27f29d081507b4407",
+  "checkpoint_sha256": "62010412ba2b24f9a6ac10cbd69a425445aef1af209bad69971dcdf36fae5ae1",
+  "manifest_sha256": "8d8cea2225e0f4f93e0baefc01f35683f7b59be4b20d721865536897e333cb4f"
+}
