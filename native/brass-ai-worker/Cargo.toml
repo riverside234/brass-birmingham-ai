@@ -9,6 +9,7 @@ publish.workspace = true
 local-beta = []
 local-il = []
 local-beta2 = []
+local-gamma1 = []
 
 [dependencies]
 serde.workspace = true

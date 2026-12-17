@@ -21,8 +21,10 @@ namespace BrassLegacyAI
         public readonly AiChoice Choice;
         public readonly string Name, Description, AvailabilityReason;
         public readonly bool Available;
-        public AiCatalogEntry(AiFamily family, string id, string name, string description, bool available, string reason = "")
-        { Choice = new AiChoice(family, id); Name = name; Description = description; Available = available; AvailabilityReason = reason; }
+        // A short tag shown on the card, such as "Newest"; empty for none.
+        public readonly string Badge;
+        public AiCatalogEntry(AiFamily family, string id, string name, string description, bool available, string reason = "", string badge = "")
+        { Choice = new AiChoice(family, id); Name = name; Description = description; Available = available; AvailabilityReason = reason; Badge = badge ?? ""; }
     }
     public static class AiSelectionCatalog
     {
@@ -38,9 +40,23 @@ namespace BrassLegacyAI
         {
             if (family == AiFamily.V4) return v4;
             if (family == AiFamily.Gamma) return gamma;
-            if (family == AiFamily.AlphaTest) return Array.AsReadOnly(Native.NativeModel.All.Select(model =>
-                new AiCatalogEntry(family, model.Key, model.Label, model.Description, model.Enabled, "Model runtime is not installed")).ToArray());
+            if (family == AiFamily.AlphaTest) {
+                // 1.4.66: installed models only, newest first; retired packages (Alpha Test, IL) stay readable in saves
+                // but are not offered. With none installed, every model is listed as unavailable.
+                var installed = Native.NativeModel.NewestFirst.Where(m => m.Enabled).ToArray();
+                var shown = installed.Length > 0 ? installed : Native.NativeModel.NewestFirst.ToArray();
+                return Array.AsReadOnly(shown.Select((model, index) => new AiCatalogEntry(family, model.Key, model.Label, model.Description,
+                    model.Enabled, "Model runtime is not installed", model.Enabled && index == 0 && installed.Length > 1 ? "Newest" : "")).ToArray());
+            }
             throw new ArgumentOutOfRangeException("family");
+        }
+        // The NN model a seat starts from when its remembered one is not installed: the newest installed model.
+        public static string DefaultNeural(string remembered)
+        {
+            var choice = new AiChoice(AiFamily.AlphaTest, remembered);
+            if (Native.NativeModel.ValidChoice(remembered) && CanChoose(choice)) return remembered;
+            var first = Entries(AiFamily.AlphaTest).FirstOrDefault(e => e.Available);
+            return first != null ? first.Choice.EntryId : remembered;
         }
         public static AiCatalogEntry Random(AiFamily family)
         {

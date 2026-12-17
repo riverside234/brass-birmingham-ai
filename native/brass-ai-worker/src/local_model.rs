@@ -2,9 +2,10 @@
 //! same game engine/search implementation; a package cannot replace its weights.
 #[cfg(any(all(feature = "local-beta", feature = "local-il"),
           all(feature = "local-beta2", feature = "local-beta"),
-          all(feature = "local-beta2", feature = "local-il")))]
+          all(feature = "local-beta2", feature = "local-il"),
+          all(feature = "local-gamma1", any(feature = "local-beta", feature = "local-il", feature = "local-beta2"))))]
 compile_error!("Select only one local model feature");
-#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2")))]
+#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1")))]
 mod selected {
     pub const BACKEND: &str = "brass-gumbel-is-mcts/alpha-g890-v1";
     pub const MODEL: &str = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
@@ -31,9 +32,9 @@ mod selected {
     pub const BETA: bool = true;
 }
 pub use selected::*;
-#[cfg(not(feature = "local-beta2"))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1")))]
 pub const REWARD: &str = "a84a3fccf2421d40aefc71c80d3b8839cf3ff22900eb6c5b917b821b5bb8d72e";
-#[cfg(not(feature = "local-beta2"))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1")))]
 pub const MAX_COST: f64 = 0.075;
 #[cfg(feature = "local-beta2")]
 mod selected {
@@ -45,6 +46,25 @@ mod selected {
     pub const PROFILE_PREFIX: &str = "beta2-g1190-";
     pub const SCOPE: &str = "part1-local-beta2-test";
     pub const DECISION: &str = "user-2026-11-10";
+    pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
+    pub const BETA: bool = false;
+    pub const REWARD: &str = "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1";
+    pub const MAX_COST: f64 = 0.025;
+}
+// Gamma-1: the g12310 checkpoint (user, 2026-12-17). Trained with reward 3.0.0, the 2.0.0 coefficients with the VP
+// paid in two parts; its value stays in the full-game coordinate, so the local search admits it under Beta-Plus's
+// 2.0.0 reward (scripts/local-game/gamma1/build-gamma1.py). MODEL is the export's ID under that label; the training
+// ID is 00c4ab44cd13896b7d79c790f0f3e92d2e4976eeb6c9b3d27f29d081507b4407.
+#[cfg(feature = "local-gamma1")]
+mod selected {
+    pub const BACKEND: &str = "brass-gumbel-is-mcts/gamma1-g12310-v1";
+    pub const MODEL: &str = "3a8ca40d9ddb7e64556581a486f914fd4544f07c62954781a64e027d93bf0a5d";
+    pub const EXPORT: &str = "ac74a4e8a6e7e75ce33bf991e51d421d4c6daaa94e4cf9f2acca8eb53231d97a";
+    pub const CHECKPOINT: &str = "62010412ba2b24f9a6ac10cbd69a425445aef1af209bad69971dcdf36fae5ae1";
+    pub const PROFILE: &str = "gamma1-g12310-neutral/1.0.0";
+    pub const PROFILE_PREFIX: &str = "gamma1-g12310-";
+    pub const SCOPE: &str = "part1-local-gamma1-test";
+    pub const DECISION: &str = "user-2026-12-17";
     pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
     pub const BETA: bool = false;
     pub const REWARD: &str = "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1";

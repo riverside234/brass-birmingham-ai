@@ -22,7 +22,7 @@ namespace BrassLegacyAI.Native
             "1ee3340c0279592eb28cf2ce0bdbd24691e63be60f81d0196984bfc27c921424",
             "ed8edb039a1257d591cc0d2e2b87eb7a2d7aa411ce0f7710a2d7f8ad487dc3b0",
             "beta-g1290","part1-local-beta-test","user-2026-11-01",Array.AsReadOnly(new[]{"neutral"}),
-            "beta-g1290-neutral/1.0.0", "Test neural network g1290 · Neutral context.");
+            "beta-g1290-neutral/1.0.0", "Checkpoint g1290 · November 2026. From the first joint training run.");
         public static readonly NativeModel IL = new NativeModel("il","IL","brass-gumbel-is-mcts/il-v11-2-v1",
             "c4cdf78a1b90ae9ade7156878009e34ee355ec71ee67226f3fd8a95d09335a94",
             "a42304fa909cbc833cf258bcbe7d046647a272a6a1424def2e6d968bb079a141",
@@ -34,10 +34,22 @@ namespace BrassLegacyAI.Native
             "39a536967350d02ffcaa1b9aea6a3239777bae03783fabb58d4ae38e45bb73f9",
             "f228f4dd7f1a913ea11e908cb2ccb53b76cd14ca302da9e2e5479c505d1294f1",
             "beta2-g1190","part1-local-beta2-test","user-2026-11-10",Array.AsReadOnly(new[]{"neutral"}),
-            "beta2-g1190-neutral/1.0.0", "Re-start g1190 · Neutral context.",
+            "beta2-g1190-neutral/1.0.0", "Checkpoint g1190 · November 2026. From the restart training run.",
             "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
-        // Add future packaged models here; the roster, lookup and seat router share this registry.
-        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2});
+        // 1.4.66: the g12310 checkpoint (user, 2026-12-17). Trained with reward 3.0.0 (the 2.0.0 coefficients, the VP paid
+        // in two parts); admitted under Beta-Plus's 2.0.0 search reward. Model is the export's ID under that label
+        // (training ID 00c4ab44cd13896b7d79c790f0f3e92d2e4976eeb6c9b3d27f29d081507b4407).
+        public static readonly NativeModel Gamma1 = new NativeModel("gamma-1","Gamma-1","brass-gumbel-is-mcts/gamma1-g12310-v1",
+            "3a8ca40d9ddb7e64556581a486f914fd4544f07c62954781a64e027d93bf0a5d",
+            "ac74a4e8a6e7e75ce33bf991e51d421d4c6daaa94e4cf9f2acca8eb53231d97a",
+            "62010412ba2b24f9a6ac10cbd69a425445aef1af209bad69971dcdf36fae5ae1",
+            "gamma1-g12310","part1-local-gamma1-test","user-2026-12-17",Array.AsReadOnly(new[]{"neutral"}),
+            "gamma1-g12310-neutral/1.0.0", "Checkpoint g12310 · December 2026. The newest trained network.",
+            "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
+        // Add future packaged models here, oldest first; the roster, lookup and seat router share this registry.
+        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2,Gamma1});
+        // The chooser lists installed models newest first.
+        public static IEnumerable<NativeModel> NewestFirst { get { return All.Reverse(); } }
         NativeModel(string key,string label,string backend,string model,string export,string checkpoint,string directory,string scope,string decision,IReadOnlyList<string> focuses,
             string neutralProfile=null,string description="Current test neural network (g890). Neutral context; this is not the final trained model.",
             string reward="a84a3fccf2421d40aefc71c80d3b8839cf3ff22900eb6c5b917b821b5bb8d72e",double insolvencyCost=.02,double maxCost=.075)

@@ -473,6 +473,21 @@ def export(root, run=None, choice='latest', *, part_bytes=48 * CHUNK, calibratio
     # Publish selections only after every requested checkpoint has passed verification.
     for label, value in selected.items():
         write_pointer(output, label, bundles[label], value['entry'], value['reason'])
+    # Validation copies the parent bundle; drop parents no pointer refers to.
+    if calibration is not None:
+        referenced = set()
+        for path in output.glob('*.json'):
+            try:
+                pointer = read(path)
+            except (ValueError, OSError):
+                continue
+            if isinstance(pointer, dict) and pointer.get('format') == POINTER and 'bundle' in pointer:
+                referenced.add((output / pointer['bundle']).resolve())
+        for parent, _ in made.values():
+            parent = Path(parent).resolve()
+            if parent not in referenced and parent.parent == output.resolve() and parent.is_dir():
+                shutil.rmtree(parent)
+                print(f'Removed unvalidated parent bundle: {parent.name}')
     return bundles
 
 

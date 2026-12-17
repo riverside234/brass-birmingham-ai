@@ -11,7 +11,7 @@ namespace BrassLegacyAI.Native
     // readiness. Never alter the research manifest's null calibration receipt.
     public sealed class NativePackage
     {
-        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1).
+        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1). 1.4.66 adds Gamma-1.
         public const string Protocol = "brass-local-native/2.0.0";
         public const string Method = "shared_tree_v1";
         public const string Backend = "brass-gumbel-is-mcts/alpha-g890-v1";
@@ -35,7 +35,7 @@ namespace BrassLegacyAI.Native
         public readonly JObject Policy, ModelManifest;
         public static string GameRoot { get { return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(NativePackage).Assembly.Location), "../..")); } }
         public static string Location { get { return Path.Combine(GameRoot, "BrassNative", "alpha-g890"); } }
-        public static bool Enabled { get { return NativeModel.Alpha.Enabled || NativeModel.Beta.Enabled || NativeModel.IL.Enabled; } }
+        public static bool Enabled { get { return NativeModel.All.Any(m=>m.Enabled); } }
         public static string Hash(string path) { using(var sha=SHA256.Create()) using(var stream=File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant(); }
         public NativePackage(string directory) : this(directory,16) { }
         public NativePackage(string directory,int searchK)
@@ -87,7 +87,7 @@ namespace BrassLegacyAI.Native
             var spec=NativeModel.FromModel((string)model["model_id"]);
             if((string)model["reward_id"]!=spec.Reward || (double?)model["max_cost"]!=spec.MaxCost)
                 throw new InvalidDataException("NN reward identity differs from its registered checkpoint");
-            if(spec==NativeModel.IL || spec==NativeModel.Beta2) {
+            if(spec==NativeModel.IL || spec==NativeModel.Beta2 || spec==NativeModel.Gamma1) {
                 if(acceptance==null || (string)acceptance["version"]!="brass-local-utility-acceptance/1.0.0" ||
                     (string)acceptance["scope"]!=spec.Scope || (string)acceptance["decision"]!=spec.Decision ||
                     (string)acceptance["model_id"]!=spec.Model || (string)acceptance["export_sha256"]!=spec.Export ||

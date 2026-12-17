@@ -89,6 +89,9 @@ namespace BrassLegacyAI
                 panel.catalogs[family] = fixtureFamily == family && fixtureEntries != null ? Array.AsReadOnly(fixtureEntries) : AiSelectionCatalog.Entries(family);
                 panel.queries[family] = ""; panel.positions[family] = 1;
                 panel.drafts[family] = selectedChoice.Family == family ? selectedChoice : new AiChoice(family, family==AiFamily.AlphaTest?LocalMenu.TableNeuralChoice(row.Player):"random");
+                // 1.4.66: a remembered NN model that is not installed (a retired package) starts from the newest installed one.
+                if (family == AiFamily.AlphaTest && fixtureEntries == null)
+                    panel.drafts[family] = new AiChoice(family, AiSelectionCatalog.DefaultNeural(panel.drafts[family].EntryId));
             }
             root.gameObject.AddComponent<LightUiTheme>();
             var menu = row.GetComponentsInParent<Frameworks.View.Menu.CreateGame.CreateOfflineGameView>(true).FirstOrDefault();
@@ -123,13 +126,13 @@ namespace BrassLegacyAI
         }
         bool IsCurrent { get { return ReferenceEquals(active, this) && owner != null && owner.CanEdit && owner.BindingVersion == ownerVersion; } }
         void Remember()
-        { if (scroll != null) positions[Family] = scroll.verticalNormalizedPosition; }
+        { if (scroll != null && viewport != null) positions[Family] = scroll.verticalNormalizedPosition; }
         void Build()
         {
             rebuilding = true;
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             foreach (Transform child in transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
-            tiles.Clear(); pageButtons.Clear(); filter = null; random = null; scroll = null; clear = null;
+            tiles.Clear(); pageButtons.Clear(); filter = null; random = null; scroll = null; clear = null; viewport = null; content = null; empty = null;
             DifficultyButtons = new Button[0];
             SearchKButtons = new Button[0];
             TemperatureButtons = new Button[0];
@@ -159,19 +162,22 @@ namespace BrassLegacyAI
             larger.GetComponent<AiControlSurface>().Available = larger.interactable;
             close = Button(window, "Close chooser", "×", width - 70, 16, 48, 42, 25, Close);
             float sidebar = 208, bodyX = sidebar + 40, bodyWidth = width - bodyX - 24;
+            // 1.4.66: Gamma (placeholder slots, no models) leaves the live chooser; the isolated UI fixture keeps it.
             var pages = fixture ? new[] { PlayerSelectionPage.Human, PlayerSelectionPage.V4, PlayerSelectionPage.Gamma } :
-                new[] { PlayerSelectionPage.Human, PlayerSelectionPage.V4, PlayerSelectionPage.AlphaTest, PlayerSelectionPage.Gamma };
+                new[] { PlayerSelectionPage.Human, PlayerSelectionPage.V4, PlayerSelectionPage.AlphaTest };
             for (int i=0;i<pages.Length;i++) {
                 var page=pages[i];
                 var button = Button(window, "Page " + page, "", 22, 106 + i * 90, sidebar, 78, 24, () => SelectPage(page));
                 button.GetComponentInChildren<TextMeshProUGUI>().gameObject.SetActive(false);
                 AddIcon(button.transform, page == PlayerSelectionPage.Human ? AiIconKind.Human : page == PlayerSelectionPage.V4 ? AiIconKind.V4 : AiIconKind.Gamma, 12, 17, 30);
                 Text(button.transform, "Family", PageLabel(page), 52, 8, sidebar - 64, 34, 24).fontStyle = FontStyles.Bold;
-                Text(button.transform, "Count", page==PlayerSelectionPage.AlphaTest?catalogs[AiFamily.AlphaTest].Count+" models":page == PlayerSelectionPage.Human ? "Local player" : page == PlayerSelectionPage.V4 ? "6 + Random" : "Coming later", 52, 44, sidebar - 60, 24, 17).color = LightUi.Muted;
+                int models = catalogs[AiFamily.AlphaTest].Count(e => e.Available);
+                Text(button.transform, "Count", page==PlayerSelectionPage.AlphaTest?(models==1?"1 model":models+" models"):page == PlayerSelectionPage.Human ? "Local player" : page == PlayerSelectionPage.V4 ? "6 + Random" : "Coming later", 52, 44, sidebar - 60, 24, 17).color = LightUi.Muted;
                 pageButtons[page] = button; button.GetComponent<AiControlSurface>().Selected = CurrentPage == page;
             }
-            Text(window, "Page title", PageLabel(CurrentPage), bodyX, 100, 235, 38, 27).fontStyle = FontStyles.Bold;
-            countLabel = Text(window, "Page count", "", bodyX + 245, 104, bodyWidth - 245, 34, 19); countLabel.color = LightUi.Muted;
+            var pageTitle = Text(window, "Page title", PageLabel(CurrentPage), bodyX, 100, 235, 38, 27); pageTitle.fontStyle = FontStyles.Bold;
+            float countX = Mathf.Min(245, pageTitle.GetPreferredValues(pageTitle.text).x / unit + 18);
+            countLabel = Text(window, "Page count", "", bodyX + countX, 104, bodyWidth - countX, 34, 19); countLabel.color = LightUi.Muted;
             float footerHeight = 108 + Math.Max(0, TextScale - 1.15f) * 90;
             if (CurrentPage == PlayerSelectionPage.Human) {
                 countLabel.text = "Local hotseat play";
@@ -181,13 +187,15 @@ namespace BrassLegacyAI
                 Text(human, "Human heading", "Human", 104, 22, bodyWidth - 130, 60, 32).fontStyle = FontStyles.Bold;
                 Text(human, "Human description", "You control this player locally.", 104, 94, bodyWidth - 130, 44, 24);
                 Text(human, "Hotseat", "Choose Human for more than one seat to play together on this device.", 104, 148, bodyWidth - 140, 68, 22, true).color = LightUi.Muted;
+            } else if (CurrentPage == PlayerSelectionPage.AlphaTest) {
+                BuildNeural(bodyX, bodyWidth, height - footerHeight - 16);
             } else {
             Text(window, "Difficulty caption", "Difficulty", bodyX, 146, 137, 46, 21);
             DifficultyButtons = new Button[DifficultyCatalog.Keys.Length];
-            bool enabled = CurrentPage == PlayerSelectionPage.V4 || CurrentPage==PlayerSelectionPage.AlphaTest || fixture && catalogs[Family].Any(e => e.Available);
+            bool enabled = CurrentPage == PlayerSelectionPage.V4 || fixture && catalogs[Family].Any(e => e.Available);
             for (int i = 0; i < DifficultyButtons.Length; i++) {
                 string key = DifficultyCatalog.Keys[i];
-                string label = CurrentPage == PlayerSelectionPage.AlphaTest ? DifficultyCatalog.NativeButton(key) : DifficultyCatalog.Label(key) + " · " + DifficultyCatalog.Milliseconds(key) / 1000 + "s";
+                string label = DifficultyCatalog.Label(key) + " · " + DifficultyCatalog.Milliseconds(key) / 1000 + "s";
                 var button = DifficultyButtons[i] = Button(window, "Difficulty " + key, label, bodyX + 142 + i * 167, 146, 155, 46, 21, () => {
                     if (CurrentPage == PlayerSelectionPage.Gamma && !fixture) return;
                     DraftDifficulty = key; UpdateDifficulty(); UpdateSelection();
@@ -197,43 +205,8 @@ namespace BrassLegacyAI
                 button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
             }
             float helpX = 155 + 167 * DifficultyButtons.Length;
-            Text(window, "Difficulty help", CurrentPage == PlayerSelectionPage.Gamma ? "Gamma is not available yet." : CurrentPage == PlayerSelectionPage.AlphaTest ? "Simulations per turn · time varies" : "This seat's thinking time", bodyX + helpX, 146, bodyWidth - helpX, 46, 18, true).color = LightUi.Muted;
-            float searchOffset = CurrentPage == PlayerSelectionPage.AlphaTest ? 116 : 0;
-            if (searchOffset > 0) {
-                Text(window, "NN search caption", "NN search", bodyX, 204, 137, 46, 21);
-                SearchKButtons = new Button[Native.NativePackage.SearchKChoices.Count];
-                for (int i = 0; i < SearchKButtons.Length; i++) {
-                    int k = Native.NativePackage.SearchKChoices[i];
-                    var button = SearchKButtons[i] = Button(window, "NN search K" + k, "K = " + k,
-                        bodyX + 142 + i * 111, 204, 103, 46, 21, () => {
-                            DraftSearchK = k; UpdateSearchK(); UpdateSelection();
-                        });
-                    var mark = AiWidgets.Rect(button.transform, "Selected mark", P(84, 17), S(11, 11));
-                    mark.gameObject.AddComponent<AiSelectionMark>().raycastTarget = false;
-                    button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
-                }
-                float searchHelpX = 153 + 111 * SearchKButtons.Length;
-                Text(window, "NN search help", "First moves compared", bodyX + searchHelpX, 204, bodyWidth - searchHelpX, 46, 18, true).color = LightUi.Muted;
-                UpdateSearchK();
-                Text(window, "NN opening caption", "Opening", bodyX, 262, 137, 23, 20);
-                Text(window, "NN opening temperature caption", "temperature", bodyX, 285, 137, 23, 17).color = LightUi.Muted;
-                TemperatureButtons = new Button[Native.NativePackage.OpeningTemperatureChoices.Count];
-                for (int i = 0; i < TemperatureButtons.Length; i++) {
-                    double temperature = Native.NativePackage.OpeningTemperatureChoices[i];
-                    string label = temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-                    var button = TemperatureButtons[i] = Button(window, "NN opening temperature " + label,
-                        label, bodyX + 142 + i * 111, 262, 103, 46, 21, () => {
-                            DraftTemperature = temperature; UpdateTemperature(); UpdateSelection();
-                        });
-                    var mark = AiWidgets.Rect(button.transform, "Selected mark", P(84, 17), S(11, 11));
-                    mark.gameObject.AddComponent<AiSelectionMark>().raycastTarget = false;
-                    button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
-                }
-                float openingHelpX = 153 + 111 * TemperatureButtons.Length;
-                Text(window, "NN opening temperature help", "First 3 moves for this seat · then 1.0", bodyX + openingHelpX, 262, bodyWidth - openingHelpX, 46, 18, true).color = LightUi.Muted;
-                UpdateTemperature();
-            }
-            var box = AiWidgets.Rect(window, "Find AI", P(bodyX, 204 + searchOffset), S(bodyWidth - 88, 44)); box.gameObject.AddComponent<AiControlSurface>();
+            Text(window, "Difficulty help", CurrentPage == PlayerSelectionPage.Gamma ? "Gamma is not available yet." : "This seat's thinking time", bodyX + helpX, 146, bodyWidth - helpX, 46, 18, true).color = LightUi.Muted;
+            var box = AiWidgets.Rect(window, "Find AI", P(bodyX, 204), S(bodyWidth - 88, 44)); box.gameObject.AddComponent<AiControlSurface>();
             filter = box.gameObject.AddComponent<TMP_InputField>();
             var area = AiWidgets.Rect(box, "Text area", P(10, 3), S(bodyWidth - 110, 38)); area.gameObject.AddComponent<RectMask2D>();
             var inputText = Text(area, "Input", "", 0, 0, bodyWidth - 110, 38, 20);
@@ -241,14 +214,12 @@ namespace BrassLegacyAI
             filter.textViewport = area; filter.textComponent = inputText; filter.placeholder = placeholder; filter.characterLimit = 64;
             filter.SetTextWithoutNotify(queries[Family]);
             filter.onValueChanged.AddListener(value => { if (!IsCurrent) return; queries[Family] = value; positions[Family] = 1; RefreshGrid(); });
-            clear = Button(window, "Clear filter", "Clear", bodyX + bodyWidth - 80, 204 + searchOffset, 80, 44, 18, () => { filter.text = ""; filter.ActivateInputField(); });
-            var randomEntry = RandomEntry(); random = Tile(randomEntry, window, bodyX, 260 + searchOffset, bodyWidth, 68, true);
-            if(Family==AiFamily.AlphaTest)random.gameObject.SetActive(false);
+            clear = Button(window, "Clear filter", "Clear", bodyX + bodyWidth - 80, 204, 80, 44, 18, () => { filter.text = ""; filter.ActivateInputField(); });
+            var randomEntry = RandomEntry(); random = Tile(randomEntry, window, bodyX, 260, bodyWidth, 68, true);
             columns = Family == AiFamily.Gamma ? 4 : 3;
             cardHeight = (Family == AiFamily.Gamma ? 146 : 216) * TextScale / 1.15f;
-            float gridTop = Family == AiFamily.AlphaTest ? 376 : 340 + searchOffset;
+            float gridTop = 340;
             float gridHeight = Mathf.Max(80, height - gridTop - footerHeight - 16);
-            if(Family==AiFamily.AlphaTest)cardHeight=Mathf.Min(cardHeight,Mathf.Max(140,gridHeight));
             viewport = AiWidgets.Rect(window, "Styles viewport", P(bodyX, gridTop), S(bodyWidth, gridHeight)); viewport.gameObject.AddComponent<RectMask2D>();
             viewport.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .001f);
             scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.horizontal = false; scroll.vertical = true;
@@ -274,6 +245,156 @@ namespace BrassLegacyAI
             if (CurrentPage == PlayerSelectionPage.Human) SetDetails("Human · Local hotseat play. No AI difficulty or thinking allowance applies.");
             else { RefreshGrid(); UpdateDifficulty(); ShowDetails(catalogs[Family].FirstOrDefault(e => e.Choice.Equals(selected)) ?? RandomEntry()); }
             UpdateSelection(); UpdateNavigation();
+        }
+        // 1.4.66 NN page, in the order a player decides: the model (cards, newest first), the difficulty (simulations
+        // and the measured thinking time on one button), then the two search settings, each with one line of help.
+        // Hovering or focusing any control explains it in the footer.
+        void BuildNeural(float bodyX, float bodyWidth, float bottom)
+        {
+            float s = TextScale / 1.15f, caption = 150, x0 = bodyX + caption + 10, cw = bodyWidth - caption - 10;
+            var entries = catalogs[AiFamily.AlphaTest];
+            int available = entries.Count(e => e.Available);
+            countLabel.text = !LocalMenu.NativeSupported(owner.Player) ? "Requires a standard four-player game" : available == 0 ? "No models installed" :
+                (available == 1 ? "1 model" : available + " models") + " · each seat chooses its own";
+            columns = Math.Max(1, Math.Min(3, entries.Count));
+            int rows = Math.Max(1, (entries.Count + columns - 1) / columns);
+            float y = 146;
+            // Roomy when the window is tall enough (taller cards, three-line difficulty buttons, wider gaps); compact
+            // otherwise, with the cards shrinking last.
+            float rowHeight = 96 * s, settingHeight = 54 * s, gap = 34, settingGap = 14;
+            roomy = bottom - y >= rows * 150 * s + (rows - 1) * 12 + gap + rowHeight + gap + settingHeight + settingGap + settingHeight + 40;
+            if (!roomy) { rowHeight = 72 * s; settingHeight = 50 * s; gap = 22; settingGap = 12; }
+            float below = gap + rowHeight + gap + settingHeight + settingGap + settingHeight;
+            cardHeight = roomy ? 150 * s : Mathf.Max(84, Mathf.Min(136 * s, (bottom - y - below - (rows - 1) * 12) / rows));
+            float cardWidth = (cw - (columns - 1) * 12) / columns;
+            Caption("Model caption", "Model", entries.Count > 1 ? "newest first" : null, bodyX, y, caption, 58 * s);
+            for (int i = 0; i < entries.Count; i++)
+                tiles.Add(ModelCard(entries[i], x0 + (i % columns) * (cardWidth + 12), y + (i / columns) * (cardHeight + 12), cardWidth, cardHeight));
+            y += rows * cardHeight + (rows - 1) * 12 + gap;
+
+            Caption("Difficulty caption", "Difficulty", "per turn", bodyX, y, caption, rowHeight);
+            DifficultyButtons = new Button[DifficultyCatalog.Keys.Length];
+            float bw = (cw - 12 * (DifficultyButtons.Length - 1)) / DifficultyButtons.Length;
+            for (int i = 0; i < DifficultyButtons.Length; i++) {
+                string key = DifficultyCatalog.Keys[i];
+                var button = DifficultyButtons[i] = Button(window, "Difficulty " + key, DifficultyCatalog.Label(key), x0 + i * (bw + 12), y, bw, rowHeight, 23, () => {
+                    DraftDifficulty = key; UpdateDifficulty(); UpdateSelection(); ShowText(DifficultyCatalog.NativeDescription(key));
+                });
+                var label = button.GetComponentInChildren<TextMeshProUGUI>(); label.fontStyle = FontStyles.Bold;
+                float split = roomy ? .62f : .46f;
+                label.rectTransform.offsetMin = new Vector2(24 * unit, rowHeight * split * unit); label.rectTransform.offsetMax = new Vector2(-24 * unit, -4 * unit);
+                var detailLabel = Text(button.transform, "Detail", roomy ? DifficultyCatalog.NativeDetailLong(key) : DifficultyCatalog.NativeDetail(key),
+                    8, rowHeight * (1 - split) + 2, bw - 16, rowHeight * split - 8, 17);
+                detailLabel.alignment = TextAlignmentOptions.Top; detailLabel.color = LightUi.Muted; Fit(detailLabel);
+                Mark(button, bw - 25, 13);
+                Hint(button, DifficultyCatalog.NativeDescription(key));
+            }
+            y += rowHeight + gap;
+
+            float choiceWidth = 124, step = choiceWidth + 10, helpX = x0 + 3 * step + 10;
+            Caption("NN search caption", "Search", "root moves", bodyX, y, caption, settingHeight);
+            SearchKButtons = new Button[Native.NativePackage.SearchKChoices.Count];
+            for (int i = 0; i < SearchKButtons.Length; i++) {
+                int k = Native.NativePackage.SearchKChoices[i];
+                var button = SearchKButtons[i] = Button(window, "NN search K" + k, "K = " + k, x0 + i * step, y, choiceWidth, settingHeight, 21, () => {
+                    DraftSearchK = k; UpdateSearchK(); UpdateSelection(); ShowText(SearchKDescription(k));
+                });
+                button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
+                Mark(button, choiceWidth - 26, settingHeight / 2 - 5);
+                Hint(button, SearchKDescription(k));
+            }
+            Text(window, "NN search help", "First moves the search compares · default K = 16", helpX, y, bodyX + bodyWidth - helpX, settingHeight, 18, true).color = LightUi.Muted;
+            UpdateSearchK();
+            y += settingHeight + settingGap;
+
+            Caption("NN opening caption", "Opening", "temperature", bodyX, y, caption, settingHeight);
+            TemperatureButtons = new Button[Native.NativePackage.OpeningTemperatureChoices.Count];
+            for (int i = 0; i < TemperatureButtons.Length; i++) {
+                double temperature = Native.NativePackage.OpeningTemperatureChoices[i];
+                string label = temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                var button = TemperatureButtons[i] = Button(window, "NN opening temperature " + label, label, x0 + i * step, y, choiceWidth, settingHeight, 21, () => {
+                    DraftTemperature = temperature; UpdateTemperature(); UpdateSelection(); ShowText(TemperatureDescription(temperature));
+                });
+                button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
+                Mark(button, choiceWidth - 26, settingHeight / 2 - 5);
+                Hint(button, TemperatureDescription(temperature));
+            }
+            Text(window, "NN opening temperature help", "First 3 moves for this seat · then 1.0 · higher varies more", helpX, y,
+                bodyX + bodyWidth - helpX, settingHeight, 18, true).color = LightUi.Muted;
+            UpdateTemperature();
+            y += settingHeight;
+            // What the settings mean, in the space left above the footer (only where it fits).
+            const string note = "Every NN model uses the same search; only the trained network differs. Difficulty sets how many " +
+                "simulations this seat searches each turn: more simulations look further ahead and take longer. The times were " +
+                "measured on this laptop and vary with the position.";
+            float noteWidth = bodyWidth, noteHeight = 0;
+            var noteText = Text(window, "NN note", note, bodyX, y, noteWidth, 10, 17, true);
+            noteText.color = LightUi.Muted; noteHeight = noteText.GetPreferredValues(note, noteWidth * unit, 0).y / unit + 4;
+            noteText.rectTransform.sizeDelta = S(noteWidth, noteHeight);
+            if (y + 30 + noteHeight <= bottom) noteText.rectTransform.anchoredPosition = P(bodyX, y + 30);
+            else noteText.gameObject.SetActive(false);
+        }
+        static string SearchKDescription(int k)
+        {
+            return "K = " + k + ": the search compares " + k + " first moves at the root and narrows them down in rounds. " +
+                "A smaller K looks deeper at fewer moves; a larger K considers more of them. K = 16 is the default.";
+        }
+        static string TemperatureDescription(double temperature)
+        {
+            string value = temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            return "Opening temperature " + value + " for this seat's first 3 moves" + (temperature == 1.0 ? ": the network's own move choice. " :
+                ": higher values make openings more varied. ") + "Later moves use 1.0.";
+        }
+        void Caption(string name, string value, string sub, float x, float y, float w, float h)
+        {
+            if (sub == null) { Text(window, name, value, x, y, w, Math.Min(h, 46 * TextScale / 1.15f), 21); return; }
+            var main = Text(window, name, value, x, y + h / 2 - 27 * TextScale / 1.15f, w, 28 * TextScale / 1.15f, 21);
+            main.alignment = TextAlignmentOptions.BottomLeft;
+            var minor = Text(window, name + " detail", sub, x, y + h / 2 + 1, w, 24 * TextScale / 1.15f, 16);
+            minor.alignment = TextAlignmentOptions.TopLeft; minor.color = LightUi.Muted;
+        }
+        void Mark(Button button, float x, float y)
+        {
+            var mark = AiWidgets.Rect(button.transform, "Selected mark", P(x, y), S(11, 11));
+            mark.gameObject.AddComponent<AiSelectionMark>().raycastTarget = false;
+        }
+        void Hint(Button button, string text)
+        { var hint = button.gameObject.AddComponent<AiChoiceHint>(); hint.Panel = this; hint.Text = text; }
+        static void Fit(TextMeshProUGUI label)
+        {
+            label.enableAutoSizing = true; label.fontSizeMax = label.fontSize; label.fontSizeMin = label.fontSize * .72f;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+        }
+        Button ModelCard(AiCatalogEntry entry, float x, float y, float w, float h)
+        {
+            float s = TextScale / 1.15f;
+            var button = AiWidgets.Button(window, template, entry.Choice.EntryId, "", P(x, y), S(w, h), F(24));
+            button.GetComponentInChildren<TextMeshProUGUI>().gameObject.SetActive(false); button.interactable = entry.Available;
+            var surface = button.GetComponent<AiControlSurface>(); surface.Selected = entry.Available && selected.Equals(entry.Choice); surface.Available = entry.Available;
+            AddIcon(button.transform, AiIconKind.Gamma, 15, 13 + 4 * s, 28);
+            var name = Text(button.transform, "Name", entry.Name, 52, 10 * s, w - 66, 36 * s, 26);
+            name.fontStyle = FontStyles.Bold; name.overflowMode = TextOverflowModes.Ellipsis;
+            // "Checkpoint g12310 · December 2026. The newest trained network." On a wide card: the first part, then the
+            // sentence. On a narrow one: the first part on two lines (the footer shows the whole description).
+            string words = entry.Available ? entry.Description : entry.AvailabilityReason + ". " + entry.Description;
+            int cut = words.IndexOf(". ", StringComparison.Ordinal);
+            if (cut > 0) words = w >= 330 * s ? words.Substring(0, cut) + "\n" + words.Substring(cut + 2) :
+                words.Substring(0, cut).Replace(" · ", "\n");
+            float bottomRow = 30 * s;
+            var description = Text(button.transform, "Description", words, 16, 50 * s, w - 32, Math.Max(24, h - 50 * s - bottomRow - 4), 19, true);
+            description.color = LightUi.Muted; description.overflowMode = TextOverflowModes.Ellipsis; description.alignment = TextAlignmentOptions.TopLeft;
+            if (entry.Badge.Length > 0) {
+                var pill = AiWidgets.Rect(button.transform, "Badge", P(0, 0), S(10, 10));
+                pill.gameObject.AddComponent<LightUiSurface>().Role = LightSurfaceRole.Secondary; pill.GetComponent<LightUiSurface>().raycastTarget = false;
+                var badge = Text(pill, "Badge label", entry.Badge, 0, 0, 10, 24 * s, 15);
+                badge.alignment = TextAlignmentOptions.Center; badge.color = LightUi.Accent; badge.fontStyle = FontStyles.Bold;
+                float badgeWidth = badge.GetPreferredValues(entry.Badge).x / unit + 22;
+                pill.anchoredPosition = P(14, h - bottomRow - 2); pill.sizeDelta = S(badgeWidth, 24 * s);
+                badge.rectTransform.sizeDelta = S(badgeWidth, 24 * s);
+            }
+            if (surface.Selected) Mark(button, w - 29, h - bottomRow / 2 - 9);
+            var hint = button.gameObject.AddComponent<AiChoiceHint>(); hint.Panel = this; hint.Entry = entry;
+            button.onClick.AddListener(() => Commit(entry)); return button;
         }
         void AddIcon(Transform parent, AiIconKind kind, float x, float y, float size)
         { var rect = AiWidgets.Rect(parent, "Icon", P(x, y), S(size, size)); var icon = rect.gameObject.AddComponent<AiChoiceIcon>(); icon.Kind = kind; icon.raycastTarget = false; }
@@ -361,11 +482,17 @@ namespace BrassLegacyAI
         {
             selectionText.text = CurrentPage == PlayerSelectionPage.Human ? "Selection: Human · Local player" : CurrentPage == PlayerSelectionPage.Gamma && !fixture ?
                 "Gamma is not available yet. Choose an available AI for this seat." :
-                "Selection: " + (Family==AiFamily.AlphaTest?"NN":Family.ToString()) + " · " + (selected.EntryId == "random" ? "Random" : catalogs[Family].First(e => e.Choice.Equals(selected)).Name) +
+                "Selection: " + (Family==AiFamily.AlphaTest?"NN":Family.ToString()) + " · " + EntryName(selected) +
                 " · " + (Family == AiFamily.AlphaTest ? DifficultyCatalog.NativeSummary(DraftDifficulty) : DifficultyCatalog.Label(DraftDifficulty) + " · up to " + DifficultyCatalog.Milliseconds(DraftDifficulty) / 1000 + "s") +
                 (Family == AiFamily.AlphaTest ? " · K = " + DraftSearchK + " · Opening " + DraftTemperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "");
             ApplyButton.interactable = CanApply(); var surface = ApplyButton.GetComponent<AiControlSurface>();
             surface.Available = ApplyButton.interactable; surface.Selected = ApplyButton.interactable; surface.SetVerticesDirty();
+        }
+        string EntryName(AiChoice choice)
+        {
+            if (choice.EntryId == "random") return "Random";
+            var entry = catalogs[Family].FirstOrDefault(e => e.Choice.Equals(choice));
+            return entry != null ? entry.Name : Family == AiFamily.AlphaTest && Native.NativeModel.ValidChoice(choice.EntryId) ? Native.NativeModel.FromChoice(choice.EntryId).Label : choice.EntryId;
         }
         void Apply()
         {
@@ -379,12 +506,12 @@ namespace BrassLegacyAI
         }
         void RefreshGrid()
         {
-            if (rebuilding) return;
+            if (rebuilding || viewport == null) return;
             foreach (var tile in tiles) { tile.gameObject.SetActive(false); Destroy(tile.gameObject); } tiles.Clear();
             string query = queries[Family].Trim(); var entries = catalogs[Family];
             var shown = entries.Where(e => query.Length == 0 || e.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 e.Description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
-            countLabel.text = Family==AiFamily.AlphaTest ? (LocalMenu.NativeSupported(owner.Player)?shown.Length+" models · Choose independently per seat":"Requires a standard four-player game") : Family == AiFamily.Gamma ? shown.Length + " of " + entries.Count + " models · " + entries.Count(e => e.Available) + " available" +
+            countLabel.text = Family == AiFamily.Gamma ? shown.Length + " of " + entries.Count + " models · " + entries.Count(e => e.Available) + " available" +
                 (entries.Any(e => e.Available) ? "" : " · Models not installed") : shown.Length + " of " + entries.Count + " styles · Plans adapt during play";
             float w = (gridWidth - (columns - 1) * 12) / columns;
             for (int i = 0; i < shown.Length; i++) tiles.Add(Tile(shown[i], content, (i % columns) * (w + 12), (i / columns) * (cardHeight + 12), w, cardHeight, false));
@@ -423,8 +550,9 @@ namespace BrassLegacyAI
         List<Selectable> FocusOrder()
         {
             var controls = new List<Selectable>(pageButtons.OrderBy(p=>p.Key==PlayerSelectionPage.Gamma?4:(int)p.Key).Select(p=>(Selectable)p.Value));
-            controls.AddRange(DifficultyButtons); controls.AddRange(SearchKButtons); controls.AddRange(TemperatureButtons); controls.AddRange(new Selectable[] { filter, clear, random });
-            controls.AddRange(tiles); controls.AddRange(new[] { smaller, larger, close, footerClose, ApplyButton });
+            if (Neural) { controls.AddRange(tiles); controls.AddRange(DifficultyButtons); controls.AddRange(SearchKButtons); controls.AddRange(TemperatureButtons); }
+            else { controls.AddRange(DifficultyButtons); controls.AddRange(new Selectable[] { filter, clear, random }); controls.AddRange(tiles); }
+            controls.AddRange(new[] { smaller, larger, close, footerClose, ApplyButton });
             return controls.Where(c => c != null && c.IsActive() && c.IsInteractable()).ToList();
         }
         void UpdateNavigation()
@@ -433,6 +561,7 @@ namespace BrassLegacyAI
             for (int i = 0; i < focus.Count; i++) focus[i].navigation = new Navigation { mode = Navigation.Mode.Explicit,
                 selectOnUp = focus[(i + focus.Count - 1) % focus.Count], selectOnDown = focus[(i + 1) % focus.Count],
                 selectOnLeft = focus[(i + focus.Count - 1) % focus.Count], selectOnRight = focus[(i + 1) % focus.Count] };
+            if (Neural) { NeuralNavigation(); return; }
             for (int i = 0; i < tiles.Count; i++) {
                 var tile = tiles[i]; if (!tile.interactable) continue;
                 tile.navigation = new Navigation { mode = Navigation.Mode.Explicit,
@@ -442,6 +571,25 @@ namespace BrassLegacyAI
                     selectOnDown = i + columns < tiles.Count ? tiles[i + columns] : ApplyButton };
             }
         }
+        bool Neural { get { return CurrentPage == PlayerSelectionPage.AlphaTest; } }
+        bool roomy;
+        public bool RoomyLayout { get { return roomy; } }
+        // Arrow keys on the NN page move within a row (cards, difficulties, K, opening) and between rows.
+        void NeuralNavigation()
+        {
+            var rows = new List<Selectable[]> { tiles.Where(t => t.interactable).Cast<Selectable>().ToArray(), DifficultyButtons, SearchKButtons, TemperatureButtons,
+                new Selectable[] { footerClose, ApplyButton } }.Select(r => r.Where(c => c != null && c.IsActive() && c.IsInteractable()).ToArray()).Where(r => r.Length > 0).ToList();
+            Selectable page = pageButtons[CurrentPage];
+            for (int r = 0; r < rows.Count; r++) for (int i = 0; i < rows[r].Length; i++) {
+                var row = rows[r];
+                rows[r][i].navigation = new Navigation { mode = Navigation.Mode.Explicit,
+                    selectOnLeft = i > 0 ? row[i - 1] : r < rows.Count - 1 ? page : row[i],
+                    selectOnRight = i + 1 < row.Length ? row[i + 1] : row[i],
+                    selectOnUp = r > 0 ? rows[r - 1][Math.Min(i, rows[r - 1].Length - 1)] : page,
+                    selectOnDown = r + 1 < rows.Count ? rows[r + 1][Math.Min(i, rows[r + 1].Length - 1)] : row[i] };
+            }
+            if (rows.Count > 0) { var nav = page.navigation; nav.selectOnRight = rows[0][0]; page.navigation = nav; }
+        }
         void FocusSelection()
         {
             var match = CurrentPage == PlayerSelectionPage.Human ? null : Tiles.FirstOrDefault(b => b.name == selected.EntryId && b.interactable);
@@ -449,11 +597,13 @@ namespace BrassLegacyAI
         }
         void Reveal(Button button)
         {
-            if (!tiles.Contains(button)) return;
+            if (!tiles.Contains(button) || content == null || viewport == null) return;
             float y = -((RectTransform)button.transform).anchoredPosition.y, offset = content.anchoredPosition.y;
             if (y < offset) offset = y; else if (y + cardHeight * unit > offset + viewport.rect.height) offset = y + cardHeight * unit - viewport.rect.height;
             content.anchoredPosition = new Vector2(0, Mathf.Clamp(offset, 0, Math.Max(0, content.rect.height - viewport.rect.height)));
         }
+        internal void ShowText(string value)
+        { if (!String.IsNullOrEmpty(value) && detailText != null) SetDetails(value); }
         internal void ShowDetails(AiCatalogEntry entry)
         {
             if (entry == null || detailText == null) return;
@@ -511,8 +661,10 @@ namespace BrassLegacyAI
     {
         public AiSelectionPanel Panel;
         public AiCatalogEntry Entry;
-        public void OnPointerEnter(PointerEventData data) { if (Panel != null) Panel.ShowDetails(Entry); }
-        public void OnSelect(BaseEventData data) { if (Panel != null) Panel.ShowDetails(Entry); }
+        public string Text;
+        void Show() { if (Panel == null) return; if (Entry != null) Panel.ShowDetails(Entry); else Panel.ShowText(Text); }
+        public void OnPointerEnter(PointerEventData data) { Show(); }
+        public void OnSelect(BaseEventData data) { Show(); }
     }
     public enum AiIconKind { V4, Gamma, Random, Human }
     public sealed class AiChoiceIcon : MaskableGraphic

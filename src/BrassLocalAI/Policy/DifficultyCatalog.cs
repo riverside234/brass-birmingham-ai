@@ -59,6 +59,12 @@ namespace BrassLegacyAI
             }
         }
         public static string Count(int simulations) { return simulations.ToString("N0", CultureInfo.InvariantCulture); }
+        // "3–9 s": the measured thinking-time range on this laptop.
+        public static string NativeTime(string key) { var seconds = NativeSeconds(key); return seconds[0] + "–" + seconds[1] + " s"; }
+        // "7,000 sims · 3–9 s", the second line of an NN difficulty button (1.4.66 chooser).
+        public static string NativeDetail(string key) { return Count(Simulations(key)) + " sims · " + NativeTime(key); }
+        // "7,000 simulations\nabout 3–9 s", the same on two lines when the chooser has room.
+        public static string NativeDetailLong(string key) { return Count(Simulations(key)) + " simulations\nabout " + NativeTime(key); }
         // "Hard · 7k" on an NN difficulty button.
         public static string NativeButton(string key) { return Label(key) + " · " + Simulations(key) / 1000 + "k"; }
         // "Hard · 7,000 simulations"
