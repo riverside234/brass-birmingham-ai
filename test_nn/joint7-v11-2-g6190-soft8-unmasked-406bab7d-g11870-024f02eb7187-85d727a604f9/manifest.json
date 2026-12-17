@@ -1,0 +1,107 @@
+{
+  "format": "migration-test-nn/1.0.0",
+  "created_utc": "2026-12-17T08:19:26.050385+00:00",
+  "source_run": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked",
+  "committed_generation": 13414,
+  "state_sha256": "85d727a604f9b48d590d8972a806b0af5c58f3dc2fddd7f5d379b7c90aff8f8d",
+  "recorded_checkpoint": {
+    "path": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked/population/weights-c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2-aux-a93d36923bea6d81.pt",
+    "sha256": "9cbe07644330e5d549eea6fb88460cb487934e5242cd0d7ad3bc35d6ab5ffcbb",
+    "model_id": "c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2",
+    "generation": 11870,
+    "auxiliary_heads": {
+      "contract": "saved-companion-heads/1.0.0",
+      "identity": "a93d36923bea6d819f57b09e3379d8c93f55ea757fe03be5663a072799d1f60c",
+      "generation": 11870,
+      "model_id": "c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2",
+      "head_sha256": "d74a0a54e356da425e8f2f9672b20725eb763ef590eb17f18faaba0ff08a6f58"
+    },
+    "weights_only": true
+  },
+  "checkpoint": {
+    "path": "checkpoint.pt",
+    "bytes": 38197579,
+    "sha256": "024f02eb71874214e88ab84aeae0bde4cd1990ea8d7d0b0669c533970484d641"
+  },
+  "parts": [
+    {
+      "path": "checkpoint.pt.part0001",
+      "bytes": 38197579,
+      "sha256": "024f02eb71874214e88ab84aeae0bde4cd1990ea8d7d0b0669c533970484d641"
+    }
+  ],
+  "metadata": [
+    {
+      "path": "state.json",
+      "bytes": 16413434,
+      "sha256": "85d727a604f9b48d590d8972a806b0af5c58f3dc2fddd7f5d379b7c90aff8f8d"
+    },
+    {
+      "path": "config.json",
+      "bytes": 84692,
+      "sha256": "b9baf9d5a263b82e0ee6172102e656e0f4905e60cef8bb07f1ddbe55bc279c10"
+    },
+    {
+      "path": "source.json",
+      "bytes": 171,
+      "sha256": "059f4a2221f3672e326d9c1f03e67862fe60167d4de6589086891c546931a4ad"
+    },
+    {
+      "path": "calibration.json",
+      "bytes": 74759,
+      "sha256": "3b93b7413afc06263063effe84575e2bcebfc43e34b3afd459708c7b280e9e57"
+    },
+    {
+      "path": "model-config.json",
+      "bytes": 776,
+      "sha256": "1a402db0e13e0d89e1dc90004880218d2cd2c7528623d1584057d6d7c964903d"
+    },
+    {
+      "path": "validation-games/000.jsonl.gz",
+      "bytes": 3227275,
+      "sha256": "ee6f24883baae7d6edbad261d9b9a2663d167c44abaabaeed3907535431eef1e"
+    },
+    {
+      "path": "validation-games/001.jsonl.gz",
+      "bytes": 3395080,
+      "sha256": "c19f46d66ebb880b8ba89dd09ff5c56c4657edf955298540ff4a6b80acf21eb1"
+    },
+    {
+      "path": "validation-games/002.jsonl.gz",
+      "bytes": 3198759,
+      "sha256": "829b047f0f5c2a6b35026389b97ddc91b4e5bb1a3892c8a382257024fac34331"
+    },
+    {
+      "path": "validation-games/003.jsonl.gz",
+      "bytes": 3341082,
+      "sha256": "730daca6233d97b7c76bcd265c5a4aafaf75a4b583ee2c814b5d396e738f167c"
+    }
+  ],
+  "config_scope": "Source run at snapshot time; checkpoint.model_config and reward are authoritative for an older best/anchor. Not a resume bundle.",
+  "derived_checkpoint": {
+    "path": "checkpoint.pt",
+    "generation": 11870,
+    "model_id": "c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2",
+    "sha256": "024f02eb71874214e88ab84aeae0bde4cd1990ea8d7d0b0669c533970484d641",
+    "derived": true
+  },
+  "calibration": {
+    "request_id": "1bb9c2f0fc4c93421e9ef28d943691d65e2d8358b96630137225173666a0fd88",
+    "ready": true,
+    "mode": "read-only-validation",
+    "weights_unchanged": true,
+    "source_checkpoint_sha256": "89eba8ba0ee7f493625664b5c2ae115024c41493a7232f6a155a7963d771dff6",
+    "source_bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g11870-89eba8ba0ee7-85d727a604f9",
+    "contract": "migration-utility-readonly-validation/1.0.0"
+  },
+  "slimmed": {
+    "contract": "test-nn-retired-receipts-dropped/1.0.0",
+    "source_checkpoint_sha256": "9cbe07644330e5d549eea6fb88460cb487934e5242cd0d7ad3bc35d6ab5ffcbb",
+    "source_bytes": 105513735,
+    "checkpoint_sha256": "89eba8ba0ee7f493625664b5c2ae115024c41493a7232f6a155a7963d771dff6",
+    "retired_receipts_dropped": {
+      "teacher_phase": 7451,
+      "search_value": 200756
+    }
+  }
+}
