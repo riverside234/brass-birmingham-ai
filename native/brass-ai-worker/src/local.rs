@@ -1,21 +1,25 @@
 //! Part 1 local transport. Research inputs, scripted inference and full states
-//! are deliberately absent from this protocol. One Pair owns both CPU lanes.
-use crate::pair::{Decision, Pair};
+//! are deliberately absent from this protocol. 1.4.65: one owner searches one
+//! tree on a thread per performance core (`shared_owner.rs`), for a fixed
+//! number of simulations with a time cap.
+use crate::shared_owner::{Decision, Owner, Slot};
 use brass_ai_core::{
-    evaluation::BatchPolicy,
     framing::{read_frame, write_frame},
     protocol::BuildIdentity,
     search::{
         self,
         brass::Input,
-        session::{Identity, Mode, Startup, TurnKey},
+        session::{
+            shared::{self as tree, Layout, Policy, VirtualLoss},
+            Identity, TurnKey,
+        },
         Config,
     },
     CoreError,
 };
 use brass_ai_inference::{
     manifest::{self, Bundle, Manifest},
-    runtime::CpuEvaluator,
+    runtime::{CpuEvaluator, Prepared},
 };
 use crossbeam_channel::{bounded, Select, TryRecvError};
 use serde::{Deserialize, Serialize};
@@ -31,14 +35,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const PROTOCOL: &str = "brass-local-native/1.0.0";
+pub const PROTOCOL: &str = "brass-local-native/2.0.0";
 pub use crate::local_model::{BACKEND, MODEL, EXPORT, CHECKPOINT, PROFILE, PROFILE_PREFIX, INDUSTRY_FOCUSES};
 pub use crate::local_model::REWARD;
-// The selected allowance is entirely search work. A single additional second
-// covers retirement, legal completion and host delivery on the original clock.
+// The cap (milliseconds per simulation) is entirely search work. A single
+// additional second covers retirement, legal completion and host delivery on
+// the original clock.
 const DELIVERY_GRACE_MS: u64 = 1_000;
 const DELIVERY_GRACE_NS: u64 = DELIVERY_GRACE_MS * 1_000_000;
 type Result<T> = std::result::Result<T, CoreError>;
+/// 1.4.65 simulations per turn: Easy, Mid, Hard (the default), Max.
+pub const SIMULATIONS: [u64; 4] = [3000, 5000, 7000, 9000];
+/// First moves compared at the root.
+pub const K_CHOICES: [usize; 3] = [8, 16, 32];
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -85,6 +94,28 @@ impl Acceptance {
         )
     }
 }
+/// 1.4.65: the local search method. Only the shared tree is admitted.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Method {
+    SharedTreeV1,
+}
+/// Search threads: one per performance core when the worker is pinned to them.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Threads {
+    /// At most this many, however many performance cores there are.
+    pub most: usize,
+    /// When the worker is not pinned (one efficiency class, another platform).
+    pub unpinned: usize,
+}
+/// Where the network calls run, and how long a joint call waits for leaves.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkBatch {
+    pub layout: Layout,
+    pub flush_us: u64,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
@@ -92,22 +123,24 @@ pub struct Package {
     pub backend: String,
     pub model_manifest_sha256: String,
     pub acceptance: Acceptance,
+    /// The base search settings; each request sets K, simulations and c2.
     pub config: Config,
-    pub k_by_allowance_ms: BTreeMap<u64, usize>,
-    pub startup_ns: u64,
-    pub startup_source: String,
-    /// 1.4.63: the startup estimate by era stage; `startup_ns` stays the fallback and bounds it.
-    #[serde(default)]
-    pub startup_ns_by_stage: Option<crate::local_startup::StartupByStage>,
     pub warmup_sha256: String,
-    #[serde(default)]
-    pub method: search::session::focus::Method,
+    pub method: Method,
     #[serde(default = "default_temperature")]
     pub policy_temperature: f64,
-    /// 1.4.64: leaf batching for both lanes (root-distinct waves). Absent: one
-    /// trajectory per network call, as before.
-    #[serde(default)]
-    pub batch: Option<BatchPolicy>,
+    /// First moves compared at the root (table-wide).
+    pub k: usize,
+    /// Simulations per turn by difficulty: Easy, Mid, Hard, Max.
+    pub simulations: Vec<u64>,
+    /// The Q weight for each simulation count (held near the 1.4.64 8 s weight).
+    pub c2_by_simulations: BTreeMap<u64, f64>,
+    /// The search's cap: this many milliseconds per simulation.
+    pub deadline_ms_per_simulation: u64,
+    pub threads: Threads,
+    pub in_flight_per_thread: usize,
+    pub virtual_loss: VirtualLoss,
+    pub batch: NetworkBatch,
 }
 fn default_temperature() -> f64 {
     1.0
@@ -127,33 +160,7 @@ impl Package {
             "package identity",
         )?;
         let p: Self = serde_json::from_slice(&bytes).map_err(|e| search::invalid(e.to_string()))?;
-        crate::local_temperature::validate(p.policy_temperature)?;
-        search::check(
-            p.protocol == PROTOCOL
-                && p.backend == BACKEND
-                && !p.config.trace
-                && p.config.simulations == 64
-                && p.config.k == 8
-                && p.startup_ns >= 1_000_000
-                && p.startup_ns <= 100_000_000
-                && manifest::label(&p.startup_source)
-                && p.startup_ns_by_stage.as_ref().map_or(true, |t| t.valid(p.startup_ns)),
-            "unsupported local search settings",
-        )?;
-        p.config.validate()?;
-        if let Some(batch) = p.batch {
-            validate_batch(batch)?;
-        }
-        search::check(
-            p.k_by_allowance_ms
-                .keys()
-                .copied()
-                .eq([4000, 8000, 10000, 12000]),
-            "missing or unsupported search allowance",
-        )?;
-        for &allowance in p.k_by_allowance_ms.keys() {
-            p.search_config(allowance)?.validate()?;
-        }
+        p.validate()?;
         let model = path
             .parent()
             .ok_or_else(|| search::invalid("package directory"))?
@@ -162,15 +169,70 @@ impl Package {
             .validate(&Bundle::load(&model, &p.model_manifest_sha256)?.manifest)?;
         Ok((p, model))
     }
-
-    fn search_config(&self, allowance_ms: u64) -> Result<Config> {
+    fn validate(&self) -> Result<()> {
+        crate::local_temperature::validate(self.policy_temperature)?;
+        search::check(
+            self.protocol == PROTOCOL
+                && self.backend == BACKEND
+                && self.method == Method::SharedTreeV1
+                && !self.config.trace
+                && self.config.simulations == 64
+                && self.config.k == 8
+                && K_CHOICES.contains(&self.k)
+                && self.simulations == SIMULATIONS
+                && self.c2_by_simulations.keys().copied().eq(SIMULATIONS)
+                && self
+                    .c2_by_simulations
+                    .values()
+                    .all(|c2| c2.is_finite() && *c2 > 0. && *c2 <= 0.1)
+                && (1..=10).contains(&self.deadline_ms_per_simulation)
+                && (1..=tree::MAX_THREADS).contains(&self.threads.most)
+                && (1..=self.threads.most).contains(&self.threads.unpinned)
+                && self.in_flight_per_thread >= 1
+                && self.threads.most * self.in_flight_per_thread <= tree::MAX_IN_FLIGHT,
+            "unsupported local search settings",
+        )?;
+        self.config.validate()?;
+        for threads in 1..=self.threads.most {
+            self.policy(threads).validate()?;
+        }
+        for &simulations in &self.simulations {
+            self.search_config(simulations)?.validate()?;
+        }
+        Ok(())
+    }
+    /// One search thread per performance core (at most `threads.most`) when
+    /// the worker runs pinned to them; otherwise `threads.unpinned`.
+    pub fn threads_for(&self, placement: &crate::local_cpu::Placement) -> usize {
+        if placement.pinned && placement.performance_cores > 0 {
+            (placement.performance_cores as usize).min(self.threads.most)
+        } else {
+            self.threads.unpinned
+        }
+    }
+    pub fn policy(&self, threads: usize) -> Policy {
+        Policy {
+            threads,
+            max_in_flight: threads * self.in_flight_per_thread,
+            virtual_loss: self.virtual_loss,
+            layout: self.batch.layout,
+            flush_us: self.batch.flush_us,
+        }
+    }
+    /// The whole turn's settings for a difficulty's simulation count.
+    fn search_config(&self, simulations: u64) -> Result<Config> {
         let mut config = self.config.clone();
-        // Use the seat's whole-turn setting, never its diminishing remainder.
-        config.k = *self
-            .k_by_allowance_ms
-            .get(&allowance_ms)
-            .ok_or_else(|| search::invalid("unsupported search allowance"))?;
+        config.k = self.k;
+        config.simulations = simulations;
+        config.c2 = *self
+            .c2_by_simulations
+            .get(&simulations)
+            .ok_or_else(|| search::invalid("unsupported simulation count"))?;
         Ok(config)
+    }
+    /// The turn's cap, then the delivery grace: the turn clock.
+    fn turn_ms(&self, simulations: u64) -> u64 {
+        simulations * self.deadline_ms_per_simulation + DELIVERY_GRACE_MS
     }
 }
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -191,8 +253,10 @@ pub enum Operation {
     Health,
     Search {
         ticket: Ticket,
-        allowance_ms: u64,
-        remaining_ms: u64,
+        /// The difficulty's simulations for this turn.
+        simulations: u64,
+        /// What remains of the turn clock (cap plus delivery grace).
+        deadline_ms: u64,
         input_json: String,
         #[serde(default)]
         policy_temperature: Option<f64>,
@@ -228,15 +292,6 @@ fn emit(id: u64, status: &str, data: Value) -> io::Result<()> {
     );
     result
 }
-/// 1.4.64: a local batch policy keeps the one-at-a-time search: more than one
-/// pending trajectory only in root-distinct waves.
-fn validate_batch(batch: BatchPolicy) -> Result<()> {
-    search::session::cooperative::validate_policy(batch)?;
-    search::check(
-        batch.pending_limit == 1 || batch.distinct_roots,
-        "local batches must be root-distinct",
-    )
-}
 fn focus_context(profile: &str) -> Option<([f64; 4], [f64; 8])> {
     let name = profile
         .strip_prefix(PROFILE_PREFIX)?
@@ -250,7 +305,13 @@ fn focus_context(profile: &str) -> Option<([f64; 4], [f64; 8])> {
     }
     Some((style, intent))
 }
-fn validate_input(ticket: &Ticket, input: &Input, allowance: u64, remaining: u64) -> Result<()> {
+fn validate_input(
+    ticket: &Ticket,
+    input: &Input,
+    simulations: u64,
+    deadline_ms: u64,
+    turn_ms: u64,
+) -> Result<()> {
     search::check(
         manifest::label(&ticket.game_instance)
             && manifest::label(&ticket.game_id)
@@ -261,10 +322,10 @@ fn validate_input(ticket: &Ticket, input: &Input, allowance: u64, remaining: u64
             && ticket.profile == input.context.profile_id
             && manifest::digest(&ticket.root_sha256)
             && ticket.source_sha256 == BuildIdentity::current().source_sha256
-            && [4000, 8000, 10000, 12000].contains(&allowance)
-            && remaining > 0
-            && remaining <= allowance.saturating_add(DELIVERY_GRACE_MS),
-        "request identity/allowance mismatch",
+            && SIMULATIONS.contains(&simulations)
+            && deadline_ms > 0
+            && deadline_ms <= turn_ms,
+        "request identity/simulations/deadline mismatch",
     )?;
     search::check(
         input.context.model_id == MODEL
@@ -284,44 +345,48 @@ fn validate_input(ticket: &Ticket, input: &Input, allowance: u64, remaining: u64
 }
 struct Active {
     id: u64,
-    pair_id: u64,
+    owner_id: u64,
     ticket: Ticket,
     deadline: Instant,
     requested_k: usize,
+    simulations: u64,
     temperature: f64,
 }
-fn compact(d: Decision, ticket: Ticket, requested_k: usize, temperature: f64) -> Value {
-    let mut value = json!({"ticket":ticket,"backend":BACKEND,"model_id":MODEL,"export_sha256":EXPORT,
-        "actions":d.result.action_ids,"provenance":d.result.provenance,
-        "completed":d.lanes.iter().map(|l| l.outcome.completed).sum::<u64>(),
-        "sessions":2,"threads_per_session":1,"retired":true,"requested_k":requested_k,
-        "policy_temperature":temperature,"temperature_scope":"all_nn_policy_evaluations",
-        "industry_focus":ticket.profile.strip_prefix(PROFILE_PREFIX).and_then(|s| s.strip_suffix("/1.0.0")),
+fn compact(d: Decision, a: &Active) -> Value {
+    let r = &d.result;
+    let m = r.shared.as_ref();
+    let mut value = json!({"ticket":a.ticket,"backend":BACKEND,"model_id":MODEL,"export_sha256":EXPORT,
+        "actions":r.action_ids,"provenance":r.provenance,
+        "method":Method::SharedTreeV1,"search_identity":d.identity,
+        "simulations":a.simulations,"completed":r.completed,
+        "cap_stopped":m.is_some_and(|m| m.deadline_stop),
+        "sessions":1,"threads":d.threads,"policy_max_in_flight":d.policy.max_in_flight,
+        "max_in_flight":m.map_or(0, |m| m.max_in_flight),
+        "batch_layout":d.policy.layout,"batch_sizes":m.map(|m| m.batch_sizes.clone()).unwrap_or_default(),
+        "virtual_loss":d.policy.virtual_loss,"virtual_visits":m.map_or(0, |m| m.virtual_visits),
+        "collisions":m.map_or(0, |m| m.collisions),
+        "retired":true,"requested_k":a.requested_k,
+        "policy_temperature":a.temperature,"temperature_scope":"all_nn_policy_evaluations",
+        "industry_focus":a.ticket.profile.strip_prefix(PROFILE_PREFIX).and_then(|s| s.strip_suffix("/1.0.0")),
         "replay":{
-            "version":"brass-local-replay/1.0.0",
-            "root_epoch":d.result.root_epoch,
-            "supporting_root_epoch":d.result.supporting_root_epoch,
-            "root_gumbels":d.result.gumbels,
-            "owners":d.lanes.iter().enumerate().map(|(owner,lane)|json!({
-                "owner":owner,"root_epoch":lane.outcome.root_epoch,
-                "completed":lane.outcome.completed,"attempted":lane.outcome.attempted,
-                "partial_completed":lane.outcome.partial_completed,"quota":lane.outcome.quota,
-                "effective_k":lane.outcome.effective_k,
-                "snapshot":lane.outcome.snapshot,"work_stopped_ns":lane.outcome.work_stopped_ns,
-                "last_completion_ns":lane.outcome.last_completion_ns,
-                "retired_pending":lane.outcome.retired_pending,
-                "seed_xor":if owner==0 {0} else {0xd1b54a32d192ed03_u64},
-                "sample_seed_xor":if owner==0 {0} else {0x9e3779b97f4a7c15_u64}
-            })).collect::<Vec<_>>()},
-        "response_ready_ns":d.response_ready_ns,"deadline_ns":d.result.budget.deadline_ns});
-    if let Some(focus) = d.focus {
-        value["search_revision"] = json!({"version":"brass-local-focus/2.0.0", "focus":focus,
-            "focused_owners":d.focused_lanes.map(|lanes| lanes.map(|l| json!({
-                "epoch":2,"completed":l.outcome.completed,"effective_k":l.outcome.effective_k,
-                "cache_hits":l.outcome.cache_hits,"watermark":l.outcome.snapshot.as_ref().map(|s|s.support_watermark),
-                "last_completion_ns":l.outcome.last_completion_ns,"work_stopped_ns":l.outcome.work_stopped_ns}))) });
+            "version":"brass-local-replay/2.0.0",
+            "root_epoch":r.root_epoch,
+            "supporting_root_epoch":r.supporting_root_epoch,
+            "root_gumbels":r.gumbels,
+            "completed":r.completed,"attempted":r.attempted,
+            "partial_completed":r.partial_completed,"quota":r.quota,
+            "effective_k":r.effective_k,"snapshot":r.snapshot,
+            "work_stopped_ns":r.work_stopped_ns,"last_completion_ns":r.last_completion_ns,
+            "retired_pending":r.retired_pending},
+        "timing":{"started_ns":d.started_ns,"root_ns":d.root_ns,"neural":d.neural,"polls":d.polls},
+        "response_ready_ns":d.response_ready_ns,"deadline_ns":r.budget.deadline_ns});
+    if let Some(m) = m {
+        value["shared"] = json!(m);
     }
     value
+}
+fn admission(simulations: u64, temperature: f64) -> (u64, u64) {
+    (simulations, temperature.to_bits())
 }
 
 pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -337,14 +402,27 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let package_temperature = package.policy_temperature;
     let evaluation_temperature = Arc::new(AtomicU32::new((package_temperature as f32).to_bits()));
     let owner_temperature = evaluation_temperature.clone();
-    let mut pair = Pair::new(move |_| {
-        Ok(crate::local_temperature::Tempered::new(
-            CpuEvaluator::load(Bundle::load(&model_path, &digest)?)?,
-            owner_temperature.clone(),
-        ))
+    let threads = package.threads_for(&placement);
+    let policy = package.policy(threads);
+    let (onnx_sessions, compute_threads) = match policy.layout {
+        Layout::PerThread => (threads, 1),
+        Layout::Joint => (1, threads),
+    };
+    let mut owner = Owner::new(policy, EXPORT, move || {
+        // Built together on this thread so they share one prepacked weight copy.
+        let bundle = Bundle::load(&model_path, &digest)?;
+        Prepared::build(&bundle, onnx_sessions, compute_threads, false, true)?
+            .into_iter()
+            .map(|prepared| {
+                Ok(Slot::new(crate::local_temperature::Tempered::new(
+                    CpuEvaluator::from_prepared(prepared)?,
+                    owner_temperature.clone(),
+                )))
+            })
+            .collect()
     })?;
-    // Exercise real features, both owners and the pinned export before exposing
-    // readiness. This public fixture has no trusted full-state material.
+    // Exercise real features, every search thread and the pinned export before
+    // exposing readiness. This public fixture has no trusted full-state material.
     let warm_path = package_path.parent().unwrap().join("warmup.json");
     search::check(
         std::fs::metadata(&warm_path)?.len() <= 1024 * 1024,
@@ -356,7 +434,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "warmup identity",
     )?;
     let warm: Input = serde_json::from_slice(&warm)?;
-    pair.admit(
+    owner.admit(
         Identity {
             game_instance: "startup".into(),
             generation: 1,
@@ -365,43 +443,40 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         &warm,
         package.config.clone(),
         60_000_000_000,
+        DELIVERY_GRACE_NS,
     )?;
-    let batch = package.batch.unwrap_or_default();
-    let id = pair.start(
-        warm,
-        Mode::Count,
-        batch,
-        60_000_000_000,
-        [None, None],
-    )?;
+    let id = owner.start(warm, 60_000_000_000)?;
     let warmup = loop {
-        if let Some(d) = pair.poll(id)? {
+        if let Some(d) = owner.poll(id)? {
             break d;
         }
-        std::thread::sleep(Duration::from_millis(1));
+        let _ = owner.wakeup().recv_timeout(Duration::from_millis(1));
     };
     search::check(
-        warmup.lanes.iter().all(|l| l.neural.positions > 0),
-        "both owners must evaluate during warmup",
+        warmup.neural.positions > 0 && warmup.result.completed == package.config.simulations,
+        "the warmup must search with the network",
     )?;
     emit(
         0,
         "ready",
         json!({"backend":BACKEND,"build":BuildIdentity::current(),"model_id":MODEL,
-        "export_sha256":EXPORT,"sessions":2,"threads_per_session":1,
+        "export_sha256":EXPORT,"method":Method::SharedTreeV1,"search_identity":tree::IDENTITY,
+        "sessions":1,"threads":threads,"max_in_flight":policy.max_in_flight,
+        "virtual_loss":policy.virtual_loss,"batch":package.batch,
+        "onnx_sessions":onnx_sessions,"compute_threads_per_session":compute_threads,
+        "shared_prepacked_weights":true,
         "provider":"CPUExecutionProvider","utility_acceptance":package.acceptance,
-        "k_by_allowance_ms":package.k_by_allowance_ms,
-        "k32_host_delivery_reserve_ns":DELIVERY_GRACE_NS,
-        "host_delivery_reserve_policy":"search-plus-delivery/1.0.0",
+        "k":package.k,"simulations":package.simulations,
+        "c2_by_simulations":package.c2_by_simulations,
+        "deadline_ms_per_simulation":package.deadline_ms_per_simulation,
+        "host_delivery_reserve_policy":"simulations-plus-delivery/1.0.0",
         "delivery_grace_ms":DELIVERY_GRACE_MS,
-        "host_delivery_reserve_ns_by_k":{"8":DELIVERY_GRACE_NS,"16":DELIVERY_GRACE_NS,"32":DELIVERY_GRACE_NS},
         "policy_temperature":package_temperature,"temperature_scope":"all_nn_policy_evaluations",
         "request_policy_temperature":true,
         "industry_focuses":INDUSTRY_FOCUSES,
-        "startup_ns_by_stage":package.startup_ns_by_stage,
-        "batch_policy":batch,
         "cpu":placement,
-        "measured_readiness":{"warmup_passed":true,"native_nn_positions":warmup.lanes.iter().map(|l| l.neural.positions).sum::<usize>()},
+        "measured_readiness":{"warmup_passed":true,"native_nn_positions":warmup.neural.positions,
+            "warmup_completed":warmup.result.completed},
         "max_frame_bytes":brass_ai_core::framing::MAX_FRAME_BYTES}),
     )?;
     drop(warmup);
@@ -417,55 +492,53 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
         })?;
     let mut active: Option<Active> = None;
-    let mut binding: Option<(Identity, TurnKey, u64, f64)> = None;
+    let mut binding: Option<(Identity, TurnKey, (u64, u64))> = None;
     let mut last_id = 0;
     let mut shutdown = None;
     loop {
         if let Some(a) = &active {
             if Instant::now() >= a.deadline {
-                let _ = pair.cancel(a.pair_id);
+                let _ = owner.cancel(a.owner_id);
             }
-            match pair.poll(a.pair_id) {
+            match owner.poll(a.owner_id) {
                 Ok(None) => (),
                 result => {
                     let a = active.take().unwrap();
                     crate::local_profile::event(
                         a.id,
-                        "pair_retired",
+                        "search_retired",
                         crate::local_profile::now(),
                         0,
                     );
                     match result {
                         Ok(Some(d)) if Instant::now() < a.deadline => {
-                            emit(a.id, "ok", compact(d, a.ticket, a.requested_k, a.temperature))?
+                            emit(a.id, "ok", compact(d, &a))?
                         }
                         Ok(_) => emit(a.id, "error", json!({"error":"expired","retired":true}))?,
                         Err(e) => emit(
                             a.id,
                             "error",
-                            json!({"error":e.to_string(),"retired":!pair.busy()}),
+                            json!({"error":e.to_string(),"retired":!owner.busy()}),
                         )?,
                     }
                 }
             }
         }
         if let Some(id) = shutdown.filter(|_| active.is_none()) {
-            drop(pair);
+            drop(owner);
             emit(id, "stopped", json!({"retired":true}))?;
             return Ok(());
         }
-        // 1.4.64: wake on a control frame or an owner reply, whichever comes
-        // first. A bare 1 ms recv_timeout sleeps to the next Windows timer tick
-        // (15.6 ms), which held every finished search for one or two ticks. The
-        // 1 ms timeout still paces the deadline and focus checks as before.
+        // 1.4.64: wake on a control frame or the owner's reply, whichever comes
+        // first; the 1 ms timeout paces the deadline check.
         let control = {
             let mut select = Select::new();
             let control = select.recv(&rx);
-            select.recv(pair.wakeup());
+            select.recv(owner.wakeup());
             matches!(select.ready_timeout(Duration::from_millis(1)), Ok(i) if i == control)
         };
         if !control {
-            let _ = pair.wakeup().try_recv();
+            let _ = owner.wakeup().try_recv();
             continue;
         }
         let (bytes, read_at) = match rx.try_recv() {
@@ -500,7 +573,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             Operation::Health => emit(
                 request.id,
                 "health",
-                json!({"busy":pair.busy(),"backend":BACKEND}),
+                json!({"busy":owner.busy(),"backend":BACKEND}),
             )
             .map_err(|e| search::invalid(e.to_string())),
             Operation::Cancel { target } => {
@@ -508,7 +581,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     .as_ref()
                     .filter(|a| a.id == target)
                     .ok_or_else(|| search::invalid("stale cancel"))?;
-                pair.cancel(a.pair_id)?;
+                owner.cancel(a.owner_id)?;
                 emit(
                     request.id,
                     "cancelling",
@@ -518,19 +591,19 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             Operation::Shutdown => {
                 if let Some(a) = &active {
-                    pair.cancel(a.pair_id)?;
+                    owner.cancel(a.owner_id)?;
                 }
                 shutdown = Some(request.id);
                 Ok(())
             }
             Operation::Search {
                 ticket,
-                allowance_ms,
-                remaining_ms,
+                simulations,
+                deadline_ms,
                 input_json,
                 policy_temperature,
             } => {
-                search::check(active.is_none(), "pair busy")?;
+                search::check(active.is_none(), "owner busy")?;
                 let temperature = policy_temperature.unwrap_or(package_temperature);
                 crate::local_temperature::validate(temperature)?;
                 search::check(
@@ -539,7 +612,11 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 )?;
                 let input: Input = serde_json::from_str(&input_json)
                     .map_err(|e| search::invalid(e.to_string()))?;
-                validate_input(&ticket, &input, allowance_ms, remaining_ms)?;
+                let turn_ms = SIMULATIONS
+                    .contains(&simulations)
+                    .then(|| package.turn_ms(simulations))
+                    .unwrap_or(0);
+                validate_input(&ticket, &input, simulations, deadline_ms, turn_ms)?;
                 crate::local_profile::event(
                     request.id,
                     "input_validated",
@@ -552,68 +629,49 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     export_sha256: EXPORT.into(),
                 };
                 let turn = TurnKey::from_context(&input.view.context, ticket.actor as usize);
-                let config = package.search_config(allowance_ms)?;
+                let config = package.search_config(simulations)?;
                 let requested_k = config.k;
-                if let Some((_, _, bound_allowance, bound_temperature)) = binding.as_ref().filter(
-                    |(bound_identity, bound_turn, ..)| bound_identity == &identity && bound_turn == &turn,
+                let admitted = admission(simulations, temperature);
+                if let Some((_, _, bound)) = binding.as_ref().filter(
+                    |(bound_identity, bound_turn, _)| bound_identity == &identity && bound_turn == &turn,
                 ) {
-                    search::check(*bound_allowance == allowance_ms, "turn allowance changed")?;
-                    search::check(*bound_temperature == temperature, "turn policy temperature changed")?;
+                    // A replan keeps the turn's count within what remains of its cap.
+                    search::check(bound.0 == admitted.0, "turn simulations changed")?;
+                    search::check(bound.1 == admitted.1, "turn policy temperature changed")?;
                 } else {
-                    pair.admit(
+                    // Work deadline = the cap. Retirement and legal completion
+                    // may use the additional second, not NN search. Retrying
+                    // cannot repeat this fresh admission.
+                    owner.admit(
                         identity.clone(),
                         &input,
                         config,
-                        (allowance_ms + DELIVERY_GRACE_MS) * 1_000_000,
+                        turn_ms * 1_000_000,
+                        DELIVERY_GRACE_NS,
                     )?;
-                    // Work deadline = original search allowance. Retirement and
-                    // legal completion may use the additional second, not NN
-                    // search. Retrying cannot repeat this fresh admission.
-                    pair.configure_host_delivery(DELIVERY_GRACE_NS)?;
-                    pair.method(package.method)?;
-                    // Admission resets both search sessions. Set the shared
-                    // temperature before dispatch, after earlier work retires.
+                    // Admission resets the session. Set the temperature before
+                    // dispatch, after earlier work retired.
                     evaluation_temperature.store((temperature as f32).to_bits(), Ordering::Relaxed);
-                    binding = Some((identity, turn, allowance_ms, temperature));
+                    binding = Some((identity, turn, admitted));
                 }
-                let deadline = received + Duration::from_millis(remaining_ms);
+                let deadline = received + Duration::from_millis(deadline_ms);
                 let remaining = deadline
                     .saturating_duration_since(Instant::now())
                     .as_nanos() as u64;
-                let startup = Startup {
-                    model_id: MODEL.into(),
-                    export_sha256: EXPORT.into(),
-                    reward_id: input.context.reward_id.clone(),
-                    phase: input.view.context.phase,
-                    estimate: crate::local_startup::estimate(
-                        package.startup_ns_by_stage.as_ref(),
-                        package.startup_ns,
-                        &package.startup_source,
-                        input.view.context.era,
-                        input.view.context.round,
-                    ),
-                };
-                let pair_id = pair.start(
-                    input,
-                    Mode::Timed {
-                        startup: Some(startup),
-                    },
-                    batch,
-                    remaining,
-                    [None, None],
-                )?;
+                let owner_id = owner.start(input, remaining)?;
                 crate::local_profile::event(
                     request.id,
-                    "pair_started",
+                    "search_started",
                     crate::local_profile::now(),
                     0,
                 );
                 active = Some(Active {
                     id: request.id,
-                    pair_id,
+                    owner_id,
                     ticket,
                     deadline,
                     requested_k,
+                    simulations,
                     temperature,
                 });
                 Ok(())
@@ -623,12 +681,12 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             emit(
                 request.id,
                 "error",
-                json!({"error":e.to_string(),"retired":!pair.busy()}),
+                json!({"error":e.to_string(),"retired":!owner.busy()}),
             )?;
         }
     }
-    // EOF/broken transport retires both threads synchronously before process exit.
-    drop(pair);
+    // EOF/broken transport retires every search thread synchronously before process exit.
+    drop(owner);
     Ok(())
 }
 
@@ -655,21 +713,14 @@ mod industry_focus_tests {
         assert_eq!(focus_context(PROFILE), Some(([0.; 4], [0.; 8])));
     }
     #[test]
-    fn local_batches_must_be_root_distinct() {
-        let shipped = BatchPolicy {
-            cap: 4,
-            pending_limit: 4,
-            max_candidate_cells: 8192,
-            flush_us: 2000,
-            distinct_roots: true,
-            untimed: false,
-        };
-        assert!(validate_batch(shipped).is_ok());
-        assert!(validate_batch(BatchPolicy::default()).is_ok());
-        assert!(validate_batch(BatchPolicy { distinct_roots: false, ..shipped }).is_err());
-        let one_leaf_many_pending = BatchPolicy { cap: 1, pending_limit: 4, flush_us: 2000, ..BatchPolicy::default() };
-        assert!(validate_batch(one_leaf_many_pending).is_err());
-        assert!(validate_batch(BatchPolicy { cap: 8, pending_limit: 8, ..shipped }).is_err());
+    fn hold_weight_c2_choices_and_caps() {
+        // The installed K16 map: the 8 s weight held at 9000 simulations.
+        let k16: BTreeMap<u64, f64> = [(3000, 0.1), (5000, 0.1), (7000, 0.073), (9000, 0.057)].into();
+        assert!(k16.keys().copied().eq(SIMULATIONS));
+        assert!(k16.values().all(|c2| *c2 > 0. && *c2 <= 0.1));
+        for (simulations, cap_s) in SIMULATIONS.into_iter().zip([12, 20, 28, 36]) {
+            assert_eq!(simulations * 4, cap_s * 1000);
+        }
     }
     #[test]
     fn unknown_profiles_and_versions_are_rejected() {

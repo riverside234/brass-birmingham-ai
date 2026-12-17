@@ -23,6 +23,10 @@ pub struct Rounds {
     budget: u64,
 }
 impl Rounds {
+    /// The search's simulation budget.
+    pub fn budget(&self) -> u64 {
+        self.budget
+    }
     pub fn new(logits: &[f64], uniforms: &[f64], k: usize, budget: u64) -> Result<Self> {
         Ok(Self {
             tournament: Tournament::new(logits, uniforms, k, budget)?,

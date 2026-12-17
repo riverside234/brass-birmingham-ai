@@ -59,14 +59,16 @@ namespace BrassLegacyAI.Native
                 NativePackage.ValidateAcceptance((JObject)Readiness["utility_acceptance"],Package.ModelManifest);
                 if((string)Readiness["backend"]!=package.ModelSpec.Backend || (string)Readiness["build"]["source_sha256"]!=package.Source ||
                     (string)Readiness["model_id"]!=package.ModelSpec.Model || (string)Readiness["export_sha256"]!=package.ModelSpec.Export ||
-                    (int)Readiness["sessions"]!=2 || (int)Readiness["threads_per_session"]!=1 ||
+                    (string)Readiness["method"]!=NativePackage.Method || (int?)Readiness["sessions"]!=1 || ((int?)Readiness["threads"]??0)<1 ||
                     (string)Readiness["provider"]!="CPUExecutionProvider" || (bool?)Readiness["measured_readiness"]["warmup_passed"]!=true)
                     throw new IOException("Native startup identity mismatch");
-                if(!JToken.DeepEquals(Readiness["k_by_allowance_ms"],package.Policy["k_by_allowance_ms"]))
-                    throw new IOException("Native startup search K mismatch");
+                if((int?)Readiness["k"]!=package.SearchK || !JToken.DeepEquals(Readiness["simulations"],package.Policy["simulations"]) ||
+                    !JToken.DeepEquals(Readiness["c2_by_simulations"],package.Policy["c2_by_simulations"]) ||
+                    (int?)Readiness["deadline_ms_per_simulation"]!=NativeJob.DeadlineMillisecondsPerSimulation)
+                    throw new IOException("Native startup search settings mismatch");
                 if((double?)Readiness["policy_temperature"]!=package.Temperature || (string)Readiness["temperature_scope"]!="all_nn_policy_evaluations")
                     throw new IOException("Native startup temperature mismatch");
-                if((int?)Readiness["delivery_grace_ms"]!=NativeJob.DeliveryGraceMilliseconds || (string)Readiness["host_delivery_reserve_policy"]!="search-plus-delivery/1.0.0")
+                if((int?)Readiness["delivery_grace_ms"]!=NativeJob.DeliveryGraceMilliseconds || (string)Readiness["host_delivery_reserve_policy"]!="simulations-plus-delivery/1.0.0")
                     throw new IOException("Native startup search/delivery budget mismatch");
                 if(!JToken.DeepEquals(Readiness["industry_focuses"],new JArray(package.ModelSpec.Focuses)))
                     throw new IOException("Native industry focus support differs");
@@ -102,6 +104,8 @@ namespace BrassLegacyAI.Native
         {
             cancellation.ThrowIfCancellationRequested();
             long id=Write(request);long cancelId=0;bool terminal=false;var gate=new object();
+            // The worker answers within the turn clock it was sent; past that plus 20 s it is stuck.
+            int wait=checked((int)request["deadline_ms"]+20000);
             // Cancellation only sends a control command. It never marks work as
             // complete. The response reader drains the acknowledgement AND the
             // terminal search reply before releasing the scheduler lease.
@@ -120,7 +124,7 @@ namespace BrassLegacyAI.Native
                         }
                     }
                 });
-                try {if(!read.Wait(20000))throw new TimeoutException("Native worker failed to retire");read.GetAwaiter().GetResult();}
+                try {if(!read.Wait(wait))throw new TimeoutException("Native worker failed to retire");read.GetAwaiter().GetResult();}
                 catch {Terminate();try {read.Wait();}catch{} throw;}
                 if(cancellation.IsCancellationRequested)throw new OperationCanceledException(cancellation);
                 if((string)result["status"]!="ok" || (bool?)result["data"]["retired"]!=true)throw new IOException("Native search stopped: "+(string)result["data"]["error"]);
@@ -164,9 +168,11 @@ namespace BrassLegacyAI.Native
     {
         public const int DeliveryGraceMilliseconds=1000;
         public const int CommitHeadroomMilliseconds=100;
+        // 1.4.65: the search stops at its last completed halving round if it reaches this cap.
+        public const int DeadlineMillisecondsPerSimulation=4;
         readonly JObject request;
         readonly Stopwatch clock;
-        readonly int allowance;
+        readonly int deadline;
         readonly int searchK;
         readonly double temperature;
         readonly NativeModel model;
@@ -188,23 +194,26 @@ namespace BrassLegacyAI.Native
         public string FailureBundle {get;private set;}
         public JObject Result {get;private set;}
         public double ResponseReceivedMilliseconds {get;private set;}=-1;
-        public int DeadlineMilliseconds {get{return allowance;}}
-        public double DeliveryDeadlineMilliseconds {get{return ResponseReceivedMilliseconds<0?allowance:Math.Min(allowance,ResponseReceivedMilliseconds+DeliveryGraceMilliseconds);}}
-        public static int TotalAllowanceMilliseconds(int searchMilliseconds) {return checked(searchMilliseconds+DeliveryGraceMilliseconds);}
-        public string Name {get{return model.Backend;}}
-        public NativeJob(JObject request,Stopwatch clock,int allowance) : this(request,clock,allowance,16) { }
-        public NativeJob(JObject request,Stopwatch clock,int allowance,int searchK)
-            : this(request,clock,allowance,searchK,1.0) { }
-        public NativeJob(JObject request,Stopwatch clock,int allowance,int searchK,double temperature)
-            : this(request,clock,TotalAllowanceMilliseconds(allowance),searchK,temperature,true) { }
-        public static NativeJob WithDeadline(JObject request,Stopwatch clock,int deadlineMilliseconds,int searchK,double temperature)
-        {return new NativeJob(request,clock,deadlineMilliseconds,searchK,temperature,true);}
-        NativeJob(JObject request,Stopwatch clock,int allowance,int searchK,double temperature,bool absoluteDeadline)
+        public int DeadlineMilliseconds {get{return deadline;}}
+        public double DeliveryDeadlineMilliseconds {get{return ResponseReceivedMilliseconds<0?deadline:Math.Min(deadline,ResponseReceivedMilliseconds+DeliveryGraceMilliseconds);}}
+        // The turn clock of an NN seat: the search cap, then the delivery grace.
+        public static int TurnMilliseconds(int simulations)
         {
-            if(!absoluteDeadline || allowance<0 || allowance>TotalAllowanceMilliseconds((int)request["allowance_ms"]))throw new ArgumentOutOfRangeException("allowance");
+            if(!NativePackage.ValidSimulations(simulations))throw new ArgumentOutOfRangeException("simulations");
+            return checked(simulations*DeadlineMillisecondsPerSimulation+DeliveryGraceMilliseconds);
+        }
+        public string Name {get{return model.Backend;}}
+        // A whole fresh turn clock for the request's simulations.
+        public static NativeJob ForTurn(JObject request,Stopwatch clock,int searchK,double temperature)
+        {return new NativeJob(request,clock,TurnMilliseconds((int)request["simulations"]),searchK,temperature);}
+        public static NativeJob WithDeadline(JObject request,Stopwatch clock,int deadlineMilliseconds,int searchK,double temperature)
+        {return new NativeJob(request,clock,deadlineMilliseconds,searchK,temperature);}
+        NativeJob(JObject request,Stopwatch clock,int deadline,int searchK,double temperature)
+        {
+            if(request["simulations"]?.Type!=JTokenType.Integer || deadline<0 || deadline>TurnMilliseconds((int)request["simulations"]))throw new ArgumentOutOfRangeException("deadline");
             if(!NativePackage.ValidSearchK(searchK))throw new ArgumentOutOfRangeException("searchK");
             if(!NativePackage.ValidTemperature(temperature))throw new ArgumentOutOfRangeException("temperature");
-            this.request=(JObject)request.DeepClone();this.clock=clock;this.allowance=allowance;this.searchK=searchK;
+            this.request=(JObject)request.DeepClone();this.clock=clock;this.deadline=deadline;this.searchK=searchK;
             this.temperature=temperature;
             model=NativeModel.FromProfile((string)this.request["ticket"]["profile"]);
         }
@@ -229,15 +238,17 @@ namespace BrassLegacyAI.Native
                 request["policy_temperature"]=temperature;
             }
             if(!clock.IsRunning)clock.Start();
-            request["remaining_ms"]=Math.Max(0,allowance-(long)Math.Ceiling(clock.Elapsed.TotalMilliseconds));
+            request["deadline_ms"]=Math.Max(0,deadline-(long)Math.Ceiling(clock.Elapsed.TotalMilliseconds));
             request["ticket"]["source_sha256"]=worker.Package.Source;
             Result=worker.Search(request,cancellation);
             ResponseReceivedMilliseconds=clock.Elapsed.TotalMilliseconds;
-            if(clock.Elapsed.TotalMilliseconds>=allowance)throw new TimeoutException("Native response exceeded the original search-plus-delivery deadline");
+            if(clock.Elapsed.TotalMilliseconds>=deadline)throw new TimeoutException("Native response exceeded the original search-plus-delivery deadline");
             if(!JToken.DeepEquals(Result["ticket"],request["ticket"]) || (string)Result["model_id"]!=model.Model ||
                 (string)Result["export_sha256"]!=model.Export || (string)Result["backend"]!=Name)
                 throw new IOException("Native response belongs to a different game/request/model");
             if((int?)Result["requested_k"]!=searchK)throw new IOException("Native response used a different search K");
+            if((int?)Result["simulations"]!=(int)request["simulations"] || (string)Result["method"]!=NativePackage.Method)
+                throw new IOException("Native response used a different search");
             if((double?)Result["policy_temperature"]!=temperature || (string)Result["temperature_scope"]!="all_nn_policy_evaluations")
                 throw new IOException("Native response used a different NN temperature");
             if(validationView!=null) {

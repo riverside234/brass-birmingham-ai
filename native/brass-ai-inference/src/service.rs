@@ -37,9 +37,11 @@ impl<T: ReferenceTransport> Evaluator for ReferenceEvaluator<T> {
         finish(inputs, raw, stats)
     }
 }
+/// 1.4.65: one network call may score a shared tree's whole in-flight set.
+pub const MAX_BATCH: usize = 32;
 pub fn validate_batch(manifest: &Manifest, inputs: &[Input<'_>]) -> Result<()> {
     require(
-        !inputs.is_empty() && inputs.len() <= 4,
+        !inputs.is_empty() && inputs.len() <= MAX_BATCH,
         "invalid evaluation batch count",
     )?;
     for (i, input) in inputs.iter().enumerate() {

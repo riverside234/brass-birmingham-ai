@@ -5,6 +5,7 @@ pub mod focus;
 pub mod merge;
 pub mod plans;
 pub mod reuse;
+pub mod shared;
 pub mod tournament;
 use super::{
     brass::{Brass, Input, Key},
@@ -132,6 +133,9 @@ pub struct Outcome {
     pub unused_work_ns: u64,
     pub eligible_plans: Vec<Vec<SupportedAction>>,
     pub schedule: cooperative::Metrics,
+    /// 1.4.65: the shared-tree search's own counters (shared-tree-v1 only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<shared::Metrics>,
 }
 struct CachedEvaluation {
     info: Info<Key, String>,
@@ -607,6 +611,7 @@ impl Session {
             unused_work_ns: 0,
             eligible_plans: vec![],
             schedule: Default::default(),
+            shared: None,
         }
     }
     fn deliver(

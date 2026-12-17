@@ -61,7 +61,7 @@ namespace BrassLegacyAI
                 var result = new LocalSetupPreferences {
                     Family = family == "nn" ? AiFamily.AlphaTest : AiFamily.V4,
                     PlayerCount = count, Introductory = (bool)value["introductory"],
-                    SearchK = k == null || (int)k == 32 ? 16 : (int)k,
+                    SearchK = k == null ? 16 : (int)k,
                     Temperature = OpeningTemperature(temperature),
                     NeuralChoice = model == null ? "alpha-test" : (string)model,
                     Seats = new Seat[seats.Count]
@@ -84,7 +84,7 @@ namespace BrassLegacyAI
                         (seatT != null && ((seatT.Type != JTokenType.Float && seatT.Type != JTokenType.Integer) || !Native.NativePackage.ValidTemperature(OpeningTemperature(seatT))))) return null;
                     result.Seats[i] = new Seat { Human = (bool)seat["human"], Style = (string)seat["style"], Difficulty = (string)seat["difficulty"],
                         Family = seatFamily == "nn" ? AiFamily.AlphaTest : AiFamily.V4, NeuralChoice = seatModel,
-                        SearchK = seatK == null || (int)seatK == 32 ? 16 : (int)seatK, Temperature = OpeningTemperature(seatT),
+                        SearchK = seatK == null ? 16 : (int)seatK, Temperature = OpeningTemperature(seatT),
                         // Menu defaults now offer only the neutral NN. Retain
                         // the remaining settings when reading a former tag choice.
                         NeuralFocus = "neutral" };

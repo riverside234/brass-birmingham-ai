@@ -110,6 +110,11 @@ impl Drop for Scope {
         });
     }
 }
+/// 1.4.65: the calling thread's active control, so a helper thread working for
+/// this scope (a shared-tree search thread) can enter the same deadline.
+pub fn current() -> Option<Control> {
+    ACTIVE.with(|a| a.borrow().as_ref().map(|a| a.control.clone()))
+}
 /// Every polling site is a bounded chunk. ORT is synchronous and separately timed;
 /// its return must be checked before any cache, expansion or backup publication.
 pub fn checkpoint(stage: Stage) -> Result<(), CoreError> {

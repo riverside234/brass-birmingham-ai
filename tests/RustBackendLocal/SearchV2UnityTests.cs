@@ -23,24 +23,39 @@ using UnityEngine.SceneManagement;
 
 public sealed partial class LocalAiUnityDriver
 {
+    // The game's process affinity, read from Windows (Unity's Mono does not report Process.ProcessorAffinity).
+    static class SharedTreePlacement
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+        static extern bool GetProcessAffinityMask(IntPtr process,out UIntPtr processMask,out UIntPtr systemMask);
+        public static ulong Game() { UIntPtr p,s; return GetProcessAffinityMask(GetCurrentProcess(),out p,out s)?p.ToUInt64():0UL; }
+    }
     IEnumerator SearchV2Cases()
     {
         string destination=Environment.GetEnvironmentVariable("BRASS_SEARCH_V2_RESULT");
         string fixture=Environment.GetEnvironmentVariable("BRASS_SEARCH_V2_EVENTS");
         string scenario=Environment.GetEnvironmentVariable("BRASS_SEARCH_V2_SCENARIO")??"normal";
-        int allowance=Int32.Parse(Environment.GetEnvironmentVariable("BRASS_SEARCH_V2_MS"));
+        // 1.4.65: an NN seat searches its difficulty's simulations; its turn clock is the cap plus the delivery grace.
+        string difficulty=Environment.GetEnvironmentVariable("BRASS_SEARCH_DIFFICULTY")??"easy";
+        int simulations=DifficultyCatalog.Simulations(difficulty);
         int searchK=Int32.Parse(Environment.GetEnvironmentVariable("BRASS_SEARCH_K")??"16");
-        var graceField=typeof(NativeJob).GetField("DeliveryGraceMilliseconds");
-        int grace=graceField==null?0:(int)graceField.GetRawConstantValue();
-        int totalAllowance=allowance+grace;
+        int grace=NativeJob.DeliveryGraceMilliseconds;
+        int totalAllowance=NativeJob.TurnMilliseconds(simulations);
         int holdUntil=Int32.Parse(Environment.GetEnvironmentVariable("BRASS_SEARCH_HOLD_UNTIL_MS")??"0");
         Check(holdUntil>=0 && holdUntil<=(scenario=="expired"?totalAllowance+100:totalAllowance),"late probe is within its declared scope");
         double temperature=Double.Parse(Environment.GetEnvironmentVariable("BRASS_NN_TEMPERATURE")??"1.0",System.Globalization.CultureInfo.InvariantCulture);
         string industryFocus=Environment.GetEnvironmentVariable("BRASS_NN_FOCUS")??"neutral";
-        var selectedModel=NativeModel.FromChoice(Environment.GetEnvironmentVariable("BRASS_NN_MODEL")??"alpha-test");
-        int priorK=searchK==32?16:searchK;
-        double priorTemperature=searchK==32?temperature:temperature==1.0?1.5:1.0;
+        var selectedModel=NativeModel.FromChoice(Environment.GetEnvironmentVariable("BRASS_NN_MODEL")??"beta-2");
+        // Warm the same model at another K first, then switch under the scheduler lease.
+        int priorK=searchK==16?8:16;
+        double priorTemperature=temperature;
         string method=(string)new NativePackage(selectedModel.Location,searchK,temperature).Policy["method"];
+        Check(method==NativePackage.Method,"package searches one shared tree");
+        Check(NativePackage.SearchKChoices.SequenceEqual(new[]{8,16,32}),"K choices 8, 16 and 32");
+        Check(DifficultyCatalog.NativeButton("hard")=="Hard · 7k" && DifficultyCatalog.NativeSummary("hard")=="Hard · 7,000 simulations" &&
+            DifficultyCatalog.NativeDescription("hard")=="Searches 7,000 simulations for this AI's turn. Thinking time depends on the position: about 3–9 s on this laptop.",
+            "NN difficulty labels show simulations and the measured thinking time");
         Check(!File.Exists(destination),"fresh search study output");
         yield return SceneManager.LoadSceneAsync("GameScene");yield return null;router.ReloadPrefabs();
         var view=(Frameworks.View.Game.PlayAiTurnView)router.GetView<IPlayAiTurnView>();
@@ -53,7 +68,6 @@ public sealed partial class LocalAiUnityDriver
         var metadata=new GameMetadata(game.GameStartConfiguration,GameType.Local){GameId="search-v2-"+Guid.NewGuid().ToString("N")};
         foreach(var start in game.GameStartConfiguration.Players)metadata.JoinGame(new PlayerMetadata{PlayerStartConfiguration=start,
             AiType=AIType.Hard,NickName="Alpha Test",PlayerNetworkId="local-"+start.Color});
-        string difficulty=DifficultyCatalog.Keys.Single(k=>DifficultyCatalog.Milliseconds(k)==allowance);
         int focusedActor=(int)game.GameProgressInformation.CurrentPlayer.Color;
         var app=new BrassApplicationGame(game,metadata);var state=NativeGameState.Create(metadata,p=>difficulty,searchK,temperature,
             p=>(int)p.PlayerStartConfiguration.Color==focusedActor?industryFocus:"neutral",selectedModel);
@@ -62,25 +76,31 @@ public sealed partial class LocalAiUnityDriver
         int actor=(int)game.GameProgressInformation.CurrentPlayer.Color,initial=game.Revision;
         Check(game.TurnFlow.GetRemainingActionsCount()==2,"two ordinary live actions");
         var capture=Stopwatch.StartNew();var input=NativeInput.Capture(app,replay,actor,new JArray());capture.Stop();
-        // Warm the other policy first, then switch under the scheduler lease.
+        // Warm the same model at another K first, then switch under the scheduler lease.
         // This exercises table replacement without retaining two worker pools.
-        var priorModel=NativeModel.Alpha;
-        // A model switch also switches the pinned reward and remaining-cost scale.
-        var warmInput=NativeInput.FromView((JObject)input["view"],new int[4],(JArray)input["recall"],industryFocus,priorModel);
-        var cold=Stopwatch.StartNew();var warmRequest=NativeInput.Request(warmInput,"warm-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,4000);
-        var warm=new NativeJob(warmRequest,new Stopwatch(),4000,priorK,priorTemperature);
+        var priorModel=selectedModel;
+        var cold=Stopwatch.StartNew();var warmRequest=NativeInput.Request(input,"warm-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,DifficultyCatalog.Simulations("easy"));
+        var warm=NativeJob.ForTurn(warmRequest,new Stopwatch(),priorK,priorTemperature);
         var warmJob=AiExecutionScheduler.Submit(warm);while(!warmJob.Completion.IsCompleted)yield return null;
         Check(warmJob.Failure==null,"native warmup");cold.Stop();history.SetGame(app);
         var priorWorker=Get<Process>(NativeProcess.Shared(priorK,priorTemperature,priorModel),"process");
-        warmRequest=NativeInput.Request(input,"warm-selected-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,4000);
-        warm=new NativeJob(warmRequest,new Stopwatch(),4000,searchK,temperature);warmJob=AiExecutionScheduler.Submit(warm);
+        warmRequest=NativeInput.Request(input,"warm-selected-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,DifficultyCatalog.Simulations("easy"));
+        warm=NativeJob.ForTurn(warmRequest,new Stopwatch(),searchK,temperature);warmJob=AiExecutionScheduler.Submit(warm);
         while(!warmJob.Completion.IsCompleted)yield return null;
         Check(warmJob.Failure==null && (int)warm.Result["requested_k"]==searchK,"selected K worker warmed under scheduler");
         bool retired=false;try{retired=priorWorker.HasExited;}catch(InvalidOperationException){retired=true;}
         Check(retired,"previous K worker retired before replacement");
         var process=Process.GetCurrentProcess();var worker=Get<Process>(NativeProcess.Shared(searchK,temperature,selectedModel),"process");
-        Check(NativeProcess.Shared(searchK,temperature,selectedModel).Readiness["k_by_allowance_ms"].Children<JProperty>().All(p=>(int)p.Value==searchK),"native readiness maps all budgets to selected K");
-        Check((double)NativeProcess.Shared(searchK,temperature,selectedModel).Readiness["policy_temperature"]==temperature,"worker readiness binds selected temperature");
+        var readiness=NativeProcess.Shared(searchK,temperature,selectedModel).Readiness;
+        Check((string)readiness["method"]==NativePackage.Method && (int)readiness["k"]==searchK && (int)readiness["sessions"]==1 && (int)readiness["threads"]>=1,
+            "native readiness: one shared tree at the selected K");
+        Check(readiness["simulations"].Select(s=>(int)s).SequenceEqual(NativePackage.SimulationChoices),"native readiness offers the four simulation counts");
+        Check((double)readiness["policy_temperature"]==temperature,"worker readiness binds selected temperature");
+        // Placement: the worker on the performance cores, the game's own threads off them.
+        var gameMask=NativeCpu.GameMask(readiness["cpu"]);
+        ulong gameAffinity=SharedTreePlacement.Game();
+        if(gameMask!=null)Check(gameAffinity==gameMask.Value,"game threads stay off the worker's performance cores: game 0x"+gameAffinity.ToString("x")+
+            ", expected 0x"+gameMask.Value.ToString("x"));
         process.Refresh();worker.Refresh();var cpu=process.TotalProcessorTime;var workerCpu=worker.TotalProcessorTime;
         var timer=Stopwatch.StartNew();var jobs=new List<NativeJob>();var commits=new JArray();
         int previous=initial,requests=0;bool intervened=false;BrassApplicationGame loaded=null;
@@ -93,7 +113,7 @@ public sealed partial class LocalAiUnityDriver
         double resumed=-1,replyObserved=-1,originalReceived=-1;
         if(holdUntil>0){Check(held!=null && (scenario=="normal" || scenario=="expired"),"late probe owns its live bridge");held.enabled=false;}
         if(scenario=="expired")expectedError=true;
-        while((LocalTurnBridge.IsThinking || !AiExecutionScheduler.IsIdle) && timer.Elapsed.TotalSeconds<15) {
+        while((LocalTurnBridge.IsThinking || !AiExecutionScheduler.IsIdle) && timer.Elapsed.TotalSeconds<totalAllowance/1000.0+30) {
             var bridge=typeof(LocalTurnBridge).GetField("active",ReflectionAccess.Flags).GetValue(null);
             if(bridge!=null){requests=Math.Max(requests,Get<int>(bridge,"planningRequests"));var job=Get<NativeJob>(bridge,"nativeBackend");if(job!=null && !jobs.Contains(job))jobs.Add(job);
                 if(replyObserved<0 && job!=null && job.Result!=null && Get<AiExecutionJob>(bridge,"nativeExecution").Completion.IsCompleted)replyObserved=turnClock.Elapsed.TotalMilliseconds;}
@@ -139,8 +159,10 @@ public sealed partial class LocalAiUnityDriver
             JToken.DeepEquals(input["context"]["intent"],NativeFocus.Intent(industryFocus)),"live NN input carries the selected industry context");
         Check(replies.All(r=>(string)r["industry_focus"]==industryFocus && (string)r["ticket"]["profile"]==selectedModel.Profile(industryFocus) &&
             (string)r["model_id"]==selectedModel.Model && (string)r["export_sha256"]==selectedModel.Export && (string)r["backend"]==selectedModel.Backend),"native search confirms the selected model and neutral tag");
-        if(method=="search_v1")Check(replies.All(r=>r["search_revision"]==null),"search_v1 has no focus/composite revision");
-        else Check(replies.All(r=>(string)r["search_revision"]?["focus"]?["method"]==method),"effective search method matches package");
+        Check(replies.All(r=>r["search_revision"]==null && (string)r["method"]==method && (int)r["simulations"]==simulations),"replies searched the seat's simulations in one shared tree");
+        Check(replies.Where(r=>(string)r["provenance"]=="search_supported").All(r=>(int)r["completed"]==simulations && (bool)r["cap_stopped"]==false),
+            "every searched reply completed its simulations within the cap");
+        Check(replies.All(r=>(int)r["threads"]==(int)readiness["threads"] && (int)r["sessions"]==1),"replies used the ready thread count");
         if(scenario=="expired") {
             Check(game.Revision==initial && game.TurnFlow.GetRemainingActionsCount()==2,"expired reply cannot mutate either action");
             Check(jobs.Any(j=>j.FailureBundle!=null),"expired reply retains a failure receipt");
@@ -161,7 +183,8 @@ public sealed partial class LocalAiUnityDriver
             if(loaded!=null)Check(loaded.Game.Revision==initial,"load discarded unsaved action and old receipt");
         }
         Check(errors.Count==0,"no Unity errors");
-        File.WriteAllText(destination,new JObject{["passed"]=true,["scenario"]=scenario,["allowance_ms"]=allowance,["search_k"]=searchK,["focused"]=focused,
+        File.WriteAllText(destination,new JObject{["passed"]=true,["scenario"]=scenario,["difficulty"]=difficulty,["simulations"]=simulations,
+            ["game_affinity"]=gameAffinity,["game_mask"]=gameMask==null?JValue.CreateNull():new JValue(gameMask.Value),["search_k"]=searchK,["focused"]=focused,
             ["temperature"]=temperature,["search_method"]=method,["industry_focus"]=industryFocus,["nn_model"]=selectedModel.Key,
             ["requests"]=requests,["initial_snapshot_ms"]=capture.Elapsed.TotalMilliseconds,["cold_warmup_ms"]=cold.Elapsed.TotalMilliseconds,
             ["delivery_grace_ms"]=grace,["total_allowance_ms"]=totalAllowance,["original_response_received_clock_ms"]=originalReceived,

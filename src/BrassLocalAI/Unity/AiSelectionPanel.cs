@@ -187,7 +187,8 @@ namespace BrassLegacyAI
             bool enabled = CurrentPage == PlayerSelectionPage.V4 || CurrentPage==PlayerSelectionPage.AlphaTest || fixture && catalogs[Family].Any(e => e.Available);
             for (int i = 0; i < DifficultyButtons.Length; i++) {
                 string key = DifficultyCatalog.Keys[i];
-                var button = DifficultyButtons[i] = Button(window, "Difficulty " + key, DifficultyCatalog.Label(key) + " · " + DifficultyCatalog.Milliseconds(key) / 1000 + "s", bodyX + 142 + i * 167, 146, 155, 46, 21, () => {
+                string label = CurrentPage == PlayerSelectionPage.AlphaTest ? DifficultyCatalog.NativeButton(key) : DifficultyCatalog.Label(key) + " · " + DifficultyCatalog.Milliseconds(key) / 1000 + "s";
+                var button = DifficultyButtons[i] = Button(window, "Difficulty " + key, label, bodyX + 142 + i * 167, 146, 155, 46, 21, () => {
                     if (CurrentPage == PlayerSelectionPage.Gamma && !fixture) return;
                     DraftDifficulty = key; UpdateDifficulty(); UpdateSelection();
                 });
@@ -196,7 +197,7 @@ namespace BrassLegacyAI
                 button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
             }
             float helpX = 155 + 167 * DifficultyButtons.Length;
-            Text(window, "Difficulty help", CurrentPage == PlayerSelectionPage.Gamma ? "Gamma is not available yet." : "This seat's thinking time", bodyX + helpX, 146, bodyWidth - helpX, 46, 18, true).color = LightUi.Muted;
+            Text(window, "Difficulty help", CurrentPage == PlayerSelectionPage.Gamma ? "Gamma is not available yet." : CurrentPage == PlayerSelectionPage.AlphaTest ? "Simulations per turn · time varies" : "This seat's thinking time", bodyX + helpX, 146, bodyWidth - helpX, 46, 18, true).color = LightUi.Muted;
             float searchOffset = CurrentPage == PlayerSelectionPage.AlphaTest ? 116 : 0;
             if (searchOffset > 0) {
                 Text(window, "NN search caption", "NN search", bodyX, 204, 137, 46, 21);
@@ -212,7 +213,7 @@ namespace BrassLegacyAI
                     button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
                 }
                 float searchHelpX = 153 + 111 * SearchKButtons.Length;
-                Text(window, "NN search help", "Search + up to 1s delivery", bodyX + searchHelpX, 204, bodyWidth - searchHelpX, 46, 18, true).color = LightUi.Muted;
+                Text(window, "NN search help", "First moves compared", bodyX + searchHelpX, 204, bodyWidth - searchHelpX, 46, 18, true).color = LightUi.Muted;
                 UpdateSearchK();
                 Text(window, "NN opening caption", "Opening", bodyX, 262, 137, 23, 20);
                 Text(window, "NN opening temperature caption", "temperature", bodyX, 285, 137, 23, 17).color = LightUi.Muted;
@@ -361,7 +362,7 @@ namespace BrassLegacyAI
             selectionText.text = CurrentPage == PlayerSelectionPage.Human ? "Selection: Human · Local player" : CurrentPage == PlayerSelectionPage.Gamma && !fixture ?
                 "Gamma is not available yet. Choose an available AI for this seat." :
                 "Selection: " + (Family==AiFamily.AlphaTest?"NN":Family.ToString()) + " · " + (selected.EntryId == "random" ? "Random" : catalogs[Family].First(e => e.Choice.Equals(selected)).Name) +
-                " · " + DifficultyCatalog.Label(DraftDifficulty) + " · up to " + DifficultyCatalog.Milliseconds(DraftDifficulty) / 1000 + "s" +
+                " · " + (Family == AiFamily.AlphaTest ? DifficultyCatalog.NativeSummary(DraftDifficulty) : DifficultyCatalog.Label(DraftDifficulty) + " · up to " + DifficultyCatalog.Milliseconds(DraftDifficulty) / 1000 + "s") +
                 (Family == AiFamily.AlphaTest ? " · K = " + DraftSearchK + " · Opening " + DraftTemperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "");
             ApplyButton.interactable = CanApply(); var surface = ApplyButton.GetComponent<AiControlSurface>();
             surface.Available = ApplyButton.interactable; surface.Selected = ApplyButton.interactable; surface.SetVerticesDirty();

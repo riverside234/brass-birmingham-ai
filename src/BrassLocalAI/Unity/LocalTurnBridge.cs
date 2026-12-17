@@ -45,7 +45,7 @@ namespace BrassLegacyAI
         NativeTurnClock nativeTurn;
         PlayGameUseCase debtOwner;
         string instance;
-        int nativeAllowance;
+        int nativeSimulations;
         JArray nativeRecall = new JArray();
         AiExecutionScope resources;
         JObject pendingState;
@@ -132,8 +132,8 @@ namespace BrassLegacyAI
                 // Keep the bank's 240-node planning setting, including its bounded completion work.
                 string difficulty = LocalGameState.Difficulty(state, assignment);
                 bridge.budget = DifficultyCatalog.Milliseconds(difficulty);
-                bridge.nativeAllowance = (int)bridge.budget;
-                if(native)bridge.budget=bridge.nativeTurn.BindDeadline(NativeJob.TotalAllowanceMilliseconds(bridge.nativeAllowance));
+                // 1.4.65: an NN seat searches its difficulty's simulations; its turn clock is the cap plus the delivery grace.
+                if(native){bridge.nativeSimulations=DifficultyCatalog.Simulations(difficulty);bridge.budget=bridge.nativeTurn.BindDeadline(NativeJob.TurnMilliseconds(bridge.nativeSimulations));}
                 if (!native) bridge.profile.work_limit = SearchWorkLimit;
                 bridge.composition = Host.Composition((JObject)state["configuration"]);
                 bridge.controls = AiTurnControls.Attach(router, (native ? NativeGameState.Model(state,actor).Label : ProfileCatalog.Label(bridge.strategy)) + " · " + DifficultyCatalog.Label(difficulty));
@@ -205,7 +205,7 @@ namespace BrassLegacyAI
             planningRequests++;
             nativeAction=0;
             double temperature=NativeGameState.SearchTemperature(state,actor,(JObject)input["view"]["context"]);
-            nativeBackend=NativeJob.WithDeadline(NativeInput.Request(input,instance,app.Metadata.GameId,startedGeneration+1,nativeAllowance),clock,(int)budget,NativeGameState.SearchK(state,actor),temperature);
+            nativeBackend=NativeJob.WithDeadline(NativeInput.Request(input,instance,app.Metadata.GameId,startedGeneration+1,nativeSimulations),clock,(int)budget,NativeGameState.SearchK(state,actor),temperature);
             if(debtOwner==null && NativeValidation.Enabled)
                 nativeBackend.PrepareFirstActionValidation(Host.Capture(app,events).ObserveToken(actor),composition,validationLifetime,startedGeneration,planningRequests);
             nativeExecution=AiExecutionScheduler.Submit(nativeBackend);resources.Observe(nativeExecution);
@@ -226,8 +226,8 @@ namespace BrassLegacyAI
                 bridge.native=true;bridge.history=history;bridge.app=app;bridge.actor=actor;bridge.revision=app.Game.Revision;bridge.router=router;
                 bridge.debtOwner=owner;bridge.instance=Guid.NewGuid().ToString("N");bridge.startedGeneration=generation;
                 var lease=NativeTurnClock.For(app,actor,true);bridge.nativeTurn=lease;bridge.instance=lease.Instance;bridge.clock=lease.Clock;
-                bridge.budget=bridge.nativeAllowance=DifficultyCatalog.Milliseconds(LocalGameState.Difficulty(state,LocalGameState.Assignment(state,actor)));
-                bridge.budget=lease.BindDeadline(NativeJob.TotalAllowanceMilliseconds(bridge.nativeAllowance));
+                bridge.nativeSimulations=DifficultyCatalog.Simulations(LocalGameState.Difficulty(state,LocalGameState.Assignment(state,actor)));
+                bridge.budget=lease.BindDeadline(NativeJob.TurnMilliseconds(bridge.nativeSimulations));
                 bridge.composition=Host.Composition((JObject)state["configuration"]);bridge.controls=AiTurnControls.Attach(router,NativeGameState.Model(state,actor).Label+" · liquidation");bridge.StartRequest(state);
             } catch(Exception error){CancelActive();LocalMenu.ShowError(router,"NN stopped. The NN table and save are preserved.\n"+error.Message,error);}
             return true;
@@ -315,7 +315,7 @@ namespace BrassLegacyAI
                 if(native) {
                     var currentState=LocalGameState.Read(app.Metadata);
                     if(assignmentHash!=(string)currentState["assignment_sha256"] || !NativeGameState.IsNative(currentState) || (string)LocalGameState.Assignment(currentState,actor)["kind"]!="native" ||
-                        DifficultyCatalog.Milliseconds(LocalGameState.Difficulty(currentState,LocalGameState.Assignment(currentState,actor)))!=nativeAllowance)
+                        DifficultyCatalog.Simulations(LocalGameState.Difficulty(currentState,LocalGameState.Assignment(currentState,actor)))!=nativeSimulations)
                         throw new InvalidOperationException("Native assignment changed before commit");
                     CheckNativeDeadline(true);
                 }

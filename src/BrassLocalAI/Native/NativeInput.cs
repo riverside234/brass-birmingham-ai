@@ -49,13 +49,14 @@ namespace BrassLegacyAI.Native
                     ["insolvency"]=new JObject{["event_cost"]=model.InsolvencyCost,["max_cost"]=model.MaxCost}},
                 ["ledger"]=new JObject{["spent"]=new JArray(spent),["settled"]=settled},["sample_seed"]=17};
         }
-        public static JObject Request(JObject input,string instance,string gameId,long generation,int allowance)
+        // 1.4.65: the request names the seat's simulations; the job sets what remains of the turn clock.
+        public static JObject Request(JObject input,string instance,string gameId,long generation,int simulations)
         {
             string serialized=input.ToString(Newtonsoft.Json.Formatting.None),hash;
             using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(serialized))).Replace("-","").ToLowerInvariant();
             return new JObject{["op"]="search",["ticket"]=new JObject{["game_instance"]=instance,["game_id"]=gameId,["generation"]=generation,
                 ["revision"]=input["view"]["context"]["revision"],["actor"]=input["view"]["seat"],["profile"]=input["context"]["profile_id"],
-                ["root_sha256"]=hash,["source_sha256"]="pending"},["allowance_ms"]=allowance,["remaining_ms"]=allowance,["input_json"]=serialized};
+                ["root_sha256"]=hash,["source_sha256"]="pending"},["simulations"]=simulations,["deadline_ms"]=NativeJob.TurnMilliseconds(simulations),["input_json"]=serialized};
         }
         public static string[][] Actions(JObject response)
         {

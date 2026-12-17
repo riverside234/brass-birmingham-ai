@@ -12,11 +12,14 @@ use brass_ai_core::{
     features::{ACTION_DIM, STATE_DIM},
 };
 use ort::{
-    session::{builder::GraphOptimizationLevel, Session, SessionOutputs},
+    session::{
+        builder::{GraphOptimizationLevel, PrepackedWeights},
+        Session, SessionOutputs,
+    },
     tensor::TensorElementType,
     value::{TensorRef, ValueType},
 };
-use std::{marker::PhantomData, rc::Rc, sync::OnceLock, time::Instant};
+use std::{sync::OnceLock, time::Instant};
 
 static RUNTIME: OnceLock<std::result::Result<String, String>> = OnceLock::new();
 fn ort_error(error: ort::Error) -> brass_ai_core::CoreError {
@@ -33,8 +36,11 @@ struct Arrays<'a> {
     descriptors: &'a [f32],
 }
 
-/// !Send/!Sync: construct, warm, run and drop on the session's owning thread.
-/// ```compile_fail
+/// One ONNX session and its packing buffers. Calls take `&mut self`, so one
+/// thread runs it at a time. 1.4.65: Send, so the shared-tree search can run
+/// each evaluator from whichever search thread owns it for that search (the
+/// two-lane search still builds, runs and drops each on its owner thread).
+/// ```
 /// use brass_ai_inference::runtime::CpuEvaluator;
 /// fn require_send<T: Send>() {}
 /// require_send::<CpuEvaluator>();
@@ -45,49 +51,140 @@ pub struct CpuEvaluator {
     session: Session,
     packed: Packed,
     failed: bool,
+    intra_threads: usize,
+    shared_weights: bool,
     pub load_ns: u64,
     pub warmup_ns: u64,
-    _owner: PhantomData<Rc<()>>,
+}
+/// 1.4.65: a built ONNX session not yet bound to its owning thread. Sessions
+/// that share prepacked weights are built together on one thread (the weights
+/// container cannot move), then each is finished on its own compute thread.
+pub struct Prepared {
+    manifest: Manifest,
+    manifest_sha256: String,
+    session: Session,
+    intra_threads: usize,
+    shared_weights: bool,
+    load_ns: u64,
+}
+/// Most compute threads one local session may use.
+pub const MAX_INTRA_THREADS: usize = 8;
+fn initialize(bundle: &Bundle) -> Result<()> {
+    let runtime_key = bundle.manifest.runtime_sha256.clone();
+    let initialized = RUNTIME.get_or_init(|| {
+        ort::init_from(bundle.runtime_path.to_string_lossy())
+            .with_name("brass-cpu")
+            .with_telemetry(false)
+            .commit()
+            .map(|_| runtime_key.clone())
+            .map_err(|e| e.to_string())
+    });
+    require(
+        initialized
+            .as_ref()
+            .map(|k| k == &runtime_key)
+            .unwrap_or(false),
+        "runtime initialization failed or runtime identity changed",
+    )
+}
+fn build(
+    bytes: &[u8],
+    intra_threads: usize,
+    spinning: bool,
+    weights: Option<&PrepackedWeights>,
+) -> Result<Session> {
+    let mut builder = Session::builder().map_err(ort_error)?;
+    if let Some(weights) = weights {
+        builder = builder.with_prepacked_weights(weights).map_err(ort_error)?;
+    }
+    builder
+        .with_intra_threads(intra_threads)
+        .map_err(ort_error)?
+        .with_inter_threads(1)
+        .map_err(ort_error)?
+        .with_parallel_execution(false)
+        .map_err(ort_error)?
+        .with_intra_op_spinning(spinning)
+        .map_err(ort_error)?
+        .with_inter_op_spinning(false)
+        .map_err(ort_error)?
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(ort_error)?
+        .with_config_entry("optimization.enable_gelu_approximation", "0")
+        .map_err(ort_error)?
+        .with_log_level(ort::logging::LogLevel::Error)
+        .map_err(ort_error)?
+        .commit_from_memory(bytes)
+        .map_err(ort_error)
+}
+impl Prepared {
+    /// `count` sessions of `bundle`, each with `intra_threads` compute threads
+    /// (spinning between parallel sections when `spinning`). With
+    /// `share_weights`, all of them read one prepacked copy of the weights.
+    pub fn build(
+        bundle: &Bundle,
+        count: usize,
+        intra_threads: usize,
+        spinning: bool,
+        share_weights: bool,
+    ) -> Result<Vec<Self>> {
+        require(
+            (1..=MAX_INTRA_THREADS).contains(&count)
+                && (1..=MAX_INTRA_THREADS).contains(&intra_threads),
+            "local session/thread bounds",
+        )?;
+        initialize(bundle)?;
+        let weights = share_weights.then(PrepackedWeights::new);
+        let mut sessions = Vec::with_capacity(count);
+        for _ in 0..count {
+            let start = Instant::now();
+            let session = build(&bundle.model_bytes, intra_threads, spinning, weights.as_ref())?;
+            sessions.push(Self {
+                manifest: bundle.manifest.clone(),
+                manifest_sha256: bundle.manifest_sha256.clone(),
+                session,
+                intra_threads,
+                shared_weights: share_weights,
+                load_ns: nanos(start),
+            });
+        }
+        Ok(sessions)
+    }
 }
 impl CpuEvaluator {
     pub fn load(bundle: Bundle) -> Result<Self> {
         let start = Instant::now();
-        let runtime_key = bundle.manifest.runtime_sha256.clone();
-        let initialized = RUNTIME.get_or_init(|| {
-            ort::init_from(bundle.runtime_path.to_string_lossy())
-                .with_name("brass-cpu")
-                .with_telemetry(false)
-                .commit()
-                .map(|_| runtime_key.clone())
-                .map_err(|e| e.to_string())
-        });
-        require(
-            initialized
-                .as_ref()
-                .map(|k| k == &runtime_key)
-                .unwrap_or(false),
-            "runtime initialization failed or runtime identity changed",
-        )?;
-        let session = Session::builder()
-            .map_err(ort_error)?
-            .with_intra_threads(1)
-            .map_err(ort_error)?
-            .with_inter_threads(1)
-            .map_err(ort_error)?
-            .with_parallel_execution(false)
-            .map_err(ort_error)?
-            .with_intra_op_spinning(false)
-            .map_err(ort_error)?
-            .with_inter_op_spinning(false)
-            .map_err(ort_error)?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(ort_error)?
-            .with_config_entry("optimization.enable_gelu_approximation", "0")
-            .map_err(ort_error)?
-            .with_log_level(ort::logging::LogLevel::Error)
-            .map_err(ort_error)?
-            .commit_from_memory(&bundle.model_bytes)
-            .map_err(ort_error)?;
+        initialize(&bundle)?;
+        let session = build(&bundle.model_bytes, 1, false, None)?;
+        Self::finish(
+            Prepared {
+                manifest: bundle.manifest,
+                manifest_sha256: bundle.manifest_sha256,
+                session,
+                intra_threads: 1,
+                shared_weights: false,
+                load_ns: 0,
+            },
+            start,
+        )
+    }
+    /// Bind a prepared session to the calling thread: check its tensors and warm it.
+    pub fn from_prepared(prepared: Prepared) -> Result<Self> {
+        let start = Instant::now();
+        let load_ns = prepared.load_ns;
+        let mut result = Self::finish(prepared, start)?;
+        result.load_ns += load_ns;
+        Ok(result)
+    }
+    fn finish(prepared: Prepared, start: Instant) -> Result<Self> {
+        let Prepared {
+            manifest,
+            manifest_sha256,
+            session,
+            intra_threads,
+            shared_weights,
+            ..
+        } = prepared;
         let initializers = session.overridable_initializers();
         let specs: Vec<_> = session
             .inputs
@@ -139,14 +236,15 @@ impl CpuEvaluator {
         }
         let load_ns = nanos(start);
         let mut result = Self {
-            manifest: bundle.manifest,
-            manifest_sha256: bundle.manifest_sha256,
+            manifest,
+            manifest_sha256,
             session,
             packed: Packed::default(),
             failed: false,
+            intra_threads,
+            shared_weights,
             load_ns,
             warmup_ns: 0,
-            _owner: PhantomData,
         };
         let start = Instant::now();
         let states = vec![0.; STATE_DIM];
@@ -181,7 +279,8 @@ impl CpuEvaluator {
         serde_json::json!({"manifest_sha256":self.manifest_sha256,"model_id":self.manifest.model_id,
             "export_sha256":self.manifest.export_sha256,"runtime_sha256":self.manifest.runtime_sha256,
             "runtime_version":self.manifest.runtime_version,"binding":"ort/2.0.0-rc.10","runtime_build":ort::info(),
-            "provider":"CPUExecutionProvider","intra_threads":1,"inter_threads":1,"sequential":true,
+            "provider":"CPUExecutionProvider","intra_threads":self.intra_threads,"inter_threads":1,"sequential":true,
+            "shared_prepacked_weights":self.shared_weights,
             "cached_models":1,"load_ns":self.load_ns,"warmup_ns":self.warmup_ns,"mechanical_only":true,"live_ready":false})
     }
 }

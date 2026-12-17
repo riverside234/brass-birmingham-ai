@@ -65,8 +65,8 @@ public sealed partial class LocalAiUnityDriver
             Check(Setup.PlayerMetadata.Skip(1).Select(LocalMenu.Difficulty).SequenceEqual(new[]{"easy","mid","max"}),"V4 seat difficulties restored");
             PickSetup(1,"cotton",0,true);PickSetup(2,"rail-tempo",1,true);PickSetup(3,"random",3,true);PickSetup(2,"rail-tempo",1,true,true);yield return null;
             Rows()[1].GetComponent<AiSetupRow>().OpenPicker();var kPanel=AiSelectionPanel.Active;
-            Check(kPanel.DraftSearchK==16 && kPanel.SearchKButtons.Length==2,"existing setup defaults to K16 and offers two choices");
-            Check(kPanel.SearchKButtons.Select(b=>b.name).SequenceEqual(new[]{"NN search K8","NN search K16"}),"only K8 and K16 are offered");
+            Check(kPanel.DraftSearchK==16 && kPanel.SearchKButtons.Length==3,"existing setup defaults to K16 and offers three choices");
+            Check(kPanel.SearchKButtons.Select(b=>b.name).SequenceEqual(new[]{"NN search K8","NN search K16","NN search K32"}),"K8, K16 and K32 are offered (1.4.65)");
             kPanel.SearchKButtons[0].onClick.Invoke();
             Check(kPanel.DraftSearchK==8 && LocalMenu.TableSearchK(Setup.PlayerMetadata[1])==16,"K8 stays a draft until Apply");
             kPanel.Close();yield return null;
@@ -86,8 +86,9 @@ public sealed partial class LocalAiUnityDriver
                 kPanel.DifficultyButtons[difficulty].onClick.Invoke();
                 Check(kPanel.DraftSearchK==8,"K8 is independent of time budget "+difficulty);
                 kPanel.SearchKButtons[1].onClick.Invoke();
-                Check(kPanel.DraftSearchK==16,"K16 is available at time budget "+difficulty);
-                Check(!kPanel.GetComponentsInChildren<Button>().Any(b=>b.name=="NN search K32"),"K32 is absent at time budget "+difficulty);
+                Check(kPanel.DraftSearchK==16,"K16 is available at difficulty "+difficulty);
+                kPanel.SearchKButtons[2].onClick.Invoke();
+                Check(kPanel.DraftSearchK==32,"K32 is available at difficulty "+difficulty);
                 kPanel.Close();yield return null;
             }
             Rows()[1].GetComponent<AiSetupRow>().OpenPicker();kPanel=AiSelectionPanel.Active;
@@ -136,11 +137,11 @@ public sealed partial class LocalAiUnityDriver
                 SaveExtensions.Set(metadata,legacy);
                 Check(NativeGameState.Temperature(NativeGameState.Read(metadata,true))==1.0 && JToken.DeepEquals(SaveExtensions.Get(metadata),legacy),"legacy save keeps T1.0 without rewrite");
             }
-            foreach(int invalidK in new[]{0,9,32,64})
+            foreach(int invalidK in new[]{0,9,64})
                 Check(!LocalMenu.ApplyPlayerSelection(Setup.PlayerMetadata[1],menu,new PlayerSelectionDraft(PlayerSelectionPage.AlphaTest,new AiChoice(AiFamily.AlphaTest,"alpha-test"),"easy",invalidK)),"unsupported K cannot bypass UI");
             foreach(int k in new[]{8,16,32}) {
                 var package=new NativePackage(NativePackage.Location,k);
-                Check(package.Policy["k_by_allowance_ms"].Children<JProperty>().All(p=>(int)p.Value==k),"integrity-checked native policy maps all four allowances to K"+k);
+                Check((int)package.Policy["k"]==k && (string)package.Policy["method"]==NativePackage.Method,"integrity-checked native policy searches one shared tree at K"+k);
                 var metadata=(BrassApplication.Game.GameMetadata)Setup.Clone();
                 var state=NativeGameState.Create(metadata,LocalMenu.Difficulty,k);SaveExtensions.Set(metadata,state);
                 Check(NativeGameState.SearchK(NativeGameState.Read(metadata,true))==k,"saved-game compatibility preserves K"+k+" in its assignment");
@@ -174,12 +175,12 @@ public sealed partial class LocalAiUnityDriver
             Check(LocalMenu.TableSearchK(Setup.PlayerMetadata[1])==16,"pre-selector menu defaults migrate to K16");
             var k32Preferences=JObject.Parse(saved);k32Preferences["nn_search_k"]=32;
             PreferenceValues()[SetupKey]=k32Preferences.ToString();Call(menu,"CreateNewGameConfiguration");yield return null;
-            CheckRestoredNeural(16);
-            Check(Setup.PlayerMetadata.All(p=>LocalMenu.TableTemperature(p)==1.5),"K32 menu migration preserves the remembered temperature");
+            CheckRestoredNeural(32);
+            Check(Setup.PlayerMetadata.All(p=>LocalMenu.TableTemperature(p)==1.5),"K32 menu preference preserves the remembered temperature");
             Rows()[1].GetComponent<AiSetupRow>().OpenPicker();var migratedPanel=AiSelectionPanel.Active;
-            Check(migratedPanel.DraftSearchK==16 && migratedPanel.SearchKButtons.Length==2 && migratedPanel.SearchKButtons[1].GetComponent<AiControlSurface>().Selected,"K32 menu preference opens with K16 selected");
+            Check(migratedPanel.DraftSearchK==32 && migratedPanel.SearchKButtons.Length==3 && migratedPanel.SearchKButtons[2].GetComponent<AiControlSurface>().Selected,"K32 menu preference opens with K32 selected (1.4.65)");
             migratedPanel.ApplyButton.onClick.Invoke();yield return null;
-            Check((int)JObject.Parse(PreferenceValues()[SetupKey])["nn_search_k"]==16,"Apply saves the migrated menu K16");
+            Check((int)JObject.Parse(PreferenceValues()[SetupKey])["nn_search_k"]==32,"Apply keeps the menu K32");
             foreach(var invalid in new JToken[]{new JValue(7),new JValue("8"),JValue.CreateNull()}) {
                 var broken=JObject.Parse(saved);broken["nn_search_k"]=invalid;
                 PreferenceValues()[SetupKey]=broken.ToString();Call(menu,"CreateNewGameConfiguration");yield return null;
@@ -206,8 +207,8 @@ public sealed partial class LocalAiUnityDriver
             Rows()[1].GetComponent<AiSetupRow>().OpenPicker();var panel=AiSelectionPanel.Active;
             Check(panel.CurrentPage==PlayerSelectionPage.AlphaTest,"opening restored NN seat selects Alpha Test");
             Check(panel.DraftTemperature==1.5 && panel.TemperatureButtons[1].GetComponent<AiControlSurface>().Selected && !panel.TemperatureButtons[0].GetComponent<AiControlSurface>().Selected,"temperature has exactly one selected state");
-            Check(panel.DraftSearchK==16 && panel.SearchKButtons.Length==2 && panel.SearchKButtons[1].GetComponent<AiControlSurface>().Selected && panel.SearchKButtons.Count(b=>b.GetComponent<AiControlSurface>().Selected)==1,"K16 has one clear selected state");
-            Check(!panel.GetComponentsInChildren<Button>().Any(b=>b.name=="NN search K32"),"K32 is absent from the restored panel");
+            Check(panel.DraftSearchK==16 && panel.SearchKButtons.Length==3 && panel.SearchKButtons[1].GetComponent<AiControlSurface>().Selected && panel.SearchKButtons.Count(b=>b.GetComponent<AiControlSurface>().Selected)==1,"K16 has one clear selected state");
+            Check(panel.GetComponentsInChildren<Button>().Any(b=>b.name=="NN search K32"),"K32 is offered in the restored panel");
             foreach(var button in panel.SearchKButtons) {
                 AssertInsideTarget(button.GetComponent<RectTransform>(),"visible search K choice");
                 Check(button.navigation.selectOnDown!=null,"search K supports keyboard navigation");

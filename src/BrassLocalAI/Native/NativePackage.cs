@@ -11,7 +11,9 @@ namespace BrassLegacyAI.Native
     // readiness. Never alter the research manifest's null calibration receipt.
     public sealed class NativePackage
     {
-        public const string Protocol = "brass-local-native/1.0.0";
+        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1).
+        public const string Protocol = "brass-local-native/2.0.0";
+        public const string Method = "shared_tree_v1";
         public const string Backend = "brass-gumbel-is-mcts/alpha-g890-v1";
         public const string Model = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
         public const string Export = "64e4a8340f4beb7bbc4ee70219b5e461b1185bcde9e25c4bfc78e30936c91ae9";
@@ -21,10 +23,12 @@ namespace BrassLegacyAI.Native
         public readonly NativeModel ModelSpec;
         public readonly int SearchK;
         public readonly double Temperature;
-        public static readonly IReadOnlyList<int> SearchKChoices = Array.AsReadOnly(new[]{8,16});
+        public static readonly IReadOnlyList<int> SearchKChoices = Array.AsReadOnly(new[]{8,16,32});
         public static readonly IReadOnlyList<double> OpeningTemperatureChoices = Array.AsReadOnly(new[]{1.0,1.3,1.5});
-        // Older saves may pin K32, although new tables no longer offer it.
-        public static bool ValidSearchK(int searchK) { return SearchKChoices.Contains(searchK) || searchK==32; }
+        // Simulations per turn: Easy, Mid, Hard, Max (DifficultyCatalog.Simulations).
+        public static readonly IReadOnlyList<int> SimulationChoices = Array.AsReadOnly(DifficultyCatalog.Keys.Select(DifficultyCatalog.Simulations).ToArray());
+        public static bool ValidSearchK(int searchK) { return SearchKChoices.Contains(searchK); }
+        public static bool ValidSimulations(int simulations) { return SimulationChoices.Contains(simulations); }
         public static bool ValidTemperature(double temperature) { return OpeningTemperatureChoices.Contains(temperature); }
         // Older preferences and signed saves can still name the former warmest choice.
         internal static double UpgradeOpeningTemperature(double temperature) { return temperature==2.0?1.5:temperature; }
@@ -65,10 +69,16 @@ namespace BrassLegacyAI.Native
             ValidateAcceptance((JObject)Policy["acceptance"],ModelManifest);
             if((string)ModelManifest["model_id"]!=ModelSpec.Model || (string)Policy["protocol"]!=Protocol || (string)Policy["backend"]!=ModelSpec.Backend ||
                 (string)Policy["model_manifest_sha256"]!=Hash(Path.Combine(Directory,"model/manifest.json"))) throw new InvalidDataException("Native package contract changed");
-            var mapping=Policy["k_by_allowance_ms"] as JObject;
-            if(mapping==null || mapping.Count!=4 || new[]{"4000","8000","10000","12000"}.Any(a=>
-                mapping[a]?.Type!=JTokenType.Integer || (int)mapping[a]!=searchK))throw new InvalidDataException("NN search K mapping differs");
-            if((string)Policy["method"]!="search_v1")throw new InvalidDataException("Unsupported local search method");
+            if(Policy["k"]?.Type!=JTokenType.Integer || (int)Policy["k"]!=searchK)throw new InvalidDataException("NN search K differs");
+            if((string)Policy["method"]!=Method)throw new InvalidDataException("Unsupported local search method");
+            var simulations=Policy["simulations"] as JArray;
+            var c2=Policy["c2_by_simulations"] as JObject;
+            if(simulations==null || simulations.Count!=SimulationChoices.Count || simulations.Any(s=>s.Type!=JTokenType.Integer) ||
+                !simulations.Select(s=>(int)s).SequenceEqual(SimulationChoices) || c2==null || c2.Count!=SimulationChoices.Count ||
+                SimulationChoices.Any(s=>c2[s.ToString(System.Globalization.CultureInfo.InvariantCulture)]==null))
+                throw new InvalidDataException("NN simulation choices differ");
+            if(Policy["deadline_ms_per_simulation"]?.Type!=JTokenType.Integer || (int)Policy["deadline_ms_per_simulation"]!=NativeJob.DeadlineMillisecondsPerSimulation)
+                throw new InvalidDataException("NN search cap differs");
             if(((double?)Policy["policy_temperature"]??1.0)!=temperature)throw new InvalidDataException("NN policy temperature differs");
         }
         public static void ValidateAcceptance(JObject acceptance,JObject model)

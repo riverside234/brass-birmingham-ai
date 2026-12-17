@@ -81,7 +81,7 @@ public sealed partial class LocalAiUnityDriver
             var input=NativeInput.Capture(app,events,actor,new JArray());
             var actual=(JObject)input["view"].DeepClone();string rootHash=Wire.Hash(actual);
             if(serial==0) {
-                var cold=Stopwatch.StartNew();var warm=new NativeJob(NativeInput.Request(input,"warm-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,4000),new Stopwatch(),4000);
+                var cold=Stopwatch.StartNew();var warm=NativeJob.ForTurn(NativeInput.Request(input,"warm-"+Guid.NewGuid().ToString("N"),metadata.GameId,1,DifficultyCatalog.Simulations("easy")),new Stopwatch(),16,1.0);
                 var execution=AiExecutionScheduler.Submit(warm);while(!execution.Completion.IsCompleted)yield return null;
                 Check(execution.Failure==null,"matched warmup completes: "+execution.Failure);
                 File.WriteAllText(destination+".warmup.json",new JObject{["ms"]=cold.Elapsed.TotalMilliseconds,["readiness"]=NativeProcess.Shared().Readiness}.ToString());

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using Newtonsoft.Json.Linq;
 
@@ -35,6 +36,40 @@ namespace BrassLegacyAI
         }
         public static string Summary(string key) { return Label(key) + " · " + Milliseconds(key) / 1000 + "s"; }
         public static string Description(string key) { return "Allows up to " + Milliseconds(key) / 1000 + " seconds of search for this AI's turn. It may finish sooner. Preparing the board and playing animations can add time."; }
+        // 1.4.65: an NN seat searches a fixed number of simulations per turn; its thinking time varies with the
+        // position. Legacy (non-NN) seats keep their allowances. Saves keep the key (and the allowance record), so
+        // the key alone decides the count and a save stays readable by 1.4.64.
+        public static int Simulations(string key)
+        {
+            switch (key) {
+                case "easy": return 3000;
+                case "mid": return 5000;
+                case "hard": return 7000;
+                case "max": return 9000;
+                default: throw new InvalidDataException("Unknown NN difficulty. The saved game has been preserved.");
+            }
+        }
+        // Thinking time on this laptop by difficulty: the fastest and slowest search on 15 fixed local positions
+        // (artifacts/shared-tree/measurement.json, native_seconds; Beta-Plus K16, worker on the performance cores).
+        static int[] NativeSeconds(string key)
+        {
+            switch (key) {
+                case "easy": return new[] { 1, 4 }; case "mid": return new[] { 2, 7 }; case "hard": return new[] { 3, 9 }; case "max": return new[] { 4, 12 };
+                default: throw new InvalidDataException("Unknown NN difficulty.");
+            }
+        }
+        public static string Count(int simulations) { return simulations.ToString("N0", CultureInfo.InvariantCulture); }
+        // "Hard · 7k" on an NN difficulty button.
+        public static string NativeButton(string key) { return Label(key) + " · " + Simulations(key) / 1000 + "k"; }
+        // "Hard · 7,000 simulations"
+        public static string NativeSummary(string key) { return Label(key) + " · " + Count(Simulations(key)) + " simulations"; }
+        public static string Summary(string key, bool native) { return native ? NativeSummary(key) : Summary(key); }
+        public static string NativeDescription(string key)
+        {
+            var seconds = NativeSeconds(key);
+            return "Searches " + Count(Simulations(key)) + " simulations for this AI's turn. Thinking time depends on the position: about " +
+                seconds[0] + "–" + seconds[1] + " s on this laptop.";
+        }
         public static JObject Snapshot(string key)
         {
             if (!Contains(key)) throw new InvalidDataException("Select Easy, Mid, Hard or Max for a new AI player.");

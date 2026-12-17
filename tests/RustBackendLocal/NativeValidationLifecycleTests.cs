@@ -87,7 +87,7 @@ public sealed partial class LocalAiUnityDriver
                 router.ShowView<IPlayAiTurnView>();turn.PlayAITurn(false);
                 var fresh=typeof(LocalTurnBridge).GetField("active",ReflectionAccess.Flags).GetValue(null);
                 Check(fresh!=null && !System.Object.ReferenceEquals(fresh,bridge),"load creates a fresh bridge lifetime");
-                Check(Get<double>(fresh,"budget")==NativeJob.TotalAllowanceMilliseconds(4000),"discarded AI work restarts from the saved pre-AI boundary with one delivery grace");
+                Check(Get<double>(fresh,"budget")==NativeJob.TurnMilliseconds(DifficultyCatalog.Simulations("easy")),"discarded AI work restarts from the saved pre-AI boundary with one delivery grace");
                 Check(field.GetValue(fresh)==null,"saved validation is never authority after load");
                 LocalTurnBridge.CancelActive();until=Time.realtimeSinceStartup+10;
                 while(!AiExecutionScheduler.IsIdle && Time.realtimeSinceStartup<until)yield return null;

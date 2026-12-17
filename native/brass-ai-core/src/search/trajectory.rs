@@ -144,6 +144,17 @@ impl<G: Game> Pending<G> {
         }))
     }
 }
+/// How a traversal reads in-flight (virtual) visits below the root.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InFlight {
+    /// The one-at-a-time rule: completed visits only.
+    Ignore,
+    /// Each in-flight visit counts as a visit with the edge's completed Q.
+    Visit,
+    /// Each in-flight visit counts as a visit returning this value to the
+    /// choosing seat (a virtual loss).
+    Loss(f64),
+}
 pub fn traverse<G: Game>(
     game: &mut G,
     tree: &Tree<G::Key, G::Action>,
@@ -151,6 +162,19 @@ pub fn traverse<G: Game>(
     root_edge: usize,
     config: &Config,
     draws: &mut Draws,
+) -> Result<Pending<G>> {
+    traverse_in_flight(game, tree, root, root_edge, config, draws, InFlight::Ignore)
+}
+/// `traverse` for a shared tree: below the root, selection also counts the
+/// tree's in-flight visits. With none in flight it is exactly `traverse`.
+pub fn traverse_in_flight<G: Game>(
+    game: &mut G,
+    tree: &Tree<G::Key, G::Action>,
+    root: Handle,
+    root_edge: usize,
+    config: &Config,
+    draws: &mut Draws,
+    in_flight: InFlight,
 ) -> Result<Pending<G>> {
     let mut work = Work::default();
     let clock = Instant::now();
@@ -224,7 +248,21 @@ pub fn traverse<G: Game>(
                     if node.ordinal < tree.retained_len() {
                         work.reused_selections += 1;
                     }
-                    node.stats.select(info.actor, config.parameters())?
+                    match in_flight {
+                        InFlight::Ignore => node.stats.select(info.actor, config.parameters())?,
+                        InFlight::Visit => node.stats.select_virtual(
+                            info.actor,
+                            config.parameters(),
+                            tree.virtual_edges(h),
+                            None,
+                        )?,
+                        InFlight::Loss(worst) => node.stats.select_virtual(
+                            info.actor,
+                            config.parameters(),
+                            tree.virtual_edges(h),
+                            Some(worst),
+                        )?,
+                    }
                 };
                 work.selection_ns += nanos(clock);
                 let action = info

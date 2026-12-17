@@ -149,4 +149,54 @@ impl Statistics {
                 .collect::<Vec<_>>(),
         )
     }
+    /// 1.4.65 shared tree: `select` with in-flight visits, `extra` as
+    /// (edge, visits). Each in-flight visit counts as a visit everywhere the
+    /// rule reads visits (the Q scale and the visit share). With `worst`, it
+    /// also returns `worst` for the choosing seat (a virtual loss); without it,
+    /// the edge keeps its completed Q. No in-flight visits: exactly `select`.
+    pub fn select_virtual(
+        &self,
+        actor: usize,
+        p: Parameters,
+        extra: &[(usize, u32)],
+        worst: Option<f64>,
+    ) -> Result<usize> {
+        if extra.is_empty() {
+            return self.select(actor, p);
+        }
+        p.validate()?;
+        let (mut q, _) = self.completed_q(actor)?;
+        let mut count: Vec<f64> = self.count.iter().map(|n| *n as f64).collect();
+        for &(edge, visits) in extra {
+            check(edge < count.len() && visits > 0, "virtual edge bounds")?;
+            let v = f64::from(visits);
+            if let Some(worst) = worst {
+                check(worst.is_finite(), "nonfinite virtual loss")?;
+                let sum = if self.count[edge] > 0 {
+                    self.returns[edge][actor]
+                } else {
+                    0.
+                };
+                q[edge] = (sum + v * worst) / (count[edge] + v);
+            }
+            count[edge] += v;
+        }
+        let scale = p.c2 * (p.c1 + count.iter().copied().fold(0., f64::max));
+        let scores: Vec<_> = self
+            .logits
+            .iter()
+            .zip(&q)
+            .map(|(l, q)| l + scale * q)
+            .collect();
+        check(scores.iter().all(|v| v.is_finite()), "score overflow")?;
+        let policy = softmax(&scores)?;
+        let denominator = 1. + count.iter().sum::<f64>();
+        argmax(
+            &policy
+                .iter()
+                .zip(&count)
+                .map(|(p, n)| p - n / denominator)
+                .collect::<Vec<_>>(),
+        )
+    }
 }

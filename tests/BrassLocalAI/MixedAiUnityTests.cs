@@ -159,7 +159,7 @@ public sealed partial class LocalAiUnityDriver
             Check(history.Repository.Load(metadata.GameId).Game.Revision==revision,"no save mid-action");
             if(choice.Family==AiFamily.AlphaTest) {
                 var model=NativeModel.FromChoice(choice.EntryId);Check(jobs.Count>0 && jobs.All(j=>j.Result!=null),"NN completed replies");
-                Check(jobs.All(j=>(string)j.Result["model_id"]==model.Model && (string)j.Result["backend"]==model.Backend && (int)j.Result["sessions"]==2 && (int)j.Result["threads_per_session"]==1),"correct NN package and two one-thread sessions");
+                Check(jobs.All(j=>(string)j.Result["model_id"]==model.Model && (string)j.Result["backend"]==model.Backend && (int)j.Result["sessions"]==1 && (string)j.Result["method"]==NativePackage.Method),"correct NN package and one shared search tree");
             }else Check(jobs.Count==0,"V4 does not invoke native NN");
             seen.Add(choice.EntryId);int prior=output.Saves;play.EndTurn();Check(output.Saves==prior+1,"one save after completed AI turn");
             var loaded=history.Repository.Load(metadata.GameId);Check(JToken.DeepEquals(LocalGameState.Read(app.Metadata),LocalGameState.Read(loaded.Metadata)),"mixed journals survive turn save/load");

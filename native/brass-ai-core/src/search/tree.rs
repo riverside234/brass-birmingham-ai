@@ -28,6 +28,10 @@ pub struct Tree<K, A> {
     edges: usize,
     retention: Option<Retention>,
     retained_len: usize,
+    /// 1.4.65 shared tree: in-flight (virtual) visits by node, as (edge, visits).
+    /// Kept apart from the statistics, which hold only completed visits.
+    virtual_visits: HashMap<NodeKey, Vec<(usize, u32)>>,
+    virtual_total: u64,
 }
 // One first-expansion parent per node gives a bounded, conservative descendant
 // forest. Missing alternate links can lose a reuse hit, never admit a sibling.
@@ -77,7 +81,86 @@ impl<K: Eq + Hash + Clone, A: Eq + Ord + Clone> Tree<K, A> {
             edges: 0,
             retention: None,
             retained_len: 0,
+            virtual_visits: HashMap::new(),
+            virtual_total: 0,
         })
+    }
+    /// In-flight visits on `h`'s edges, as (edge, visits); empty when none.
+    pub fn virtual_edges(&self, h: Handle) -> &[(usize, u32)] {
+        if h.owner != self.owner {
+            return &[];
+        }
+        self.virtual_visits.get(&h.key).map_or(&[], |v| v.as_slice())
+    }
+    /// All in-flight visits in the tree.
+    pub fn virtual_total(&self) -> u64 {
+        self.virtual_total
+    }
+    /// Add one in-flight visit to every edge of `path`. Checked before any change.
+    pub fn add_virtual(&mut self, path: &[PathEdge]) -> Result<()> {
+        for edge in path {
+            check(
+                edge.edge < self.get(edge.node)?.info.actions.len(),
+                "virtual edge bounds",
+            )?;
+        }
+        for edge in path {
+            let row = self.virtual_visits.entry(edge.node.key).or_default();
+            if let Some(slot) = row.iter_mut().find(|(e, _)| *e == edge.edge) {
+                slot.1 = slot
+                    .1
+                    .checked_add(1)
+                    .ok_or_else(|| invalid("virtual visit overflow"))?;
+            } else {
+                row.push((edge.edge, 1));
+            }
+            self.virtual_total += 1;
+        }
+        Ok(())
+    }
+    /// Remove the in-flight visits `add_virtual` added for `path`. Checked
+    /// before any change, repeated edges included.
+    pub fn remove_virtual(&mut self, path: &[PathEdge]) -> Result<()> {
+        let mut needed: Vec<(NodeKey, usize, u32)> = Vec::with_capacity(path.len());
+        for edge in path {
+            check(edge.node.owner == self.owner, "foreign virtual visit")?;
+            if let Some(n) = needed
+                .iter_mut()
+                .find(|(k, e, _)| *k == edge.node.key && *e == edge.edge)
+            {
+                n.2 += 1;
+            } else {
+                needed.push((edge.node.key, edge.edge, 1));
+            }
+        }
+        for (key, edge, n) in &needed {
+            check(
+                self.virtual_visits
+                    .get(key)
+                    .and_then(|row| row.iter().find(|(e, _)| e == edge))
+                    .is_some_and(|(_, have)| have >= n),
+                "unmatched virtual visit",
+            )?;
+        }
+        for edge in path {
+            let row = self
+                .virtual_visits
+                .get_mut(&edge.node.key)
+                .expect("checked row");
+            let at = row
+                .iter()
+                .position(|(e, _)| *e == edge.edge)
+                .expect("checked edge");
+            row[at].1 -= 1;
+            if row[at].1 == 0 {
+                row.swap_remove(at);
+            }
+            if row.is_empty() {
+                self.virtual_visits.remove(&edge.node.key);
+            }
+            self.virtual_total -= 1;
+        }
+        Ok(())
     }
     pub fn get(&self, h: Handle) -> Result<&Node<K, A>> {
         check(h.owner == self.owner, "foreign arena handle")?;
@@ -417,5 +500,7 @@ impl<K: Eq + Hash + Clone, A: Eq + Ord + Clone> Tree<K, A> {
         self.edges = 0;
         self.retention = None;
         self.retained_len = 0;
+        self.virtual_visits.clear();
+        self.virtual_total = 0;
     }
 }

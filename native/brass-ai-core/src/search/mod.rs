@@ -170,7 +170,8 @@ impl Config {
                 && self.k > 0
                 && (1..=5000).contains(&self.max_depth)
                 && (1..=65536).contains(&self.max_nodes)
-                && (1..=4_000_000).contains(&self.max_edges),
+                // 1.4.65: a 9,000-simulation local tree on a wide Canal root holds about 3M edges.
+                && (1..=8_000_000).contains(&self.max_edges),
             "search bounds",
         )
     }

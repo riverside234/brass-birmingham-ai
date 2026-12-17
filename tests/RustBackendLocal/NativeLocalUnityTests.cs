@@ -88,7 +88,7 @@ public sealed partial class LocalAiUnityDriver
             var input=NativeInput.Capture(app,events,actor,new JArray());
             // Shadow uses the exact production adapter and never commits.
             long generation=(long)typeof(LocalTurnBridge).GetField("generation",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).GetValue(null)+1;
-            var watch=new System.Diagnostics.Stopwatch();var shadow=new NativeJob(NativeInput.Request(input,"shadow-"+difficulty,app.Metadata.GameId,generation,DifficultyCatalog.Milliseconds(difficulty)),watch,DifficultyCatalog.Milliseconds(difficulty));
+            var watch=new System.Diagnostics.Stopwatch();var shadow=NativeJob.ForTurn(NativeInput.Request(input,"shadow-"+difficulty,app.Metadata.GameId,generation,DifficultyCatalog.Simulations(difficulty)),watch,16,1.0);
             var job=AiExecutionScheduler.Submit(shadow);int frames=0;float until=Time.realtimeSinceStartup+75;
             while(!job.Completion.IsCompleted && Time.realtimeSinceStartup<until){frames++;yield return null;}
             Check(job.Completion.IsCompleted && job.Failure==null,"real native shadow completes: "+job.Failure);
@@ -107,7 +107,7 @@ public sealed partial class LocalAiUnityDriver
                 if(app.Game.Revision!=last){transitions++;last=app.Game.Revision;
                     if(app.Game.TurnFlow.GetRemainingActionsCount()==1) {
                         var journal=LocalGameState.Read(app.Metadata)["records"].Last;
-                        Check((int)journal["remaining_ms"]>=0 && (int)journal["remaining_ms"]<DifficultyCatalog.Milliseconds(difficulty),"action two retains reduced allowance");
+                        Check((int)journal["remaining_ms"]>=0 && (int)journal["remaining_ms"]<NativeJob.TurnMilliseconds(DifficultyCatalog.Simulations(difficulty)),"action two retains reduced allowance");
                         var midway=history.Repository.Load(app.Metadata.GameId);
                         Check(midway.Game.Revision==revision,"action one does not overwrite the pre-AI checkpoint");
                     }
