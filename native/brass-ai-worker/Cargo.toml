@@ -10,6 +10,7 @@ local-beta = []
 local-il = []
 local-beta2 = []
 local-gamma1 = []
+local-gamma2 = []
 
 [dependencies]
 serde.workspace = true

@@ -3,9 +3,10 @@
 #[cfg(any(all(feature = "local-beta", feature = "local-il"),
           all(feature = "local-beta2", feature = "local-beta"),
           all(feature = "local-beta2", feature = "local-il"),
-          all(feature = "local-gamma1", any(feature = "local-beta", feature = "local-il", feature = "local-beta2"))))]
+          all(feature = "local-gamma1", any(feature = "local-beta", feature = "local-il", feature = "local-beta2")),
+          all(feature = "local-gamma2", any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1"))))]
 compile_error!("Select only one local model feature");
-#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1")))]
+#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
 mod selected {
     pub const BACKEND: &str = "brass-gumbel-is-mcts/alpha-g890-v1";
     pub const MODEL: &str = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
@@ -32,9 +33,9 @@ mod selected {
     pub const BETA: bool = true;
 }
 pub use selected::*;
-#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1")))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
 pub const REWARD: &str = "a84a3fccf2421d40aefc71c80d3b8839cf3ff22900eb6c5b917b821b5bb8d72e";
-#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1")))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
 pub const MAX_COST: f64 = 0.075;
 #[cfg(feature = "local-beta2")]
 mod selected {
@@ -64,6 +65,23 @@ mod selected {
     pub const PROFILE: &str = "gamma1-g12310-neutral/1.0.0";
     pub const PROFILE_PREFIX: &str = "gamma1-g12310-";
     pub const SCOPE: &str = "part1-local-gamma1-test";
+    pub const DECISION: &str = "user-2026-12-17";
+    pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
+    pub const BETA: bool = false;
+    pub const REWARD: &str = "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1";
+    pub const MAX_COST: f64 = 0.025;
+}
+// Gamma-2: the g11870 checkpoint of the same run (user, 2026-12-17; the default model from 1.4.67). Admitted like
+// Gamma-1 (scripts/local-game/gamma2/build-gamma2.py); training ID c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2.
+#[cfg(feature = "local-gamma2")]
+mod selected {
+    pub const BACKEND: &str = "brass-gumbel-is-mcts/gamma2-g11870-v1";
+    pub const MODEL: &str = "144ef8777852ea741f948c31969a323189b5fb95712ecd1db3b7a67f78e03b3c";
+    pub const EXPORT: &str = "800b003971eeba0d1d5ea252c371e8cc9f00ead727749a5eb79bb43d3eb914f4";
+    pub const CHECKPOINT: &str = "024f02eb71874214e88ab84aeae0bde4cd1990ea8d7d0b0669c533970484d641";
+    pub const PROFILE: &str = "gamma2-g11870-neutral/1.0.0";
+    pub const PROFILE_PREFIX: &str = "gamma2-g11870-";
+    pub const SCOPE: &str = "part1-local-gamma2-test";
     pub const DECISION: &str = "user-2026-12-17";
     pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
     pub const BETA: bool = false;

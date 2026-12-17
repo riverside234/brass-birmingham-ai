@@ -41,6 +41,25 @@ namespace BrassLegacyAI.Native
         { return SearchK(MixedGameState.IsMixed(state)?LocalGameState.Assignment(state,color):state); }
         public static double Temperature(JObject state,int color)
         { return Temperature(MixedGameState.IsMixed(state)?LocalGameState.Assignment(state,color):state); }
+        public static int QWeightCap(JObject state,int color)
+        { return QWeightCap(MixedGameState.IsMixed(state)?LocalGameState.Assignment(state,color):state); }
+        public static string Trees(JObject state,int color)
+        { return Trees(MixedGameState.IsMixed(state)?LocalGameState.Assignment(state,color):state); }
+        // 1.4.69: a seat's Q-weight cap and search. Saves from 1.4.68 and earlier have neither: the default cap 123, one shared tree.
+        public static int QWeightCap(JObject state)
+        {
+            var cap=state["nn_q_weight_cap"];
+            if(cap==null)return NativePackage.DefaultQWeightCap;
+            if(cap.Type!=JTokenType.Integer || !NativePackage.ValidQWeightCap((int)cap))throw new InvalidDataException("Unsupported saved NN Q-weight cap");
+            return (int)cap;
+        }
+        public static string Trees(JObject state)
+        {
+            var trees=state["nn_search_trees"];
+            if(trees==null)return "shared";
+            if(trees.Type!=JTokenType.String || !NativePackage.ValidTrees((string)trees))throw new InvalidDataException("Unsupported saved NN search");
+            return (string)trees;
+        }
         public static double SearchTemperature(JObject state,int color,JObject context)
         {
             // The standard four-player Canal opening gives every seat one
@@ -56,6 +75,8 @@ namespace BrassLegacyAI.Native
                 ["rules"]=s["rules"],["schema"]=s["schema"],["configuration"]=s["configuration"],["assignments"]=s["assignments"]};
             if(s["nn_search_k"]!=null)bound["nn_search_k"]=s["nn_search_k"].DeepClone();
             if(s["nn_temperature"]!=null)bound["nn_temperature"]=s["nn_temperature"].DeepClone();
+            if(s["nn_q_weight_cap"]!=null)bound["nn_q_weight_cap"]=s["nn_q_weight_cap"].DeepClone();
+            if(s["nn_search_trees"]!=null)bound["nn_search_trees"]=s["nn_search_trees"].DeepClone();
             return Wire.Hash(bound);
         }
         public static int SearchK(JObject state)
@@ -94,7 +115,12 @@ namespace BrassLegacyAI.Native
         public static JObject Create(GameMetadata metadata,Func<PlayerMetadata,string> difficulty,int searchK,double temperature,NativeModel model)
         { return Create(metadata,difficulty,searchK,temperature,p=>"neutral",model); }
         public static JObject Create(GameMetadata metadata,Func<PlayerMetadata,string> difficulty,int searchK,double temperature,Func<PlayerMetadata,string> focus,NativeModel model)
+        { return Create(metadata,difficulty,searchK,temperature,focus,model,NativePackage.DefaultQWeightCap,"shared"); }
+        // 1.4.69: a table-wide Q-weight cap and search, written only when not the defaults (1.4.68 reads a default table).
+        public static JObject Create(GameMetadata metadata,Func<PlayerMetadata,string> difficulty,int searchK,double temperature,Func<PlayerMetadata,string> focus,NativeModel model,int qWeightCap,string trees)
         {
+            if(!NativePackage.ValidQWeightCap(qWeightCap))throw new InvalidDataException("Unsupported NN Q-weight cap");
+            if(!NativePackage.ValidTrees(trees))throw new InvalidDataException("Unsupported NN search");
             if(!Supported(metadata))throw new InvalidDataException("Alpha Test requires standard four-player rules");
             if(!NativePackage.ValidSearchK(searchK))throw new InvalidDataException("Unsupported NN search K");
             if(!NativePackage.ValidTemperature(temperature))throw new InvalidDataException("Unsupported NN temperature");
@@ -111,6 +137,8 @@ namespace BrassLegacyAI.Native
                 ["configuration"]=Host.Configuration(metadata.GameStartConfiguration),["assignments"]=rows,["records"]=new JArray()};
             state["nn_search_k"]=searchK;
             state["nn_temperature"]=temperature;
+            if(qWeightCap!=NativePackage.DefaultQWeightCap)state["nn_q_weight_cap"]=qWeightCap;
+            if(trees!="shared")state["nn_search_trees"]=trees;
             state["assignment_sha256"]=AssignmentHash(state);state["records_sha256"]=Wire.Hash(state["records"]);return state;
         }
         public static JObject Read(GameMetadata metadata,bool pending)
@@ -125,6 +153,8 @@ namespace BrassLegacyAI.Native
                 (string)s["records_sha256"]!=Wire.Hash(s["records"]))throw new InvalidDataException("Incompatible NN table; save preserved");
             SearchK(s);
             Temperature(s);
+            QWeightCap(s);
+            Trees(s);
             var rows=s["assignments"].ToArray();
             if(rows.Length!=4 || rows.Select(r=>(int)r["color"]).Distinct().Count()!=4)throw new InvalidDataException("Invalid NN seat mapping");
             foreach(var p in metadata.PlayerMetadata) {

@@ -44,12 +44,23 @@ namespace BrassLegacyAI.Native
             "ac74a4e8a6e7e75ce33bf991e51d421d4c6daaa94e4cf9f2acca8eb53231d97a",
             "62010412ba2b24f9a6ac10cbd69a425445aef1af209bad69971dcdf36fae5ae1",
             "gamma1-g12310","part1-local-gamma1-test","user-2026-12-17",Array.AsReadOnly(new[]{"neutral"}),
-            "gamma1-g12310-neutral/1.0.0", "Checkpoint g12310 · December 2026. The newest trained network.",
+            "gamma1-g12310-neutral/1.0.0", "Checkpoint g12310 · December 2026. The latest checkpoint of the current run.",
+            "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
+        // 1.4.67: the g11870 checkpoint of the same run, the default model (user, 2026-12-17). Admitted like Gamma-1
+        // (training ID c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2).
+        public static readonly NativeModel Gamma2 = new NativeModel("gamma-2","Gamma-2","brass-gumbel-is-mcts/gamma2-g11870-v1",
+            "144ef8777852ea741f948c31969a323189b5fb95712ecd1db3b7a67f78e03b3c",
+            "800b003971eeba0d1d5ea252c371e8cc9f00ead727749a5eb79bb43d3eb914f4",
+            "024f02eb71874214e88ab84aeae0bde4cd1990ea8d7d0b0669c533970484d641",
+            "gamma2-g11870","part1-local-gamma2-test","user-2026-12-17",Array.AsReadOnly(new[]{"neutral"}),
+            "gamma2-g11870-neutral/1.0.0", "Checkpoint g11870 · December 2026. The recommended model for new NN seats.",
             "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
         // Add future packaged models here, oldest first; the roster, lookup and seat router share this registry.
-        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2,Gamma1});
-        // The chooser lists installed models newest first.
-        public static IEnumerable<NativeModel> NewestFirst { get { return All.Reverse(); } }
+        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2,Gamma1,Gamma2});
+        // The model a new NN seat starts on (user, 2026-12-17: Gamma-2).
+        public static readonly NativeModel Default = Gamma2;
+        // The chooser's order: the default model first, then the others most recently added first.
+        public static IEnumerable<NativeModel> Listed { get { return new[]{Default}.Concat(All.Reverse().Where(m=>m!=Default)); } }
         NativeModel(string key,string label,string backend,string model,string export,string checkpoint,string directory,string scope,string decision,IReadOnlyList<string> focuses,
             string neutralProfile=null,string description="Current test neural network (g890). Neutral context; this is not the final trained model.",
             string reward="a84a3fccf2421d40aefc71c80d3b8839cf3ff22900eb6c5b917b821b5bb8d72e",double insolvencyCost=.02,double maxCost=.075)

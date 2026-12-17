@@ -1,17 +1,21 @@
 //! Part 1 local transport. Research inputs, scripted inference and full states
 //! are deliberately absent from this protocol. 1.4.65: one owner searches one
 //! tree on a thread per performance core (`shared_owner.rs`), for a fixed
-//! number of simulations with a time cap.
+//! number of simulations with a time cap. 1.4.69: a request may instead name
+//! the 1.4.64 search, two separate trees (`pair.rs`), and a Q-weight cap.
+use crate::pair::{Decision as PairDecision, Pair};
 use crate::shared_owner::{Decision, Owner, Slot};
 use brass_ai_core::{
+    evaluation::BatchPolicy,
     framing::{read_frame, write_frame},
     protocol::BuildIdentity,
     search::{
         self,
         brass::Input,
         session::{
+            cooperative,
             shared::{self as tree, Layout, Policy, VirtualLoss},
-            Identity, TurnKey,
+            Identity, Mode, TurnKey,
         },
         Config,
     },
@@ -44,8 +48,8 @@ pub use crate::local_model::REWARD;
 const DELIVERY_GRACE_MS: u64 = 1_000;
 const DELIVERY_GRACE_NS: u64 = DELIVERY_GRACE_MS * 1_000_000;
 type Result<T> = std::result::Result<T, CoreError>;
-/// 1.4.65 simulations per turn: Easy, Mid, Hard (the default), Max.
-pub const SIMULATIONS: [u64; 4] = [3000, 5000, 7000, 9000];
+/// Simulations per turn: Easy, Mid, Hard (the default), Max (1.4.65), Ultra (1.4.67).
+pub const SIMULATIONS: [u64; 5] = [3000, 5000, 7000, 9000, 11000];
 /// First moves compared at the root.
 pub const K_CHOICES: [usize; 3] = [8, 16, 32];
 
@@ -94,11 +98,25 @@ impl Acceptance {
         )
     }
 }
-/// 1.4.65: the local search method. Only the shared tree is admitted.
+/// 1.4.65: the local search method, the shared tree. 1.4.69: a request may name the 1.4.64 search instead.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
+    /// One tree searched by a thread per performance core (1.4.65).
     SharedTreeV1,
+    /// Two separate trees, one per performance core, pooled at the root; the turn's plan comes from the tree that
+    /// backed the chosen first move most (1.4.64, `pair.rs`).
+    SeparateTreesV1,
+}
+/// 1.4.69: the 1.4.64 search, offered beside the shared tree.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeparateTrees {
+    /// The simulations each of the two trees searches, by the difficulty's count. 1.4.69 lists half of it, so a
+    /// difficulty is the same number of simulations (the same work) in either search.
+    pub simulations_per_tree: BTreeMap<u64, u64>,
+    /// 1.4.64's leaf batches: waves of up to four leaves under distinct root moves.
+    pub batch: BatchPolicy,
 }
 /// Search threads: one per performance core when the worker is pinned to them.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -108,6 +126,34 @@ pub struct Threads {
     pub most: usize,
     /// When the worker is not pinned (one efficiency class, another platform).
     pub unpinned: usize,
+}
+/// 1.4.68: where a turn's search noise comes from (the Gumbel draws at the root and the hidden-card samples).
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Seeds {
+    /// 1.4.65-1.4.67: the policy's `config.seed` and the game's `sample_seed`, so a position always got the same noise.
+    Fixed,
+    /// Like training (lab-native teacher.rs: the job's random sampling seed plus the decision row): a fresh random seed
+    /// for each turn's Gumbel draws, and that seed plus the request's place in the turn for its hidden-card samples.
+    Random,
+}
+impl Seeds {
+    /// The turn's seed: `None` when fixed.
+    fn draw(self) -> Option<u64> {
+        (self == Seeds::Random).then(fresh_seed)
+    }
+}
+/// 64 random bits without a new dependency: std seeds `RandomState` from the operating system's random source (new keys
+/// for every call), and the clock is mixed in as well.
+fn fresh_seed() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+    );
+    hasher.finish()
 }
 /// Where the network calls run, and how long a joint call waits for leaves.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -131,10 +177,20 @@ pub struct Package {
     pub policy_temperature: f64,
     /// First moves compared at the root (table-wide).
     pub k: usize,
-    /// Simulations per turn by difficulty: Easy, Mid, Hard, Max.
+    /// Simulations per turn by difficulty: Easy, Mid, Hard, Max, Ultra.
     pub simulations: Vec<u64>,
-    /// The Q weight for each simulation count (held near the 1.4.64 8 s weight).
+    /// The search's c_scale (c2) for each simulation count, read from the policy: 1.4.65-1.4.67 held the Q weight near
+    /// the 1.4.64 8 s weight; 1.4.68 lists 0.1 for every count, as training searches.
     pub c2_by_simulations: BTreeMap<u64, f64>,
+    /// 1.4.69: the c2 for each Q-weight cap the game offers, by simulation count. A cap keeps the final root pick's
+    /// Q weight, c2·(c1 + max N), near it: c2 = min(c_scale, cap / (c1 + f·S)), f = (K-1)/(K log2 K) the finalist's
+    /// share of S under sequential halving (the 1.4.65 hold rule, which used 123). The 1.4.69 game always names a cap;
+    /// a request without one uses `c2_by_simulations` (c_scale at every count).
+    pub c2_by_q_weight_cap: BTreeMap<u64, BTreeMap<u64, f64>>,
+    /// 1.4.69: the separate-trees search's settings.
+    pub separate_trees: SeparateTrees,
+    /// 1.4.68: fixed or random search noise.
+    pub seeds: Seeds,
     /// The search's cap: this many milliseconds per simulation.
     pub deadline_ms_per_simulation: u64,
     pub threads: Threads,
@@ -144,6 +200,10 @@ pub struct Package {
 }
 fn default_temperature() -> f64 {
     1.0
+}
+/// A c2 for every simulation count, each in (0, 0.1].
+fn c2_map_valid(map: &BTreeMap<u64, f64>) -> bool {
+    map.keys().copied().eq(SIMULATIONS) && map.values().all(|c2| c2.is_finite() && *c2 > 0. && *c2 <= 0.1)
 }
 impl Package {
     pub fn load(path: &Path, digest: &str) -> Result<(Self, PathBuf)> {
@@ -180,11 +240,19 @@ impl Package {
                 && self.config.k == 8
                 && K_CHOICES.contains(&self.k)
                 && self.simulations == SIMULATIONS
-                && self.c2_by_simulations.keys().copied().eq(SIMULATIONS)
+                && c2_map_valid(&self.c2_by_simulations)
+                && !self.c2_by_q_weight_cap.is_empty()
+                && self.c2_by_q_weight_cap.len() <= 8
                 && self
-                    .c2_by_simulations
-                    .values()
-                    .all(|c2| c2.is_finite() && *c2 > 0. && *c2 <= 0.1)
+                    .c2_by_q_weight_cap
+                    .iter()
+                    .all(|(cap, map)| (1..=1000).contains(cap) && c2_map_valid(map))
+                && self.separate_trees.simulations_per_tree.keys().copied().eq(SIMULATIONS)
+                && self
+                    .separate_trees
+                    .simulations_per_tree
+                    .iter()
+                    .all(|(s, per_tree)| (1..=*s).contains(per_tree))
                 && (1..=10).contains(&self.deadline_ms_per_simulation)
                 && (1..=tree::MAX_THREADS).contains(&self.threads.most)
                 && (1..=self.threads.most).contains(&self.threads.unpinned)
@@ -196,8 +264,13 @@ impl Package {
         for threads in 1..=self.threads.most {
             self.policy(threads).validate()?;
         }
+        cooperative::validate_policy(self.separate_trees.batch)?;
         for &simulations in &self.simulations {
-            self.search_config(simulations)?.validate()?;
+            for cap in std::iter::once(None).chain(self.c2_by_q_weight_cap.keys().copied().map(Some)) {
+                for method in [Method::SharedTreeV1, Method::SeparateTreesV1] {
+                    self.search_config(simulations, method, cap)?.validate()?;
+                }
+            }
         }
         Ok(())
     }
@@ -219,13 +292,28 @@ impl Package {
             flush_us: self.batch.flush_us,
         }
     }
-    /// The whole turn's settings for a difficulty's simulation count.
-    fn search_config(&self, simulations: u64) -> Result<Config> {
+    /// The whole turn's settings for a difficulty's simulation count, search and Q-weight cap. Separate trees each
+    /// search their share of the count; c2 is the same either way (pooled at the root, the two trees' visits add up to
+    /// the count, so the final pick's max N is the shared tree's).
+    fn search_config(&self, simulations: u64, method: Method, cap: Option<u64>) -> Result<Config> {
         let mut config = self.config.clone();
         config.k = self.k;
-        config.simulations = simulations;
-        config.c2 = *self
-            .c2_by_simulations
+        config.simulations = match method {
+            Method::SharedTreeV1 => simulations,
+            Method::SeparateTreesV1 => *self
+                .separate_trees
+                .simulations_per_tree
+                .get(&simulations)
+                .ok_or_else(|| search::invalid("unsupported simulation count"))?,
+        };
+        let map = match cap {
+            None => &self.c2_by_simulations,
+            Some(cap) => self
+                .c2_by_q_weight_cap
+                .get(&cap)
+                .ok_or_else(|| search::invalid("unsupported Q-weight cap"))?,
+        };
+        config.c2 = *map
             .get(&simulations)
             .ok_or_else(|| search::invalid("unsupported simulation count"))?;
         Ok(config)
@@ -260,6 +348,12 @@ pub enum Operation {
         input_json: String,
         #[serde(default)]
         policy_temperature: Option<f64>,
+        /// 1.4.69: the search; absent, the package's (the shared tree).
+        #[serde(default)]
+        method: Option<Method>,
+        /// 1.4.69: one of the policy's Q-weight caps; absent, `c2_by_simulations`.
+        #[serde(default)]
+        q_weight_cap: Option<u64>,
     },
     Cancel {
         target: u64,
@@ -343,14 +437,44 @@ fn validate_input(
         "reward identity",
     )
 }
+/// The engine searching a request: the shared-tree owner or the two-tree pair, by their own request ids.
+#[derive(Clone, Copy)]
+enum Running {
+    Shared(u64),
+    Separate(u64),
+}
 struct Active {
     id: u64,
-    owner_id: u64,
+    running: Running,
     ticket: Ticket,
     deadline: Instant,
     requested_k: usize,
     simulations: u64,
     temperature: f64,
+    /// The turn's Gumbel seed and this request's sample seed, when random.
+    seeds: Option<(u64, u64)>,
+    /// 1.4.69: the request's Q-weight cap and the c2 it searched with.
+    q_weight_cap: Option<u64>,
+    c2: f64,
+    /// 1.4.69: each separate tree's simulations (separate trees only).
+    per_tree: u64,
+}
+/// What a turn is admitted with and cannot change: simulations, temperature, search and Q-weight cap.
+type Admitted = (u64, u64, Method, Option<u64>);
+/// The turn the worker is admitted for (in the owner or the pair, by its method).
+struct Binding {
+    identity: Identity,
+    turn: TurnKey,
+    admitted: Admitted,
+    /// The turn's random seed (`None` when fixed) and how many requests followed the first.
+    seed: Option<u64>,
+    requests: u64,
+}
+fn seeds_json(seeds: Option<(u64, u64)>) -> Value {
+    match seeds {
+        Some((search, sample)) => json!({"mode":Seeds::Random,"search_seed":search,"sample_seed":sample}),
+        None => json!({"mode":Seeds::Fixed}),
+    }
 }
 fn compact(d: Decision, a: &Active) -> Value {
     let r = &d.result;
@@ -367,6 +491,7 @@ fn compact(d: Decision, a: &Active) -> Value {
         "collisions":m.map_or(0, |m| m.collisions),
         "retired":true,"requested_k":a.requested_k,
         "policy_temperature":a.temperature,"temperature_scope":"all_nn_policy_evaluations",
+        "seeds":seeds_json(a.seeds),
         "industry_focus":a.ticket.profile.strip_prefix(PROFILE_PREFIX).and_then(|s| s.strip_suffix("/1.0.0")),
         "replay":{
             "version":"brass-local-replay/2.0.0",
@@ -383,10 +508,58 @@ fn compact(d: Decision, a: &Active) -> Value {
     if let Some(m) = m {
         value["shared"] = json!(m);
     }
+    value["q_weight_cap"] = json!(a.q_weight_cap);
+    value["c2"] = json!(a.c2);
     value
 }
-fn admission(simulations: u64, temperature: f64) -> (u64, u64) {
-    (simulations, temperature.to_bits())
+/// 1.4.69: a separate-trees reply, in the shared tree's terms where they apply ("completed" adds the two trees) and
+/// with each tree's own counts under "replay" (the 1.4.64 replay).
+fn compact_pair(d: PairDecision, a: &Active) -> Value {
+    let lanes = &d.lanes;
+    let short = |l: &crate::pair::Lane| {
+        l.outcome.quota.as_ref().is_some_and(|q| l.outcome.completed < q.simulations)
+    };
+    let mut value = json!({"ticket":a.ticket,"backend":BACKEND,"model_id":MODEL,"export_sha256":EXPORT,
+        "actions":d.result.action_ids,"provenance":d.result.provenance,
+        "method":Method::SeparateTreesV1,"search_identity":d.identity,
+        "simulations":a.simulations,"simulations_per_tree":a.per_tree,
+        "completed":lanes.iter().map(|l| l.outcome.completed).sum::<u64>(),
+        "cap_stopped":lanes.iter().any(short),
+        "sessions":2,"threads":2,"retired":true,"requested_k":a.requested_k,
+        "policy_temperature":a.temperature,"temperature_scope":"all_nn_policy_evaluations",
+        "seeds":seeds_json(a.seeds),
+        "industry_focus":a.ticket.profile.strip_prefix(PROFILE_PREFIX).and_then(|s| s.strip_suffix("/1.0.0")),
+        "response_ready_ns":d.response_ready_ns,"deadline_ns":d.result.budget.deadline_ns});
+    value["q_weight_cap"] = json!(a.q_weight_cap);
+    value["c2"] = json!(a.c2);
+    // On the turn's clock, as the shared tree's "timing" and "replay.work_stopped_ns".
+    value["timing"] = json!({"started_ns":lanes.iter().map(|l| l.started_ns).min(),
+        "work_stopped_ns":lanes.iter().map(|l| l.outcome.work_stopped_ns).max(),
+        "trees":lanes.iter().map(|l| json!({"started_ns":l.started_ns,"retired_ns":l.retired_ns,
+            "root_wait_ns":l.root_wait_ns,"neural":l.neural})).collect::<Vec<_>>()});
+    value["selection"] = json!({"provenance":d.selection.provenance,"source_tree":d.selection.source_session,
+        "pooled_visits":d.selection.pool.as_ref().map(|p| p.stats.count.iter().sum::<u64>())});
+    value["replay"] = json!({
+            "version":"brass-local-replay/1.0.0",
+            "root_epoch":d.result.root_epoch,
+            "supporting_root_epoch":d.result.supporting_root_epoch,
+            "root_gumbels":d.result.gumbels,
+            "owners":lanes.iter().enumerate().map(|(owner,lane)|json!({
+                "owner":owner,"root_epoch":lane.outcome.root_epoch,
+                "completed":lane.outcome.completed,"attempted":lane.outcome.attempted,
+                "partial_completed":lane.outcome.partial_completed,"quota":lane.outcome.quota,
+                "effective_k":lane.outcome.effective_k,
+                "work_stopped_ns":lane.outcome.work_stopped_ns,
+                "last_completion_ns":lane.outcome.last_completion_ns,
+                "retired_pending":lane.outcome.retired_pending,
+                "positions":lane.neural.positions,
+                "seed_xor":if owner==0 {0} else {0xd1b54a32d192ed03_u64},
+                "sample_seed_xor":if owner==0 {0} else {0x9e3779b97f4a7c15_u64}
+            })).collect::<Vec<_>>()});
+    value
+}
+fn admission(simulations: u64, temperature: f64, method: Method, cap: Option<u64>) -> Admitted {
+    (simulations, temperature.to_bits(), method, cap)
 }
 
 pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -408,6 +581,16 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         Layout::PerThread => (threads, 1),
         Layout::Joint => (1, threads),
     };
+    // 1.4.69: the 1.4.64 pair, two owner threads with a network copy each, beside the shared tree. Only one of the
+    // two searches at a time; the idle one waits on its channel.
+    let (pair_model, pair_digest, pair_temperature) =
+        (model_path.clone(), digest.clone(), evaluation_temperature.clone());
+    let mut pair = Pair::new(move |_| {
+        Ok(crate::local_temperature::Tempered::new(
+            CpuEvaluator::load(Bundle::load(&pair_model, &pair_digest)?)?,
+            pair_temperature.clone(),
+        ))
+    })?;
     let mut owner = Owner::new(policy, EXPORT, move || {
         // Built together on this thread so they share one prepacked weight copy.
         let bundle = Bundle::load(&model_path, &digest)?;
@@ -434,6 +617,37 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "warmup identity",
     )?;
     let warm: Input = serde_json::from_slice(&warm)?;
+    // Both trees of the pair must search with the network too.
+    pair.admit(
+        Identity {
+            game_instance: "startup-separate".into(),
+            generation: 1,
+            export_sha256: EXPORT.into(),
+        },
+        &warm,
+        package.config.clone(),
+        60_000_000_000,
+    )?;
+    let pair_id = pair.start(
+        warm.clone(),
+        Mode::Count,
+        package.separate_trees.batch,
+        60_000_000_000,
+        [None, None],
+    )?;
+    let pair_warmup = loop {
+        if let Some(d) = pair.poll(pair_id)? {
+            break d;
+        }
+        let _ = pair.wakeup().recv_timeout(Duration::from_millis(1));
+    };
+    search::check(
+        pair_warmup
+            .lanes
+            .iter()
+            .all(|l| l.neural.positions > 0 && l.outcome.completed == package.config.simulations),
+        "the warmup must search both separate trees with the network",
+    )?;
     owner.admit(
         Identity {
             game_instance: "startup".into(),
@@ -461,6 +675,11 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "ready",
         json!({"backend":BACKEND,"build":BuildIdentity::current(),"model_id":MODEL,
         "export_sha256":EXPORT,"method":Method::SharedTreeV1,"search_identity":tree::IDENTITY,
+        "methods":[Method::SharedTreeV1, Method::SeparateTreesV1],
+        "separate_trees":{"sessions":2,"threads":2,"search_identity":pair_warmup.identity,
+            "simulations_per_tree":package.separate_trees.simulations_per_tree,
+            "batch":package.separate_trees.batch},
+        "c2_by_q_weight_cap":package.c2_by_q_weight_cap,
         "sessions":1,"threads":threads,"max_in_flight":policy.max_in_flight,
         "virtual_loss":policy.virtual_loss,"batch":package.batch,
         "onnx_sessions":onnx_sessions,"compute_threads_per_session":compute_threads,
@@ -468,6 +687,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "provider":"CPUExecutionProvider","utility_acceptance":package.acceptance,
         "k":package.k,"simulations":package.simulations,
         "c2_by_simulations":package.c2_by_simulations,
+        "seeds":package.seeds,
         "deadline_ms_per_simulation":package.deadline_ms_per_simulation,
         "host_delivery_reserve_policy":"simulations-plus-delivery/1.0.0",
         "delivery_grace_ms":DELIVERY_GRACE_MS,
@@ -476,10 +696,13 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "industry_focuses":INDUSTRY_FOCUSES,
         "cpu":placement,
         "measured_readiness":{"warmup_passed":true,"native_nn_positions":warmup.neural.positions,
-            "warmup_completed":warmup.result.completed},
+            "warmup_completed":warmup.result.completed,
+            "separate_trees_nn_positions":pair_warmup.lanes.iter().map(|l| l.neural.positions).sum::<usize>(),
+            "separate_trees_completed":pair_warmup.lanes.iter().map(|l| l.outcome.completed).collect::<Vec<_>>()},
         "max_frame_bytes":brass_ai_core::framing::MAX_FRAME_BYTES}),
     )?;
     drop(warmup);
+    drop(pair_warmup);
     let (tx, rx) = bounded(4);
     std::thread::Builder::new()
         .name("brass-control-reader".into())
@@ -492,53 +715,65 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
         })?;
     let mut active: Option<Active> = None;
-    let mut binding: Option<(Identity, TurnKey, (u64, u64))> = None;
+    let mut binding: Option<Binding> = None;
     let mut last_id = 0;
     let mut shutdown = None;
     loop {
         if let Some(a) = &active {
             if Instant::now() >= a.deadline {
-                let _ = owner.cancel(a.owner_id);
+                let _ = match a.running {
+                    Running::Shared(id) => owner.cancel(id),
+                    Running::Separate(id) => pair.cancel(id),
+                };
             }
-            match owner.poll(a.owner_id) {
-                Ok(None) => (),
-                result => {
-                    let a = active.take().unwrap();
-                    crate::local_profile::event(
+            // The reply, or None while the search runs.
+            let reply: Option<Result<Option<Value>>> = match a.running {
+                Running::Shared(id) => match owner.poll(id) {
+                    Ok(None) => None,
+                    result => Some(result.map(|d| d.map(|d| compact(d, a)))),
+                },
+                Running::Separate(id) => match pair.poll(id) {
+                    Ok(None) => None,
+                    result => Some(result.map(|d| d.map(|d| compact_pair(d, a)))),
+                },
+            };
+            if let Some(result) = reply {
+                let a = active.take().unwrap();
+                crate::local_profile::event(
+                    a.id,
+                    "search_retired",
+                    crate::local_profile::now(),
+                    0,
+                );
+                match result {
+                    Ok(Some(value)) if Instant::now() < a.deadline => emit(a.id, "ok", value)?,
+                    Ok(_) => emit(a.id, "error", json!({"error":"expired","retired":true}))?,
+                    Err(e) => emit(
                         a.id,
-                        "search_retired",
-                        crate::local_profile::now(),
-                        0,
-                    );
-                    match result {
-                        Ok(Some(d)) if Instant::now() < a.deadline => {
-                            emit(a.id, "ok", compact(d, &a))?
-                        }
-                        Ok(_) => emit(a.id, "error", json!({"error":"expired","retired":true}))?,
-                        Err(e) => emit(
-                            a.id,
-                            "error",
-                            json!({"error":e.to_string(),"retired":!owner.busy()}),
-                        )?,
-                    }
+                        "error",
+                        json!({"error":e.to_string(),"retired":!owner.busy() && !pair.busy()}),
+                    )?,
                 }
             }
         }
         if let Some(id) = shutdown.filter(|_| active.is_none()) {
             drop(owner);
+            drop(pair);
             emit(id, "stopped", json!({"retired":true}))?;
             return Ok(());
         }
-        // 1.4.64: wake on a control frame or the owner's reply, whichever comes
+        // 1.4.64: wake on a control frame or a search's reply, whichever comes
         // first; the 1 ms timeout paces the deadline check.
         let control = {
             let mut select = Select::new();
             let control = select.recv(&rx);
             select.recv(owner.wakeup());
+            select.recv(pair.wakeup());
             matches!(select.ready_timeout(Duration::from_millis(1)), Ok(i) if i == control)
         };
         if !control {
             let _ = owner.wakeup().try_recv();
+            let _ = pair.wakeup().try_recv();
             continue;
         }
         let (bytes, read_at) = match rx.try_recv() {
@@ -573,7 +808,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             Operation::Health => emit(
                 request.id,
                 "health",
-                json!({"busy":owner.busy(),"backend":BACKEND}),
+                json!({"busy":owner.busy() || pair.busy(),"backend":BACKEND}),
             )
             .map_err(|e| search::invalid(e.to_string())),
             Operation::Cancel { target } => {
@@ -581,7 +816,10 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     .as_ref()
                     .filter(|a| a.id == target)
                     .ok_or_else(|| search::invalid("stale cancel"))?;
-                owner.cancel(a.owner_id)?;
+                match a.running {
+                    Running::Shared(id) => owner.cancel(id)?,
+                    Running::Separate(id) => pair.cancel(id)?,
+                }
                 emit(
                     request.id,
                     "cancelling",
@@ -591,7 +829,10 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             Operation::Shutdown => {
                 if let Some(a) = &active {
-                    owner.cancel(a.owner_id)?;
+                    match a.running {
+                        Running::Shared(id) => owner.cancel(id)?,
+                        Running::Separate(id) => pair.cancel(id)?,
+                    }
                 }
                 shutdown = Some(request.id);
                 Ok(())
@@ -602,6 +843,8 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 deadline_ms,
                 input_json,
                 policy_temperature,
+                method,
+                q_weight_cap,
             } => {
                 search::check(active.is_none(), "owner busy")?;
                 let temperature = policy_temperature.unwrap_or(package_temperature);
@@ -610,7 +853,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     manifest::hash(input_json.as_bytes()) == ticket.root_sha256,
                     "detached root fingerprint",
                 )?;
-                let input: Input = serde_json::from_str(&input_json)
+                let mut input: Input = serde_json::from_str(&input_json)
                     .map_err(|e| search::invalid(e.to_string()))?;
                 let turn_ms = SIMULATIONS
                     .contains(&simulations)
@@ -629,36 +872,69 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     export_sha256: EXPORT.into(),
                 };
                 let turn = TurnKey::from_context(&input.view.context, ticket.actor as usize);
-                let config = package.search_config(simulations)?;
-                let requested_k = config.k;
-                let admitted = admission(simulations, temperature);
-                if let Some((_, _, bound)) = binding.as_ref().filter(
-                    |(bound_identity, bound_turn, _)| bound_identity == &identity && bound_turn == &turn,
-                ) {
+                let method = method.unwrap_or(package.method);
+                let mut config = package.search_config(simulations, method, q_weight_cap)?;
+                let (requested_k, c2, per_tree) = (config.k, config.c2, config.simulations);
+                let admitted = admission(simulations, temperature, method, q_weight_cap);
+                let continuing = binding.as_ref().filter(|b| b.identity == identity && b.turn == turn);
+                let (seed, request_in_turn) = if let Some(bound) = continuing {
                     // A replan keeps the turn's count within what remains of its cap.
-                    search::check(bound.0 == admitted.0, "turn simulations changed")?;
-                    search::check(bound.1 == admitted.1, "turn policy temperature changed")?;
+                    search::check(bound.admitted.0 == admitted.0, "turn simulations changed")?;
+                    search::check(bound.admitted.1 == admitted.1, "turn policy temperature changed")?;
+                    search::check(bound.admitted.2 == admitted.2, "turn search changed")?;
+                    search::check(bound.admitted.3 == admitted.3, "turn Q-weight cap changed")?;
+                    (bound.seed, bound.requests + 1)
+                } else {
+                    (package.seeds.draw(), 0)
+                };
+                if let Some(seed) = seed {
+                    // As in training: the turn's seed drives the Gumbel draws (plus the session's request count), and
+                    // the seed plus the request's place in the turn drives its hidden-card samples. Separate trees:
+                    // the second tree XORs both with its own constants (pair.rs), so it samples other worlds.
+                    config.seed = seed;
+                    input.sample_seed = seed.wrapping_add(request_in_turn);
+                }
+                let seeds = seed.map(|seed| (seed, input.sample_seed));
+                if let Some(bound) = binding.as_mut().filter(|_| request_in_turn > 0) {
+                    bound.requests = request_in_turn;
                 } else {
                     // Work deadline = the cap. Retirement and legal completion
                     // may use the additional second, not NN search. Retrying
                     // cannot repeat this fresh admission.
-                    owner.admit(
-                        identity.clone(),
-                        &input,
-                        config,
-                        turn_ms * 1_000_000,
-                        DELIVERY_GRACE_NS,
-                    )?;
+                    match method {
+                        Method::SharedTreeV1 => owner.admit(
+                            identity.clone(),
+                            &input,
+                            config,
+                            turn_ms * 1_000_000,
+                            DELIVERY_GRACE_NS,
+                        )?,
+                        Method::SeparateTreesV1 => {
+                            search::check(!owner.busy(), "shared tree busy")?;
+                            pair.admit(identity.clone(), &input, config, turn_ms * 1_000_000)?;
+                            pair.configure_host_delivery(DELIVERY_GRACE_NS)?;
+                            pair.method(search::session::focus::Method::SearchV1)?;
+                        }
+                    }
                     // Admission resets the session. Set the temperature before
                     // dispatch, after earlier work retired.
                     evaluation_temperature.store((temperature as f32).to_bits(), Ordering::Relaxed);
-                    binding = Some((identity, turn, admitted));
+                    binding = Some(Binding { identity, turn, admitted, seed, requests: 0 });
                 }
                 let deadline = received + Duration::from_millis(deadline_ms);
                 let remaining = deadline
                     .saturating_duration_since(Instant::now())
                     .as_nanos() as u64;
-                let owner_id = owner.start(input, remaining)?;
+                let running = match method {
+                    Method::SharedTreeV1 => Running::Shared(owner.start(input, remaining)?),
+                    Method::SeparateTreesV1 => Running::Separate(pair.start(
+                        input,
+                        Mode::Count,
+                        package.separate_trees.batch,
+                        remaining,
+                        [None, None],
+                    )?),
+                };
                 crate::local_profile::event(
                     request.id,
                     "search_started",
@@ -667,12 +943,16 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 );
                 active = Some(Active {
                     id: request.id,
-                    owner_id,
+                    running,
                     ticket,
                     deadline,
                     requested_k,
                     simulations,
                     temperature,
+                    seeds,
+                    q_weight_cap,
+                    c2,
+                    per_tree,
                 });
                 Ok(())
             }
@@ -681,12 +961,13 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             emit(
                 request.id,
                 "error",
-                json!({"error":e.to_string(),"retired":!owner.busy()}),
+                json!({"error":e.to_string(),"retired":!owner.busy() && !pair.busy()}),
             )?;
         }
     }
     // EOF/broken transport retires every search thread synchronously before process exit.
     drop(owner);
+    drop(pair);
     Ok(())
 }
 
@@ -713,14 +994,82 @@ mod industry_focus_tests {
         assert_eq!(focus_context(PROFILE), Some(([0.; 4], [0.; 8])));
     }
     #[test]
-    fn hold_weight_c2_choices_and_caps() {
-        // The installed K16 map: the 8 s weight held at 9000 simulations.
-        let k16: BTreeMap<u64, f64> = [(3000, 0.1), (5000, 0.1), (7000, 0.073), (9000, 0.057)].into();
-        assert!(k16.keys().copied().eq(SIMULATIONS));
-        assert!(k16.values().all(|c2| *c2 > 0. && *c2 <= 0.1));
-        for (simulations, cap_s) in SIMULATIONS.into_iter().zip([12, 20, 28, 36]) {
+    fn c2_choices_and_caps() {
+        // The c2 map comes from the policy: 1.4.68 lists 0.1 at every count; the 1.4.67 K16 map stays admissible.
+        let flat: BTreeMap<u64, f64> = SIMULATIONS.into_iter().map(|s| (s, 0.1)).collect();
+        let held: BTreeMap<u64, f64> = [(3000, 0.1), (5000, 0.1), (7000, 0.073), (9000, 0.057), (11000, 0.047)].into();
+        for map in [flat, held] {
+            assert!(map.keys().copied().eq(SIMULATIONS));
+            assert!(map.values().all(|c2| *c2 > 0. && *c2 <= 0.1));
+        }
+        for (simulations, cap_s) in SIMULATIONS.into_iter().zip([12, 20, 28, 36, 44]) {
             assert_eq!(simulations * 4, cap_s * 1000);
         }
+    }
+    #[test]
+    fn random_seeds_differ_and_fixed_seeds_stay() {
+        assert_eq!(Seeds::Fixed.draw(), None);
+        let drawn: std::collections::BTreeSet<u64> = (0..64).map(|_| Seeds::Random.draw().unwrap()).collect();
+        assert_eq!(drawn.len(), 64);
+        assert_eq!(serde_json::to_value(Seeds::Random).unwrap(), "random");
+        assert_eq!(serde_json::from_str::<Seeds>("\"fixed\"").unwrap(), Seeds::Fixed);
+        assert_eq!(seeds_json(None), json!({"mode":"fixed"}));
+        assert_eq!(seeds_json(Some((5, 6))), json!({"mode":"random","search_seed":5,"sample_seed":6}));
+    }
+    /// The 1.4.65 hold rule at a weight: c2 = min(0.1, cap / (50 + f·S)), f = (K-1)/(K log2 K), to three places.
+    fn hold(cap: f64, k: f64, simulations: f64) -> f64 {
+        let share = (k - 1.) / (k * k.log2());
+        ((0.1f64).min(cap / (50. + share * simulations)) * 1000.).round() / 1000.
+    }
+    fn package(caps: &[u64], per_tree: impl Fn(u64) -> u64) -> std::result::Result<Package, CoreError> {
+        let map = |cap: Option<u64>| -> BTreeMap<String, f64> {
+            SIMULATIONS
+                .into_iter()
+                .map(|s| (s.to_string(), cap.map_or(0.1, |c| hold(c as f64, 16., s as f64))))
+                .collect()
+        };
+        let caps: BTreeMap<String, BTreeMap<String, f64>> =
+            caps.iter().map(|c| (c.to_string(), map(Some(*c)))).collect();
+        let per_tree: BTreeMap<String, u64> = SIMULATIONS.into_iter().map(|s| (s.to_string(), per_tree(s))).collect();
+        let p: Package = serde_json::from_value(json!({
+            "protocol": PROTOCOL, "backend": BACKEND, "model_manifest_sha256": "0".repeat(64),
+            "acceptance": {"version": "brass-local-utility-acceptance/1.0.0", "scope": "s", "decision": "d",
+                "model_id": MODEL, "export_sha256": EXPORT, "checkpoint_sha256": CHECKPOINT,
+                "utility_calibration": null, "final_model": false},
+            "config": {"simulations": 64, "k": 8, "seed": 7, "c1": 50.0, "c2": 0.1, "max_depth": 256,
+                "max_nodes": 16384, "max_edges": 6000000, "trace": false},
+            "warmup_sha256": "0".repeat(64), "method": "shared_tree_v1", "k": 16, "simulations": SIMULATIONS,
+            "c2_by_simulations": map(None), "c2_by_q_weight_cap": caps,
+            "separate_trees": {"simulations_per_tree": per_tree,
+                "batch": {"cap": 4, "pending_limit": 4, "max_candidate_cells": 8192, "flush_us": 2000, "distinct_roots": true}},
+            "seeds": "random", "deadline_ms_per_simulation": 4, "threads": {"most": 8, "unpinned": 2},
+            "in_flight_per_thread": 8, "virtual_loss": "visit", "batch": {"layout": "per_thread", "flush_us": 2000}
+        }))
+        .map_err(|e| search::invalid(e.to_string()))?;
+        p.validate().map(|_| p)
+    }
+    #[test]
+    fn q_weight_caps_and_separate_trees() {
+        // Cap 123 is the 1.4.65-1.4.67 held map (K16); 50, 64 and 96 hold lower weights.
+        assert_eq!(SIMULATIONS.map(|s| hold(123., 16., s as f64)), [0.1, 0.1, 0.073, 0.057, 0.047]);
+        assert_eq!(SIMULATIONS.map(|s| hold(64., 16., s as f64)), [0.085, 0.052, 0.038, 0.03, 0.024]);
+        assert_eq!(SIMULATIONS.map(|s| hold(50., 16., s as f64)), [0.066, 0.041, 0.03, 0.023, 0.019]);
+        let p = package(&[50, 64, 96, 123], |s| s / 2).unwrap();
+        assert_eq!(p.search_config(3000, Method::SharedTreeV1, Some(50)).unwrap().c2, 0.066);
+        let shared = p.search_config(7000, Method::SharedTreeV1, None).unwrap();
+        assert_eq!((shared.simulations, shared.c2, shared.k), (7000, 0.1, 16));
+        let capped = p.search_config(7000, Method::SeparateTreesV1, Some(123)).unwrap();
+        assert_eq!((capped.simulations, capped.c2, capped.k), (3500, 0.073, 16));
+        assert_eq!(p.search_config(11000, Method::SharedTreeV1, Some(64)).unwrap().c2, 0.024);
+        assert!(p.search_config(7000, Method::SharedTreeV1, Some(100)).is_err());
+        assert!(p.search_config(6000, Method::SeparateTreesV1, None).is_err());
+        // A tree cannot search more than the difficulty's count or nothing; a cap needs a c2 in (0, 0.1].
+        assert!(package(&[64], |s| s + 1).is_err());
+        assert!(package(&[64], |_| 0).is_err());
+        assert!(package(&[], |s| s / 2).is_err());
+        assert!(package(&[2000], |s| s / 2).is_err());
+        assert_eq!(serde_json::to_value(Method::SeparateTreesV1).unwrap(), "separate_trees_v1");
+        assert_eq!(admission(7000, 1.0, Method::SeparateTreesV1, Some(96)), (7000, 1f64.to_bits(), Method::SeparateTreesV1, Some(96)));
     }
     #[test]
     fn unknown_profiles_and_versions_are_rejected() {

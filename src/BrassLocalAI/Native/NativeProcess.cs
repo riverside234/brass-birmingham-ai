@@ -64,6 +64,9 @@ namespace BrassLegacyAI.Native
                     throw new IOException("Native startup identity mismatch");
                 if((int?)Readiness["k"]!=package.SearchK || !JToken.DeepEquals(Readiness["simulations"],package.Policy["simulations"]) ||
                     !JToken.DeepEquals(Readiness["c2_by_simulations"],package.Policy["c2_by_simulations"]) ||
+                    !JToken.DeepEquals(Readiness["c2_by_q_weight_cap"],package.Policy["c2_by_q_weight_cap"]) ||
+                    !JToken.DeepEquals(Readiness["methods"],new JArray(NativePackage.Method,NativePackage.SeparateMethod)) ||
+                    !JToken.DeepEquals(Readiness["separate_trees"]?["simulations_per_tree"],package.Policy["separate_trees"]["simulations_per_tree"]) ||
                     (int?)Readiness["deadline_ms_per_simulation"]!=NativeJob.DeadlineMillisecondsPerSimulation)
                     throw new IOException("Native startup search settings mismatch");
                 if((double?)Readiness["policy_temperature"]!=package.Temperature || (string)Readiness["temperature_scope"]!="all_nn_policy_evaluations")
@@ -175,6 +178,9 @@ namespace BrassLegacyAI.Native
         readonly int deadline;
         readonly int searchK;
         readonly double temperature;
+        // 1.4.69: the seat's Q-weight cap and search ("shared" or "separate").
+        readonly int qWeightCap;
+        readonly string trees;
         readonly NativeModel model;
         NativeProcess worker;
         JObject validationView,validationComposition;
@@ -205,16 +211,24 @@ namespace BrassLegacyAI.Native
         public string Name {get{return model.Backend;}}
         // A whole fresh turn clock for the request's simulations.
         public static NativeJob ForTurn(JObject request,Stopwatch clock,int searchK,double temperature)
-        {return new NativeJob(request,clock,TurnMilliseconds((int)request["simulations"]),searchK,temperature);}
+        {return ForTurn(request,clock,searchK,temperature,NativePackage.DefaultQWeightCap,"shared");}
+        public static NativeJob ForTurn(JObject request,Stopwatch clock,int searchK,double temperature,int qWeightCap,string trees)
+        {return new NativeJob(request,clock,TurnMilliseconds((int)request["simulations"]),searchK,temperature,qWeightCap,trees);}
         public static NativeJob WithDeadline(JObject request,Stopwatch clock,int deadlineMilliseconds,int searchK,double temperature)
-        {return new NativeJob(request,clock,deadlineMilliseconds,searchK,temperature);}
-        NativeJob(JObject request,Stopwatch clock,int deadline,int searchK,double temperature)
+        {return WithDeadline(request,clock,deadlineMilliseconds,searchK,temperature,NativePackage.DefaultQWeightCap,"shared");}
+        public static NativeJob WithDeadline(JObject request,Stopwatch clock,int deadlineMilliseconds,int searchK,double temperature,int qWeightCap,string trees)
+        {return new NativeJob(request,clock,deadlineMilliseconds,searchK,temperature,qWeightCap,trees);}
+        NativeJob(JObject request,Stopwatch clock,int deadline,int searchK,double temperature,int qWeightCap,string trees)
         {
             if(request["simulations"]?.Type!=JTokenType.Integer || deadline<0 || deadline>TurnMilliseconds((int)request["simulations"]))throw new ArgumentOutOfRangeException("deadline");
             if(!NativePackage.ValidSearchK(searchK))throw new ArgumentOutOfRangeException("searchK");
             if(!NativePackage.ValidTemperature(temperature))throw new ArgumentOutOfRangeException("temperature");
+            if(!NativePackage.ValidQWeightCap(qWeightCap))throw new ArgumentOutOfRangeException("qWeightCap");
+            if(!NativePackage.ValidTrees(trees))throw new ArgumentOutOfRangeException("trees");
             this.request=(JObject)request.DeepClone();this.clock=clock;this.deadline=deadline;this.searchK=searchK;
-            this.temperature=temperature;
+            this.temperature=temperature;this.qWeightCap=qWeightCap;this.trees=trees;
+            this.request["method"]=NativePackage.MethodFor(trees);
+            this.request["q_weight_cap"]=qWeightCap;
             model=NativeModel.FromProfile((string)this.request["ticket"]["profile"]);
         }
         public Task ExecuteAsync(CancellationToken cancellation)
@@ -247,7 +261,8 @@ namespace BrassLegacyAI.Native
                 (string)Result["export_sha256"]!=model.Export || (string)Result["backend"]!=Name)
                 throw new IOException("Native response belongs to a different game/request/model");
             if((int?)Result["requested_k"]!=searchK)throw new IOException("Native response used a different search K");
-            if((int?)Result["simulations"]!=(int)request["simulations"] || (string)Result["method"]!=NativePackage.Method)
+            if((int?)Result["simulations"]!=(int)request["simulations"] || (string)Result["method"]!=NativePackage.MethodFor(trees) ||
+                (int?)Result["q_weight_cap"]!=qWeightCap)
                 throw new IOException("Native response used a different search");
             if((double?)Result["policy_temperature"]!=temperature || (string)Result["temperature_scope"]!="all_nn_policy_evaluations")
                 throw new IOException("Native response used a different NN temperature");

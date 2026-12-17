@@ -11,9 +11,21 @@ namespace BrassLegacyAI.Native
     // readiness. Never alter the research manifest's null calibration receipt.
     public sealed class NativePackage
     {
-        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1). 1.4.66 adds Gamma-1.
+        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1). 1.4.66 adds Gamma-1; 1.4.67 Gamma-2 and Ultra.
+        // 1.4.69: each NN seat may search with the 1.4.64 separate trees instead, and cap the Q weight.
         public const string Protocol = "brass-local-native/2.0.0";
         public const string Method = "shared_tree_v1";
+        public const string SeparateMethod = "separate_trees_v1";
+        // 1.4.69: an NN seat's search: "shared" (one tree, the default) or "separate" (two trees pooled at the root, 1.4.64).
+        public static readonly IReadOnlyList<string> SearchTreeChoices = Array.AsReadOnly(new[]{"shared","separate"});
+        public static bool ValidTrees(string trees) { return trees!=null && SearchTreeChoices.Contains(trees); }
+        public static string MethodFor(string trees) { if(!ValidTrees(trees))throw new ArgumentOutOfRangeException("trees"); return trees=="separate"?SeparateMethod:Method; }
+        // 1.4.69: every NN seat searches with a Q-weight cap: c2 = min(c_scale 0.1, cap / (c1 + f·S)) holds the final root
+        // pick's Q weight c2·(c1 + max N) near the cap (the policy's c2_by_q_weight_cap). 123 is the default, the weight
+        // 1.4.65-1.4.67 held; saves and preferences from before 1.4.69 read as 123.
+        public static readonly IReadOnlyList<int> QWeightCapChoices = Array.AsReadOnly(new[]{50,64,96,123});
+        public const int DefaultQWeightCap = 123;
+        public static bool ValidQWeightCap(int cap) { return QWeightCapChoices.Contains(cap); }
         public const string Backend = "brass-gumbel-is-mcts/alpha-g890-v1";
         public const string Model = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
         public const string Export = "64e4a8340f4beb7bbc4ee70219b5e461b1185bcde9e25c4bfc78e30936c91ae9";
@@ -25,8 +37,8 @@ namespace BrassLegacyAI.Native
         public readonly double Temperature;
         public static readonly IReadOnlyList<int> SearchKChoices = Array.AsReadOnly(new[]{8,16,32});
         public static readonly IReadOnlyList<double> OpeningTemperatureChoices = Array.AsReadOnly(new[]{1.0,1.3,1.5});
-        // Simulations per turn: Easy, Mid, Hard, Max (DifficultyCatalog.Simulations).
-        public static readonly IReadOnlyList<int> SimulationChoices = Array.AsReadOnly(DifficultyCatalog.Keys.Select(DifficultyCatalog.Simulations).ToArray());
+        // Simulations per turn: Easy, Mid, Hard, Max, Ultra (DifficultyCatalog.Simulations).
+        public static readonly IReadOnlyList<int> SimulationChoices = Array.AsReadOnly(DifficultyCatalog.NativeKeys.Select(DifficultyCatalog.Simulations).ToArray());
         public static bool ValidSearchK(int searchK) { return SearchKChoices.Contains(searchK); }
         public static bool ValidSimulations(int simulations) { return SimulationChoices.Contains(simulations); }
         public static bool ValidTemperature(double temperature) { return OpeningTemperatureChoices.Contains(temperature); }
@@ -79,7 +91,19 @@ namespace BrassLegacyAI.Native
                 throw new InvalidDataException("NN simulation choices differ");
             if(Policy["deadline_ms_per_simulation"]?.Type!=JTokenType.Integer || (int)Policy["deadline_ms_per_simulation"]!=NativeJob.DeadlineMillisecondsPerSimulation)
                 throw new InvalidDataException("NN search cap differs");
+            var caps=Policy["c2_by_q_weight_cap"] as JObject;
+            if(caps==null || caps.Count!=QWeightCapChoices.Count || QWeightCapChoices.Any(c=>!CountMap(caps[Key(c)],JTokenType.Float)))
+                throw new InvalidDataException("NN Q-weight caps differ");
+            if(!CountMap(Policy["separate_trees"]?["simulations_per_tree"],JTokenType.Integer))
+                throw new InvalidDataException("NN separate-trees search differs");
             if(((double?)Policy["policy_temperature"]??1.0)!=temperature)throw new InvalidDataException("NN policy temperature differs");
+        }
+        static string Key(int value) { return value.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+        // A value of the given type for every simulation count, and nothing else.
+        static bool CountMap(JToken token,JTokenType type)
+        {
+            var map=token as JObject;
+            return map!=null && map.Count==SimulationChoices.Count && SimulationChoices.All(s=>map[Key(s)]?.Type==type);
         }
         public static void ValidateAcceptance(JObject acceptance,JObject model)
         {
@@ -87,7 +111,7 @@ namespace BrassLegacyAI.Native
             var spec=NativeModel.FromModel((string)model["model_id"]);
             if((string)model["reward_id"]!=spec.Reward || (double?)model["max_cost"]!=spec.MaxCost)
                 throw new InvalidDataException("NN reward identity differs from its registered checkpoint");
-            if(spec==NativeModel.IL || spec==NativeModel.Beta2 || spec==NativeModel.Gamma1) {
+            if(spec==NativeModel.IL || spec==NativeModel.Beta2 || spec==NativeModel.Gamma1 || spec==NativeModel.Gamma2) {
                 if(acceptance==null || (string)acceptance["version"]!="brass-local-utility-acceptance/1.0.0" ||
                     (string)acceptance["scope"]!=spec.Scope || (string)acceptance["decision"]!=spec.Decision ||
                     (string)acceptance["model_id"]!=spec.Model || (string)acceptance["export_sha256"]!=spec.Export ||

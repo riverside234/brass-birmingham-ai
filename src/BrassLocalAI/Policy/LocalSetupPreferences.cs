@@ -17,6 +17,9 @@ namespace BrassLegacyAI
             public string NeuralChoice = "alpha-test";
             public int SearchK = 16;
             public double Temperature = 1.0;
+            // 1.4.69 (optional in version 3: absent means the default cap 123 and one shared tree).
+            public int QWeightCap = Native.NativePackage.DefaultQWeightCap;
+            public string Trees = "shared";
         }
         public AiFamily Family;
         public int PlayerCount;
@@ -34,7 +37,8 @@ namespace BrassLegacyAI
                 ["seats"] = new JArray(Seats.Select(s => new JObject {
                     ["human"] = s.Human, ["style"] = s.Style, ["difficulty"] = s.Difficulty, ["nn_focus"] = s.NeuralFocus,
                     ["family"] = s.Family == AiFamily.AlphaTest ? "nn" : "v4", ["nn_model"] = s.NeuralChoice,
-                    ["nn_search_k"] = s.SearchK, ["nn_temperature"] = s.Temperature }))
+                    ["nn_search_k"] = s.SearchK, ["nn_temperature"] = s.Temperature,
+                    ["nn_q_weight_cap"] = s.QWeightCap, ["nn_search_trees"] = s.Trees }))
             }.ToString(Newtonsoft.Json.Formatting.None);
         }
 
@@ -78,6 +82,10 @@ namespace BrassLegacyAI
                     string seatModel = version == 2 ? result.NeuralChoice : (string)seat["nn_model"];
                     var seatK = version == 2 ? k : seat["nn_search_k"];
                     var seatT = version == 2 ? temperature : seat["nn_temperature"];
+                    var seatCap = seat["nn_q_weight_cap"];
+                    var seatTrees = seat["nn_search_trees"];
+                    if ((seatCap != null && (seatCap.Type != JTokenType.Integer || !Native.NativePackage.ValidQWeightCap((int)seatCap))) ||
+                        (seatTrees != null && (seatTrees.Type != JTokenType.String || !Native.NativePackage.ValidTrees((string)seatTrees)))) return null;
                     if ((seatFamily != "v4" && seatFamily != "nn") || !Native.NativeModel.ValidChoice(seatModel) ||
                         (version == 3 && (seatK == null || seatT == null)) ||
                         (seatK != null && (seatK.Type != JTokenType.Integer || !Native.NativePackage.ValidSearchK((int)seatK))) ||
@@ -85,6 +93,7 @@ namespace BrassLegacyAI
                     result.Seats[i] = new Seat { Human = (bool)seat["human"], Style = (string)seat["style"], Difficulty = (string)seat["difficulty"],
                         Family = seatFamily == "nn" ? AiFamily.AlphaTest : AiFamily.V4, NeuralChoice = seatModel,
                         SearchK = seatK == null ? 16 : (int)seatK, Temperature = OpeningTemperature(seatT),
+                        QWeightCap = seatCap == null ? Native.NativePackage.DefaultQWeightCap : (int)seatCap, Trees = seatTrees == null ? "shared" : (string)seatTrees,
                         // Menu defaults now offer only the neutral NN. Retain
                         // the remaining settings when reading a former tag choice.
                         NeuralFocus = "neutral" };

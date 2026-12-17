@@ -48,10 +48,10 @@ namespace BrassLegacyAI
             StyleButton.gameObject.SetActive(editable);
             summary.gameObject.SetActive(!editable);
             if (!editable) {
-                summary.text = human ? "Human\n<size=19>Local player</size>" : known ? LocalMenu.RowLabel(player) + "\n<size=19>" + DifficultyCatalog.Summary(SelectedDifficulty, SelectedChoice.Family == AiFamily.AlphaTest) + "</size>" : "Original AI";
+                summary.text = human ? "Human\n<size=19>Local player</size>" : known ? LocalMenu.RowLabel(player) + LocalMenu.SearchSuffix(player) + "\n<size=19>" + DifficultyCatalog.Summary(SelectedDifficulty, SelectedChoice.Family == AiFamily.AlphaTest) + "</size>" : "Original AI";
                 return;
             }
-            choiceLabel.text = human ? "Human" : LocalMenu.RowLabel(player);
+            choiceLabel.text = human ? "Human" : LocalMenu.RowLabel(player) + LocalMenu.SearchSuffix(player);
             choiceDetail.text = human ? "Local player" : SelectedChoice.Family == AiFamily.AlphaTest ? DifficultyCatalog.NativeSummary(SelectedDifficulty) : DifficultyCatalog.Label(SelectedDifficulty) + " · up to " + DifficultyCatalog.Milliseconds(SelectedDifficulty) / 1000 + "s";
             var icon = StyleButton.GetComponentInChildren<AiChoiceIcon>(); icon.Kind = human ? AiIconKind.Human : SelectedChoice.Family==AiFamily.AlphaTest?AiIconKind.Gamma:AiIconKind.V4; icon.SetVerticesDirty();
             StyleButton.GetComponent<StrategyTooltip>().Description = human ? "You control this player locally. Multiple Human players can share this device." : LocalMenu.ChoiceDescription(SelectedStyle);
