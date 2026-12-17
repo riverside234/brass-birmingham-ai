@@ -281,7 +281,7 @@ def prepare(root, source_bundle, values, label, *, part_bytes=48 * 1024 * 1024):
             derived = dict(path='checkpoint.pt', generation=parent['recorded_checkpoint'].get('generation'),
                            model_id=identity, sha256=io.receipt(validated)['sha256'], derived=True)
             extras = {name: stage / name for name in ('calibration.json', 'model-config.json')}
-            extras.update({g['path']: stage / g['path'] for g in games})
+            # Validation games are not kept; calibration.json keeps their receipts only.
             metadata = dict(recorded_checkpoint=parent['recorded_checkpoint'], derived_checkpoint=derived,
                             calibration=dict(request_id=request_id, ready=True, mode='read-only-validation',
                                              weights_unchanged=True,
