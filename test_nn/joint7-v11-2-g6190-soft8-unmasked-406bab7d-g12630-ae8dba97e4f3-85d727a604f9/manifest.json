@@ -1,0 +1,87 @@
+{
+  "format": "migration-test-nn/1.0.0",
+  "created_utc": "2026-12-18T22:05:40.325453+00:00",
+  "source_run": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked",
+  "committed_generation": 13414,
+  "state_sha256": "85d727a604f9b48d590d8972a806b0af5c58f3dc2fddd7f5d379b7c90aff8f8d",
+  "recorded_checkpoint": {
+    "path": "artifacts/step5/joint7-v11-2-g6190-soft8-unmasked/population/weights-6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612-aux-4ebdb3c78ea5b202.pt",
+    "sha256": "36b70a84c57e23b1543b9ca212776ed02b76f4e8da49b23b95e4f2e898dd52e5",
+    "model_id": "6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612",
+    "generation": 12630,
+    "auxiliary_heads": {
+      "contract": "saved-companion-heads/1.0.0",
+      "identity": "4ebdb3c78ea5b2020124e4537afc8bb119dba67954e4b98ec13ca69c5b3ac0ed",
+      "generation": 12630,
+      "model_id": "6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612",
+      "head_sha256": "d74a0a54e356da425e8f2f9672b20725eb763ef590eb17f18faaba0ff08a6f58"
+    },
+    "weights_only": true
+  },
+  "checkpoint": {
+    "path": "checkpoint.pt",
+    "bytes": 38197579,
+    "sha256": "ae8dba97e4f34c744b5b59111a9ec9a2f43f53bf15fba3da054bfa24828b0569"
+  },
+  "parts": [
+    {
+      "path": "checkpoint.pt.part0001",
+      "bytes": 38197579,
+      "sha256": "ae8dba97e4f34c744b5b59111a9ec9a2f43f53bf15fba3da054bfa24828b0569"
+    }
+  ],
+  "metadata": [
+    {
+      "path": "state.json",
+      "bytes": 16413434,
+      "sha256": "85d727a604f9b48d590d8972a806b0af5c58f3dc2fddd7f5d379b7c90aff8f8d"
+    },
+    {
+      "path": "config.json",
+      "bytes": 84692,
+      "sha256": "b9baf9d5a263b82e0ee6172102e656e0f4905e60cef8bb07f1ddbe55bc279c10"
+    },
+    {
+      "path": "source.json",
+      "bytes": 171,
+      "sha256": "5fba4fa679831f238a30c9f26326a08f67df8c7c1bd412ece9b4502fead85f46"
+    },
+    {
+      "path": "calibration.json",
+      "bytes": 74710,
+      "sha256": "c86d9e54caa31f798eb04b3c22d281ab88b799895d9fdd569ef0a5bc06c8bc6a"
+    },
+    {
+      "path": "model-config.json",
+      "bytes": 776,
+      "sha256": "1a402db0e13e0d89e1dc90004880218d2cd2c7528623d1584057d6d7c964903d"
+    }
+  ],
+  "config_scope": "Source run at snapshot time; checkpoint.model_config and reward are authoritative for an older best/anchor. Not a resume bundle.",
+  "derived_checkpoint": {
+    "path": "checkpoint.pt",
+    "generation": 12630,
+    "model_id": "6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612",
+    "sha256": "ae8dba97e4f34c744b5b59111a9ec9a2f43f53bf15fba3da054bfa24828b0569",
+    "derived": true
+  },
+  "calibration": {
+    "request_id": "3620c72160c1c50f3b50d38bbca45cd121bb094126f256433432ede3c03fae3b",
+    "ready": true,
+    "mode": "read-only-validation",
+    "weights_unchanged": true,
+    "source_checkpoint_sha256": "0ad047d3d508aeaa704965db9d4793f169caee6804baec601b4f7db1f977ad6f",
+    "source_bundle": "joint7-v11-2-g6190-soft8-unmasked-406bab7d-g12630-0ad047d3d508-85d727a604f9",
+    "contract": "migration-utility-readonly-validation/1.0.0"
+  },
+  "slimmed": {
+    "contract": "test-nn-retired-receipts-dropped/1.0.0",
+    "source_checkpoint_sha256": "36b70a84c57e23b1543b9ca212776ed02b76f4e8da49b23b95e4f2e898dd52e5",
+    "source_bytes": 38406727,
+    "checkpoint_sha256": "0ad047d3d508aeaa704965db9d4793f169caee6804baec601b4f7db1f977ad6f",
+    "retired_receipts_dropped": {
+      "teacher_phase": 33,
+      "search_value": 470
+    }
+  }
+}
