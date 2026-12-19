@@ -142,7 +142,15 @@ def settings(config):
 
 
 def tag(config):
-    return f"soft-t4-w{config[KEY]['weight']:g}-s1" if applied(config) else 'none'
+    """The recipe-file tag. A weight that returns to an earlier value also names its change generation:
+    the plain name is already the file of the earlier stage at that weight, whose change history differs
+    (g13414: 5 -> 4.5 met the g10336 stage's file). First-time weights keep the plain name."""
+    if not applied(config): return 'none'
+    block = config[KEY]; weight = block['weight']; change = earlier = block.get('weight_change')
+    while earlier is not None:
+        if earlier['before'] == weight: return f"soft-t4-w{weight:g}-g{change['generation']}-s1"
+        earlier = earlier.get('previous')
+    return f"soft-t4-w{weight:g}-s1"
 
 
 def summary(config):

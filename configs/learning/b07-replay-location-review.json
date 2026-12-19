@@ -1,7 +1,7 @@
 {
   "contract": "brass-b07-replay-location-review/1.0.0",
   "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
-  "execution_implementation": "84f826e746751addc36cd57a7edd4f09400022520573a1b88659b673ad9e94a9",
+  "execution_implementation": "0c3c56386bafbaef781c696b056a6d7535e93d8fd9b491670e0f73f781b90d97",
   "base_commit": "7244d6b",
   "changes": {
     "configs/learning/collector-performance-teacher-reuse.json": {
@@ -634,7 +634,7 @@
     },
     "src/brass_ai/recovery/training_revision_g3423.py": {
       "before": null,
-      "after": "f20be1567fd14ee21d945e45e11b5ebc06e28ea6ff51581027a808bb7ea8e936"
+      "after": "07fba54245f691cb3276ebdbf538e9a4e0c68ea802c7d7abb6e8476891e0e43f"
     },
     "tests/Recovery/test_search_auxiliary_g3423.py": {
       "before": null,
@@ -662,7 +662,7 @@
     },
     "tests/Recovery/test_search_rows_g3471.py": {
       "before": null,
-      "after": "ce29770acb8009f72b3c4646cc15673bd4a705f6ee72aeefda5f1ed9c161b3f2"
+      "after": "ff5aa9078acadf54f87fac7dc581815117bf09214595490ad252cf9184d79ca7"
     },
     "src/brass_ai/recovery/training_revision_g3528.py": {
       "before": null,
@@ -674,7 +674,7 @@
     },
     "tests/Recovery/test_rail_end_g3528.py": {
       "before": null,
-      "after": "2fbee32aa9aa33302c00a1147a72c1894557218b95b5b06acd84e05334d8e818"
+      "after": "6bbd57de6b68c5a4a830d849cdb749ef7fd3c93e557afa024629620ff6d874eb"
     },
     "src/brass_ai/recovery/critic_data.py": {
       "before": "bab0b970deec477a3e1a72e5f17da4784629c50f05fe8f653178bc10fa148b7c",
@@ -1058,7 +1058,7 @@
     },
     "tests/Recovery/test_g9403_revision.py": {
       "before": null,
-      "after": "a2d22e904bfaeeb5494983fc9139db1c1289b704d24caaf33ebebf0ad8962fe0"
+      "after": "4216fa59f299eed990aedacd7527c62e7eb619641bc0de5188ad1ab7c9fd9499"
     },
     "src/brass_ai/recovery/training_revision_g9680.py": {
       "before": null,
@@ -1111,6 +1111,10 @@
     "tests/Recovery/test_soft_weight_5.py": {
       "before": null,
       "after": "cc03bef0e3f962ec634f4adfe4891bceee159ad8a7e0fc60d6fd1faa605c8c6c"
+    },
+    "tests/Recovery/test_soft_weight_return.py": {
+      "before": null,
+      "after": "8acec6f10eb77f044275e37022f0ff9517b57f37dbfe23327da8e936c99bdc35"
     }
   },
   "scope": "Exact reviewed ordinary collector transport/publication/immutable replay optimization, preserving current shadow32 teacher, search_v1, checkpoint/Adam/RNG, sampling, reward/features/targets and frozen jobs. Existing ordinary source/predecessor and derived-array receipts retain their own identity; unknown sources never inherit the fast path.",
@@ -1696,6 +1700,11 @@
       "implementation": "65aa005f8851a919508b09d18dbb184be651a8424501f988f7855b3bb26d4eaf",
       "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
       "replay_location_review": "c39640bfa977444588813dbc5ed6c1346ccfb1ea1149c4ddcb93fb2c282fdb97"
+    },
+    {
+      "implementation": "84f826e746751addc36cd57a7edd4f09400022520573a1b88659b673ad9e94a9",
+      "qualified_implementation": "9efcf34f853d75ab844366b6819da4b0921be38d3e2dfb806cf282ace76e7a30",
+      "replay_location_review": "3c87132aee7a7c63aad1067f131cd17cb89a1bf693f0231418ec82a88fbdacdf"
     }
   ],
   "performance_evidence": "results/joint7-v11-2-g1290-trained-restart-g1253-20261107T145415686647Z/iteration-1252/report.json",
@@ -2289,6 +2298,10 @@
   },
   "g12582_soft_weight_5": {
     "scope": "Soft policy head weight 5 x beta added to the reviewed weights (training_revision_g3423.WEIGHTS and the --soft-policy-weight choices of scripts/continue-rust-g6190.py, continue-rust-g1491.py and continue-rust-g4970.py), for the user's request at g12582 (4 -> 5). The change itself is the soft block's own reviewed weight change (set_weight: weight_change {generation 12582, before 4}); head, Adam and warm-up carry over. No other change; no CPU-worker change.",
+    "qualified_implementation_unchanged": true
+  },
+  "g13414_soft_weight_return": {
+    "scope": "training_revision_g3423.tag names the change generation when the soft weight returns to an earlier value (soft-t4-w4.5-g13414-s1): at g13414 (5 -> 4.5, the user's request) the plain tag soft-t4-w4.5-s1 named the g10336 stage's recipe file in configs/step5, whose change history differs, so continue-rust-shadow.prepare stopped with 'Existing shadow config differs'. First-time weights keep the plain tag, so the current stage (w5) keeps its file. Three tests use 5.5 instead of 5 as the unreviewed weight (5 is reviewed since g12582). No config, training or CPU-worker change.",
     "qualified_implementation_unchanged": true
   }
 }

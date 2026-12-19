@@ -100,7 +100,7 @@ class Recipe(unittest.TestCase):
             bad = copy.deepcopy(self.after); edit(bad)
             with self.assertRaises(ValueError): validate_config(bad)
         with self.assertRaisesRegex(ValueError, 'reviewed soft policy weights'):
-            soft.set_weight(self.current, 5., AT)
+            soft.set_weight(self.current, 5.5, AT)
 
     def test_transitions_adopt_once_and_keep_it(self):
         from brass_ai.rust_backend.lab_shadow_config import signature_transition

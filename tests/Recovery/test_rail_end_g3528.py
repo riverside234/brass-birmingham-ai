@@ -325,7 +325,7 @@ class SoftWeight(unittest.TestCase):
             twelve = S.set_weight(config, 12, 3528)
             self.assertEqual(S.set_weight(twelve, 12, 3540), twelve)
             eight = S.set_weight(twelve, 8, 3600)
-            with self.assertRaisesRegex(ValueError, 'reviewed'): S.set_weight(config, 5, 3528)
+            with self.assertRaisesRegex(ValueError, 'reviewed'): S.set_weight(config, 5.5, 3528)
             with self.assertRaisesRegex(ValueError, 'follows'): S.set_weight(config, 12, 3471)
         b = twelve[S.KEY]
         self.assertEqual((b['weight'], b['weight_change']),
