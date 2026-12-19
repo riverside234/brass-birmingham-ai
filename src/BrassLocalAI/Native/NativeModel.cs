@@ -44,7 +44,7 @@ namespace BrassLegacyAI.Native
             "ac74a4e8a6e7e75ce33bf991e51d421d4c6daaa94e4cf9f2acca8eb53231d97a",
             "62010412ba2b24f9a6ac10cbd69a425445aef1af209bad69971dcdf36fae5ae1",
             "gamma1-g12310","part1-local-gamma1-test","user-2026-12-17",Array.AsReadOnly(new[]{"neutral"}),
-            "gamma1-g12310-neutral/1.0.0", "Checkpoint g12310 · December 2026. The latest checkpoint of the current run.",
+            "gamma1-g12310-neutral/1.0.0", "Checkpoint g12310 · December 2026. From the current run.",
             "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
         // 1.4.67: the g11870 checkpoint of the same run, the default model (user, 2026-12-17). Admitted like Gamma-1
         // (training ID c30e3cc8dc297b21d9dd3232dbc54c73f88c06d27a1303d3863e116c772730f2).
@@ -55,9 +55,18 @@ namespace BrassLegacyAI.Native
             "gamma2-g11870","part1-local-gamma2-test","user-2026-12-17",Array.AsReadOnly(new[]{"neutral"}),
             "gamma2-g11870-neutral/1.0.0", "Checkpoint g11870 · December 2026. The recommended model for new NN seats.",
             "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
+        // 1.4.70: the g12630 checkpoint of the same run (user, 2026-12-18). Admitted like Gamma-1
+        // (training ID 6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612).
+        public static readonly NativeModel Gamma3 = new NativeModel("gamma-3","Gamma-3","brass-gumbel-is-mcts/gamma3-g12630-v1",
+            "686821119b5b3dc16b366c68a3f2f17ee74e3801737597a0930d821543eba6db",
+            "fb3bf48bf351cbbb943c972a8f0eaceffd6c7d200fd42ac59af2eda99e239ccf",
+            "ae8dba97e4f34c744b5b59111a9ec9a2f43f53bf15fba3da054bfa24828b0569",
+            "gamma3-g12630","part1-local-gamma3-test","user-2026-12-18",Array.AsReadOnly(new[]{"neutral"}),
+            "gamma3-g12630-neutral/1.0.0", "Checkpoint g12630 · December 2026. The latest checkpoint of the current run.",
+            "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1",.0025,.025);
         // Add future packaged models here, oldest first; the roster, lookup and seat router share this registry.
-        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2,Gamma1,Gamma2});
-        // The model a new NN seat starts on (user, 2026-12-17: Gamma-2).
+        public static readonly IReadOnlyList<NativeModel> All = Array.AsReadOnly(new[]{Alpha,Beta,IL,Beta2,Gamma1,Gamma2,Gamma3});
+        // The model a new NN seat starts on (user, 2026-12-17: Gamma-2; kept when Gamma-3 was added).
         public static readonly NativeModel Default = Gamma2;
         // The chooser's order: the default model first, then the others most recently added first.
         public static IEnumerable<NativeModel> Listed { get { return new[]{Default}.Concat(All.Reverse().Where(m=>m!=Default)); } }

@@ -26,11 +26,11 @@ namespace BrassLegacyAI
         }
         public static JObject Create(GameMetadata metadata, Func<PlayerMetadata, AiChoice> choice,
             Func<PlayerMetadata, string> difficulty, Func<PlayerMetadata, int> searchK, Func<PlayerMetadata, double> temperature)
-        { return Create(metadata, choice, difficulty, searchK, temperature, p => NativePackage.DefaultQWeightCap, p => "shared"); }
-        // 1.4.69: each NN seat also keeps its Q-weight cap and search.
+        { return Create(metadata, choice, difficulty, searchK, temperature, p => NativePackage.DefaultQWeightCap); }
+        // 1.4.69: each NN seat also keeps its Q-weight cap (1.4.69 rows also name the seat's search; 1.4.70 writes none).
         public static JObject Create(GameMetadata metadata, Func<PlayerMetadata, AiChoice> choice,
             Func<PlayerMetadata, string> difficulty, Func<PlayerMetadata, int> searchK, Func<PlayerMetadata, double> temperature,
-            Func<PlayerMetadata, int> qWeightCap, Func<PlayerMetadata, string> trees)
+            Func<PlayerMetadata, int> qWeightCap)
         {
             if (!NativeGameState.Supported(metadata)) throw new InvalidDataException("NN opponents require standard four-player rules.");
             var state = LocalGameState.Create(metadata, p => choice(p).Family == AiFamily.V4 ? choice(p).EntryId : "balanced", difficulty);
@@ -47,8 +47,8 @@ namespace BrassLegacyAI
                 double openingTemperature = temperature(player);
                 if (!NativePackage.ValidTemperature(openingTemperature)) throw new InvalidDataException("Unsupported NN temperature.");
                 row["nn_search_k"] = searchK(player); row["nn_temperature"] = openingTemperature;
-                row["nn_q_weight_cap"] = qWeightCap(player); row["nn_search_trees"] = trees(player);
-                NativeGameState.SearchK(row); NativeGameState.QWeightCap(row); NativeGameState.Trees(row);
+                row["nn_q_weight_cap"] = qWeightCap(player);
+                NativeGameState.SearchK(row); NativeGameState.QWeightCap(row);
             }
             state["format"] = Format; state["runtime"] = Runtime; state["family"] = "per-seat";
             state["assignment_sha256"] = AssignmentHash(state);
@@ -84,7 +84,7 @@ namespace BrassLegacyAI
                         (string)row["export_sha256"] != model.Export || (string)row["profile"] != model.Profile(focus) ||
                         row["nn_search_k"] == null || row["nn_temperature"] == null) throw new InvalidDataException("Saved NN identity changed.");
                     NativeGameState.SearchK(row); NativeGameState.Temperature(row);
-                    NativeGameState.QWeightCap(row); NativeGameState.Trees(row);
+                    NativeGameState.QWeightCap(row); NativeGameState.CheckSavedTrees(row);
                 } else if (kind == "legacy") {
                     string strategy = (string)row["strategy"];
                     var expected = ProfileCatalog.Snapshot(strategy, 4, false);

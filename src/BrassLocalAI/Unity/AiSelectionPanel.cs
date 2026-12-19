@@ -44,14 +44,12 @@ namespace BrassLegacyAI
         public string DraftDifficulty { get; private set; }
         public int DraftSearchK { get; private set; }
         public double DraftTemperature { get; private set; }
-        // 1.4.69: the NN seat's search ("shared" or "separate") and Q-weight cap.
-        public string DraftTrees { get; private set; }
+        // 1.4.69: the NN seat's Q-weight cap.
         public int DraftQWeightCap { get; private set; }
         public Button ApplyButton { get; private set; }
         public Button[] DifficultyButtons { get; private set; } = new Button[0];
         public Button[] SearchKButtons { get; private set; } = new Button[0];
         public Button[] TemperatureButtons { get; private set; } = new Button[0];
-        public Button[] TreeButtons { get; private set; } = new Button[0];
         public Button[] QWeightCapButtons { get; private set; } = new Button[0];
         public static bool IsOpen { get { return !ReferenceEquals(active, null); } }
         public static AiSelectionPanel Active { get { return active; } }
@@ -90,7 +88,6 @@ namespace BrassLegacyAI
             panel.DraftDifficulty = row.SelectedDifficulty;
             panel.DraftSearchK = LocalMenu.TableSearchK(row.Player);
             panel.DraftTemperature = LocalMenu.TableTemperature(row.Player);
-            panel.DraftTrees = LocalMenu.TableTrees(row.Player);
             panel.DraftQWeightCap = LocalMenu.TableQWeightCap(row.Player);
             foreach (var family in new[] { AiFamily.V4, AiFamily.Gamma, AiFamily.AlphaTest }) {
                 panel.catalogs[family] = fixtureFamily == family && fixtureEntries != null ? Array.AsReadOnly(fixtureEntries) : AiSelectionCatalog.Entries(family);
@@ -143,7 +140,6 @@ namespace BrassLegacyAI
             DifficultyButtons = new Button[0];
             SearchKButtons = new Button[0];
             TemperatureButtons = new Button[0];
-            TreeButtons = new Button[0];
             QWeightCapButtons = new Button[0];
             Canvas.ForceUpdateCanvases(); var root = (RectTransform)transform; var pixels = PixelBounds();
             pixelWidth = (int)pixels.width; pixelHeight = (int)pixels.height;
@@ -262,8 +258,7 @@ namespace BrassLegacyAI
         // 1.4.66 NN page, in the order a player decides: the model (cards, the default first), the difficulty (simulations
         // and the measured thinking time on one button), then the search settings, each row with one line of help where
         // it fits. Hovering or focusing any control explains it in the footer. 1.4.67: up to four cards in one row, five
-        // difficulties (Ultra). 1.4.69: the search row also chooses the tree (shared or separate; the quoted times hold for
-        // both), and a Q-weight cap row.
+        // difficulties (Ultra). 1.4.69: a Q-weight cap row (1.4.69 also offered a choice of tree, which 1.4.70 removed).
         void BuildNeural(float bodyX, float bodyWidth, float bottom)
         {
             float s = TextScale / 1.15f, caption = 150, x0 = bodyX + caption + 10, cw = bodyWidth - caption - 10;
@@ -310,34 +305,19 @@ namespace BrassLegacyAI
             y += rowHeight + gap;
 
             float choiceWidth = 124, step = choiceWidth + 10, helpX = x0 + 3 * step + 10;
-            // The search row: the tree, then K, as two groups of buttons.
-            Caption("NN search caption", "Search", "tree · first moves", bodyX, y, caption, settingHeight);
-            float treeWidth = 150, x = x0;
-            TreeButtons = new Button[Native.NativePackage.SearchTreeChoices.Count];
-            for (int i = 0; i < TreeButtons.Length; i++) {
-                string trees = Native.NativePackage.SearchTreeChoices[i];
-                var button = TreeButtons[i] = Button(window, "NN search trees " + trees, TreeLabel(trees), x, y, treeWidth, settingHeight, 21, () => {
-                    DraftTrees = trees; UpdateTrees(); UpdateSelection(); ShowText(TreeDescription(trees));
-                });
-                button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
-                Mark(button, treeWidth - 26, settingHeight / 2 - 5);
-                Hint(button, TreeDescription(trees));
-                x += treeWidth + 10;
-            }
-            x += 16;
+            Caption("NN search caption", "Search", "root moves", bodyX, y, caption, settingHeight);
             SearchKButtons = new Button[Native.NativePackage.SearchKChoices.Count];
             for (int i = 0; i < SearchKButtons.Length; i++) {
                 int k = Native.NativePackage.SearchKChoices[i];
-                var button = SearchKButtons[i] = Button(window, "NN search K" + k, "K = " + k, x, y, choiceWidth, settingHeight, 21, () => {
+                var button = SearchKButtons[i] = Button(window, "NN search K" + k, "K = " + k, x0 + i * step, y, choiceWidth, settingHeight, 21, () => {
                     DraftSearchK = k; UpdateSearchK(); UpdateSelection(); ShowText(SearchKDescription(k));
                 });
                 button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.offsetMax = new Vector2(-20 * unit, -2 * unit);
                 Mark(button, choiceWidth - 26, settingHeight / 2 - 5);
                 Hint(button, SearchKDescription(k));
-                x += step;
             }
-            Help("NN search help", "Default: Shared tree, K = 16", x + 10 - step + choiceWidth, y, settingHeight);
-            UpdateTrees(); UpdateSearchK();
+            Help("NN search help", "First moves the search compares · default K = 16", helpX, y, settingHeight);
+            UpdateSearchK();
             y += settingHeight + settingGap;
 
             Caption("NN Q weight caption", "Q weight", "cap at the root", bodyX, y, caption, settingHeight);
@@ -352,7 +332,7 @@ namespace BrassLegacyAI
                 Mark(button, choiceWidth - 26, settingHeight / 2 - 5);
                 Hint(button, QWeightCapDescription(cap));
             }
-            Help("NN Q weight help", "Lower holds the search closer to the network's policy · default 123",
+            Help("NN Q weight help", "Lower holds the search closer to the network's policy · default 50",
                 x0 + QWeightCapButtons.Length * step + 10, y, settingHeight);
             UpdateQWeightCap();
             y += settingHeight + settingGap;
@@ -375,7 +355,7 @@ namespace BrassLegacyAI
             // What the settings mean, in the space left above the footer (only where it fits).
             const string note = "Every NN model uses the same search; only the trained network differs. Difficulty sets how many " +
                 "simulations this seat searches each turn: more simulations look further ahead and take longer. The times were " +
-                "measured on this laptop (with either tree) and vary with the position.";
+                "measured on this laptop and vary with the position.";
             float noteWidth = bodyWidth, noteHeight = 0;
             var noteText = Text(window, "NN note", note, bodyX, y, noteWidth, 10, 17, true);
             noteText.color = LightUi.Muted; noteHeight = noteText.GetPreferredValues(note, noteWidth * unit, 0).y / unit + 4;
@@ -391,21 +371,11 @@ namespace BrassLegacyAI
             if (w < 150 || label.GetPreferredValues(value, w * unit, 0).y > h * unit + 1) label.gameObject.SetActive(false);
         }
         float bodyRight;
-        public static string TreeLabel(string trees) { return trees == "separate" ? "Separate" : "Shared"; }
-        static string TreeDescription(string trees)
-        {
-            return trees == "separate" ?
-                "Separate trees (the 1.4.64 search): each performance core searches its own tree with half the simulations. The two " +
-                "trees' first-move counts are pooled to choose the move, and the turn's plan comes from the tree that backed it most. " +
-                "Thinking times are about the same as the shared tree's." :
-                "Shared tree (the default since 1.4.65): every performance core searches one tree together, so the whole turn's plan " +
-                "rests on all the simulations.";
-        }
         static string QWeightCapDescription(int cap)
         {
             return "Q weight cap " + cap + ": the search's c_scale is lowered where needed so that the weight on its value estimates at the " +
                 "root, c_scale × (50 + most visits), stays near " + cap + " (c_scale is at most 0.1). A lower cap keeps the choice closer to " +
-                "the network's policy and its random draw; 123 was the cap before 1.4.68 and is the default.";
+                "the network's policy and its random draw. 50 is the default; 123 was the cap before 1.4.68.";
         }
         static string SearchKDescription(int k)
         {
@@ -536,14 +506,6 @@ namespace BrassLegacyAI
                 SearchKButtons[i].transform.Find("Selected mark").gameObject.SetActive(chosen);
             }
         }
-        void UpdateTrees()
-        {
-            for (int i = 0; i < TreeButtons.Length; i++) {
-                bool chosen = DraftTrees == Native.NativePackage.SearchTreeChoices[i];
-                var surface = TreeButtons[i].GetComponent<AiControlSurface>(); surface.Selected = chosen; surface.SetVerticesDirty();
-                TreeButtons[i].transform.Find("Selected mark").gameObject.SetActive(chosen);
-            }
-        }
         void UpdateQWeightCap()
         {
             for (int i = 0; i < QWeightCapButtons.Length; i++) {
@@ -574,7 +536,7 @@ namespace BrassLegacyAI
                 "Gamma is not available yet. Choose an available AI for this seat." :
                 "Selection: " + (Family==AiFamily.AlphaTest?"NN":Family.ToString()) + " · " + EntryName(selected) +
                 " · " + (Family == AiFamily.AlphaTest ? DifficultyCatalog.NativeSummary(DraftDifficulty) : DifficultyCatalog.Label(DraftDifficulty) + " · up to " + DifficultyCatalog.Milliseconds(DraftDifficulty) / 1000 + "s") +
-                (Family == AiFamily.AlphaTest ? " · " + TreeLabel(DraftTrees) + " tree" + (DraftTrees == "separate" ? "s" : "") + " · K = " + DraftSearchK +
+                (Family == AiFamily.AlphaTest ? " · K = " + DraftSearchK +
                     " · Q cap " + DraftQWeightCap + " · Opening " + DraftTemperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "");
             ApplyButton.interactable = CanApply(); var surface = ApplyButton.GetComponent<AiControlSurface>();
             surface.Available = ApplyButton.interactable; surface.Selected = ApplyButton.interactable; surface.SetVerticesDirty();
@@ -588,7 +550,7 @@ namespace BrassLegacyAI
         void Apply()
         {
             if (!CanApply()) return;
-            var draft = new PlayerSelectionDraft(CurrentPage, selected, DraftDifficulty, DraftSearchK, DraftTemperature, DraftQWeightCap, DraftTrees);
+            var draft = new PlayerSelectionDraft(CurrentPage, selected, DraftDifficulty, DraftSearchK, DraftTemperature, DraftQWeightCap);
             var onApply = apply; var onChoose = choose;
             // Closing restores row input before its identity/generation checked
             // callback commits the complete draft with one presenter refresh.
@@ -641,7 +603,7 @@ namespace BrassLegacyAI
         List<Selectable> FocusOrder()
         {
             var controls = new List<Selectable>(pageButtons.OrderBy(p=>p.Key==PlayerSelectionPage.Gamma?4:(int)p.Key).Select(p=>(Selectable)p.Value));
-            if (Neural) { controls.AddRange(tiles); controls.AddRange(DifficultyButtons); controls.AddRange(TreeButtons); controls.AddRange(SearchKButtons);
+            if (Neural) { controls.AddRange(tiles); controls.AddRange(DifficultyButtons); controls.AddRange(SearchKButtons);
                 controls.AddRange(QWeightCapButtons); controls.AddRange(TemperatureButtons); }
             else { controls.AddRange(DifficultyButtons); controls.AddRange(new Selectable[] { filter, clear, random }); controls.AddRange(tiles); }
             controls.AddRange(new[] { smaller, larger, close, footerClose, ApplyButton });
@@ -672,9 +634,11 @@ namespace BrassLegacyAI
         // Arrow keys on the NN page move within a row (cards, difficulties, tree and K, Q-weight cap, opening) and between rows.
         void NeuralNavigation()
         {
-            var rows = new List<Selectable[]> { tiles.Where(t => t.interactable).Cast<Selectable>().ToArray(), DifficultyButtons,
-                TreeButtons.Concat(SearchKButtons).ToArray(), QWeightCapButtons, TemperatureButtons,
-                new Selectable[] { footerClose, ApplyButton } }.Select(r => r.Where(c => c != null && c.IsActive() && c.IsInteractable()).ToArray()).Where(r => r.Length > 0).ToList();
+            // The cards row by row as they are laid out (1.4.70: five models take two rows of three), then the settings.
+            var cards = tiles.Where(t => t.interactable).Cast<Selectable>().ToArray();
+            var rows = Enumerable.Range(0, (cards.Length + columns - 1) / columns).Select(r => cards.Skip(r * columns).Take(columns).ToArray())
+                .Concat(new[] { DifficultyButtons, SearchKButtons, QWeightCapButtons, TemperatureButtons, new Selectable[] { footerClose, ApplyButton } })
+                .Select(r => r.Where(c => c != null && c.IsActive() && c.IsInteractable()).ToArray()).Where(r => r.Length > 0).ToList();
             Selectable page = pageButtons[CurrentPage];
             for (int r = 0; r < rows.Count; r++) for (int i = 0; i < rows[r].Length; i++) {
                 var row = rows[r];

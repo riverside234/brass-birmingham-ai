@@ -47,11 +47,10 @@ public sealed partial class LocalAiUnityDriver
         double temperature=Double.Parse(Environment.GetEnvironmentVariable("BRASS_NN_TEMPERATURE")??"1.0",System.Globalization.CultureInfo.InvariantCulture);
         string industryFocus=Environment.GetEnvironmentVariable("BRASS_NN_FOCUS")??"neutral";
         var selectedModel=NativeModel.FromChoice(Environment.GetEnvironmentVariable("BRASS_NN_MODEL")??"beta-2");
-        // 1.4.69: the seat's search and Q-weight cap (the defaults: the shared tree at cap 123).
-        string trees=Environment.GetEnvironmentVariable("BRASS_SEARCH_TREES")??"shared";
+        // 1.4.69: the seat's Q-weight cap (1.4.70: 50 by default; the shared tree only).
         int qWeightCap=Int32.Parse(Environment.GetEnvironmentVariable("BRASS_Q_WEIGHT_CAP")??NativePackage.DefaultQWeightCap.ToString());
-        Check(NativePackage.ValidTrees(trees) && NativePackage.ValidQWeightCap(qWeightCap),"a known search and cap");
-        string replyMethod=NativePackage.MethodFor(trees);
+        Check(NativePackage.ValidQWeightCap(qWeightCap),"a known cap");
+        string replyMethod=NativePackage.Method;
         // Warm the same model at another K first, then switch under the scheduler lease.
         int priorK=searchK==16?8:16;
         double priorTemperature=temperature;
@@ -75,7 +74,7 @@ public sealed partial class LocalAiUnityDriver
             AiType=AIType.Hard,NickName="Alpha Test",PlayerNetworkId="local-"+start.Color});
         int focusedActor=(int)game.GameProgressInformation.CurrentPlayer.Color;
         var app=new BrassApplicationGame(game,metadata);var state=NativeGameState.Create(metadata,p=>difficulty,searchK,temperature,
-            p=>(int)p.PlayerStartConfiguration.Color==focusedActor?industryFocus:"neutral",selectedModel,qWeightCap,trees);
+            p=>(int)p.PlayerStartConfiguration.Color==focusedActor?industryFocus:"neutral",selectedModel,qWeightCap);
         state["game_id"]=metadata.GameId;state["ready"]=true;SaveExtensions.Set(metadata,state);
         history.Repository.Save(app);history.SetGame(app);
         int actor=(int)game.GameProgressInformation.CurrentPlayer.Color,initial=game.Revision;
@@ -165,12 +164,11 @@ public sealed partial class LocalAiUnityDriver
         Check(replies.All(r=>(string)r["industry_focus"]==industryFocus && (string)r["ticket"]["profile"]==selectedModel.Profile(industryFocus) &&
             (string)r["model_id"]==selectedModel.Model && (string)r["export_sha256"]==selectedModel.Export && (string)r["backend"]==selectedModel.Backend),"native search confirms the selected model and neutral tag");
         Check(replies.All(r=>r["search_revision"]==null && (string)r["method"]==replyMethod && (int)r["simulations"]==simulations),"replies searched the seat's simulations with its search");
-        var searchedReplies=replies.Where(r=>(string)r["provenance"]=="search_supported" || (string)r["provenance"]=="pooled_search_supported").ToArray();
+        var searchedReplies=replies.Where(r=>(string)r["provenance"]=="search_supported").ToArray();
         Check(searchedReplies.All(r=>(int)r["completed"]==simulations && (bool)r["cap_stopped"]==false),
             "every searched reply completed its simulations within the cap");
-        if(trees=="shared")Check(replies.All(r=>(int)r["threads"]==(int)readiness["threads"] && (int)r["sessions"]==1),"replies used the ready thread count");
-        else Check(replies.All(r=>(int)r["sessions"]==2 && (int)r["simulations_per_tree"]==simulations/2) &&
-            searchedReplies.All(r=>r["replay"]["owners"].All(o=>(int)o["completed"]==simulations/2)),"two separate trees, half the simulations in each");
+        Check(replies.All(r=>(int)r["threads"]==(int)readiness["threads"] && (int)r["sessions"]==1),"replies used the ready thread count");
+        Check(JToken.DeepEquals(readiness["methods"],new JArray(NativePackage.Method)) && readiness["separate_trees"]==null,"the worker offers the shared tree only");
         var capMap=(JObject)NativeProcess.Shared(searchK,temperature,selectedModel).Package.Policy["c2_by_q_weight_cap"][qWeightCap.ToString()];
         Check(replies.All(r=>(int)r["q_weight_cap"]==qWeightCap && (double)r["c2"]==(double)capMap[simulations.ToString()]),"replies searched with the seat's cap and its c2");
         if(scenario=="expired") {
@@ -188,8 +186,7 @@ public sealed partial class LocalAiUnityDriver
             Check(NativeGameState.Temperature(NativeGameState.Read(loaded.Metadata,false))==temperature,"completed-turn save/load retains chosen temperature");
             Check(NativeGameState.Focus(NativeGameState.Read(loaded.Metadata,false),actor)==industryFocus,"completed-turn save/load retains industry focus");
             Check(NativeGameState.Model(NativeGameState.Read(loaded.Metadata,false))==selectedModel,"completed-turn save/load retains selected NN model");
-            Check(NativeGameState.Trees(NativeGameState.Read(loaded.Metadata,false))==trees && NativeGameState.QWeightCap(NativeGameState.Read(loaded.Metadata,false))==qWeightCap,
-                "completed-turn save/load retains the search and cap");
+            Check(NativeGameState.QWeightCap(NativeGameState.Read(loaded.Metadata,false))==qWeightCap,"completed-turn save/load retains the cap");
         }else {
             Check(intervened && game.TurnFlow.GetRemainingActionsCount()==1,"interruption prevented action two");
             if(loaded!=null)Check(loaded.Game.Revision==initial,"load discarded unsaved action and old receipt");
@@ -197,7 +194,7 @@ public sealed partial class LocalAiUnityDriver
         Check(errors.Count==0,"no Unity errors");
         File.WriteAllText(destination,new JObject{["passed"]=true,["scenario"]=scenario,["difficulty"]=difficulty,["simulations"]=simulations,
             ["game_affinity"]=gameAffinity,["game_mask"]=gameMask==null?JValue.CreateNull():new JValue(gameMask.Value),["search_k"]=searchK,["focused"]=focused,
-            ["temperature"]=temperature,["search_method"]=replyMethod,["search_trees"]=trees,["q_weight_cap"]=qWeightCap,["industry_focus"]=industryFocus,["nn_model"]=selectedModel.Key,
+            ["temperature"]=temperature,["search_method"]=replyMethod,["q_weight_cap"]=qWeightCap,["industry_focus"]=industryFocus,["nn_model"]=selectedModel.Key,
             ["requests"]=requests,["initial_snapshot_ms"]=capture.Elapsed.TotalMilliseconds,["cold_warmup_ms"]=cold.Elapsed.TotalMilliseconds,
             ["delivery_grace_ms"]=grace,["total_allowance_ms"]=totalAllowance,["original_response_received_clock_ms"]=originalReceived,
             ["late_delivery_hold_until_ms"]=holdUntil,["late_delivery_resumed_ms"]=resumed,["native_reply_observed_clock_ms"]=replyObserved,

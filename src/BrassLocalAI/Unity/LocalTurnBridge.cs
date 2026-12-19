@@ -206,7 +206,7 @@ namespace BrassLegacyAI
             nativeAction=0;
             double temperature=NativeGameState.SearchTemperature(state,actor,(JObject)input["view"]["context"]);
             nativeBackend=NativeJob.WithDeadline(NativeInput.Request(input,instance,app.Metadata.GameId,startedGeneration+1,nativeSimulations),clock,(int)budget,
-                NativeGameState.SearchK(state,actor),temperature,NativeGameState.QWeightCap(state,actor),NativeGameState.Trees(state,actor));
+                NativeGameState.SearchK(state,actor),temperature,NativeGameState.QWeightCap(state,actor));
             if(debtOwner==null && NativeValidation.Enabled)
                 nativeBackend.PrepareFirstActionValidation(Host.Capture(app,events).ObserveToken(actor),composition,validationLifetime,startedGeneration,planningRequests);
             nativeExecution=AiExecutionScheduler.Submit(nativeBackend);resources.Observe(nativeExecution);

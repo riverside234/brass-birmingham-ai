@@ -4,9 +4,10 @@
           all(feature = "local-beta2", feature = "local-beta"),
           all(feature = "local-beta2", feature = "local-il"),
           all(feature = "local-gamma1", any(feature = "local-beta", feature = "local-il", feature = "local-beta2")),
-          all(feature = "local-gamma2", any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1"))))]
+          all(feature = "local-gamma2", any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1")),
+          all(feature = "local-gamma3", any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2"))))]
 compile_error!("Select only one local model feature");
-#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
+#[cfg(not(any(feature = "local-beta", feature = "local-il", feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2", feature = "local-gamma3")))]
 mod selected {
     pub const BACKEND: &str = "brass-gumbel-is-mcts/alpha-g890-v1";
     pub const MODEL: &str = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
@@ -33,9 +34,9 @@ mod selected {
     pub const BETA: bool = true;
 }
 pub use selected::*;
-#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2", feature = "local-gamma3")))]
 pub const REWARD: &str = "a84a3fccf2421d40aefc71c80d3b8839cf3ff22900eb6c5b917b821b5bb8d72e";
-#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2")))]
+#[cfg(not(any(feature = "local-beta2", feature = "local-gamma1", feature = "local-gamma2", feature = "local-gamma3")))]
 pub const MAX_COST: f64 = 0.075;
 #[cfg(feature = "local-beta2")]
 mod selected {
@@ -83,6 +84,23 @@ mod selected {
     pub const PROFILE_PREFIX: &str = "gamma2-g11870-";
     pub const SCOPE: &str = "part1-local-gamma2-test";
     pub const DECISION: &str = "user-2026-12-17";
+    pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
+    pub const BETA: bool = false;
+    pub const REWARD: &str = "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1";
+    pub const MAX_COST: f64 = 0.025;
+}
+// Gamma-3: the g12630 checkpoint of the same run (user, 2026-12-18). Admitted like Gamma-1 and Gamma-2
+// (scripts/local-game/gamma3/build-gamma3.py); training ID 6b2b34bc929ecd59ff6039df7ec65a53a18ed177b9d816ab5635723d194ab612.
+#[cfg(feature = "local-gamma3")]
+mod selected {
+    pub const BACKEND: &str = "brass-gumbel-is-mcts/gamma3-g12630-v1";
+    pub const MODEL: &str = "686821119b5b3dc16b366c68a3f2f17ee74e3801737597a0930d821543eba6db";
+    pub const EXPORT: &str = "fb3bf48bf351cbbb943c972a8f0eaceffd6c7d200fd42ac59af2eda99e239ccf";
+    pub const CHECKPOINT: &str = "ae8dba97e4f34c744b5b59111a9ec9a2f43f53bf15fba3da054bfa24828b0569";
+    pub const PROFILE: &str = "gamma3-g12630-neutral/1.0.0";
+    pub const PROFILE_PREFIX: &str = "gamma3-g12630-";
+    pub const SCOPE: &str = "part1-local-gamma3-test";
+    pub const DECISION: &str = "user-2026-12-18";
     pub const INDUSTRY_FOCUSES: &[&str] = &["neutral"];
     pub const BETA: bool = false;
     pub const REWARD: &str = "49711b4abaa95940928db567fa76ab654a5d60c417e1b5eca8dbb44ffb5327c1";

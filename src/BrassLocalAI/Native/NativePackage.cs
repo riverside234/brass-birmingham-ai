@@ -11,20 +11,20 @@ namespace BrassLegacyAI.Native
     // readiness. Never alter the research manifest's null calibration receipt.
     public sealed class NativePackage
     {
-        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1). 1.4.66 adds Gamma-1; 1.4.67 Gamma-2 and Ultra.
-        // 1.4.69: each NN seat may search with the 1.4.64 separate trees instead, and cap the Q weight.
+        // 1.4.65: one shared search tree for a fixed number of simulations (shared_tree_v1). 1.4.66 adds Gamma-1; 1.4.67 Gamma-2 and Ultra;
+        // 1.4.69 a Q-weight cap per NN seat; 1.4.70 Gamma-3.
         public const string Protocol = "brass-local-native/2.0.0";
         public const string Method = "shared_tree_v1";
-        public const string SeparateMethod = "separate_trees_v1";
-        // 1.4.69: an NN seat's search: "shared" (one tree, the default) or "separate" (two trees pooled at the root, 1.4.64).
-        public static readonly IReadOnlyList<string> SearchTreeChoices = Array.AsReadOnly(new[]{"shared","separate"});
-        public static bool ValidTrees(string trees) { return trees!=null && SearchTreeChoices.Contains(trees); }
-        public static string MethodFor(string trees) { if(!ValidTrees(trees))throw new ArgumentOutOfRangeException("trees"); return trees=="separate"?SeparateMethod:Method; }
+        // 1.4.69 saves and preferences may name a seat's search: "shared", or "separate" (the 1.4.64 separate trees, offered
+        // by 1.4.69 only). From 1.4.70 every seat searches the shared tree; a saved "separate" is read and played as it.
+        public static bool ValidSavedTrees(string trees) { return trees=="shared" || trees=="separate"; }
         // 1.4.69: every NN seat searches with a Q-weight cap: c2 = min(c_scale 0.1, cap / (c1 + f·S)) holds the final root
-        // pick's Q weight c2·(c1 + max N) near the cap (the policy's c2_by_q_weight_cap). 123 is the default, the weight
-        // 1.4.65-1.4.67 held; saves and preferences from before 1.4.69 read as 123.
+        // pick's Q weight c2·(c1 + max N) near the cap (the policy's c2_by_q_weight_cap). New seats start at 50 (user,
+        // 2026-12-18; 123 in 1.4.69). A save without a cap means 123: 1.4.69 wrote none for it, and 123 is what it played
+        // for saves from before 1.4.69.
         public static readonly IReadOnlyList<int> QWeightCapChoices = Array.AsReadOnly(new[]{50,64,96,123});
-        public const int DefaultQWeightCap = 123;
+        public const int DefaultQWeightCap = 50;
+        public const int AbsentQWeightCap = 123;
         public static bool ValidQWeightCap(int cap) { return QWeightCapChoices.Contains(cap); }
         public const string Backend = "brass-gumbel-is-mcts/alpha-g890-v1";
         public const string Model = "1145fecba3289511df1c518bb71fbfb5b2f6df351777151a5eb999b89cba0761";
@@ -94,8 +94,7 @@ namespace BrassLegacyAI.Native
             var caps=Policy["c2_by_q_weight_cap"] as JObject;
             if(caps==null || caps.Count!=QWeightCapChoices.Count || QWeightCapChoices.Any(c=>!CountMap(caps[Key(c)],JTokenType.Float)))
                 throw new InvalidDataException("NN Q-weight caps differ");
-            if(!CountMap(Policy["separate_trees"]?["simulations_per_tree"],JTokenType.Integer))
-                throw new InvalidDataException("NN separate-trees search differs");
+            if(Policy["separate_trees"]!=null)throw new InvalidDataException("NN separate-trees search is not offered");
             if(((double?)Policy["policy_temperature"]??1.0)!=temperature)throw new InvalidDataException("NN policy temperature differs");
         }
         static string Key(int value) { return value.ToString(System.Globalization.CultureInfo.InvariantCulture); }
@@ -111,7 +110,7 @@ namespace BrassLegacyAI.Native
             var spec=NativeModel.FromModel((string)model["model_id"]);
             if((string)model["reward_id"]!=spec.Reward || (double?)model["max_cost"]!=spec.MaxCost)
                 throw new InvalidDataException("NN reward identity differs from its registered checkpoint");
-            if(spec==NativeModel.IL || spec==NativeModel.Beta2 || spec==NativeModel.Gamma1 || spec==NativeModel.Gamma2) {
+            if(spec==NativeModel.IL || spec==NativeModel.Beta2 || spec==NativeModel.Gamma1 || spec==NativeModel.Gamma2 || spec==NativeModel.Gamma3) {
                 if(acceptance==null || (string)acceptance["version"]!="brass-local-utility-acceptance/1.0.0" ||
                     (string)acceptance["scope"]!=spec.Scope || (string)acceptance["decision"]!=spec.Decision ||
                     (string)acceptance["model_id"]!=spec.Model || (string)acceptance["export_sha256"]!=spec.Export ||

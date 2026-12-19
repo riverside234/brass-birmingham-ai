@@ -142,9 +142,9 @@ public sealed partial class LocalAiUnityDriver : MonoBehaviour
             var beta=(IEnumerator)GetType().GetMethod("BetaUiCases",ReflectionAccess.Flags).Invoke(this,null);
             while(beta.MoveNext())yield return beta.Current;yield break;
         }
-        if(Environment.GetEnvironmentVariable("BRASS_GAMMA2_UI_TEST")!=null) {
-            var gamma2=(IEnumerator)GetType().GetMethod("Gamma2UiCases",ReflectionAccess.Flags).Invoke(this,null);
-            while(gamma2.MoveNext())yield return gamma2.Current;yield break;
+        if(Environment.GetEnvironmentVariable("BRASS_GAMMA3_UI_TEST")!=null) {
+            var gamma3=(IEnumerator)GetType().GetMethod("Gamma3UiCases",ReflectionAccess.Flags).Invoke(this,null);
+            while(gamma3.MoveNext())yield return gamma3.Current;yield break;
         }
         if(Environment.GetEnvironmentVariable("BRASS_INDUSTRY_FOCUS_TEST")!=null) {
             var focus=(IEnumerator)GetType().GetMethod("IndustryFocusCases",ReflectionAccess.Flags).Invoke(this,null);

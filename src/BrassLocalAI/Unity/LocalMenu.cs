@@ -31,7 +31,6 @@ namespace BrassLegacyAI
             public int SearchK = 16;
             public double Temperature = 1.0;
             public int QWeightCap = Native.NativePackage.DefaultQWeightCap;
-            public string Trees = "shared";
             public string Key { get { return Choice.EntryId; } set { V4Style = value; Choice = new AiChoice(AiFamily.V4, value); } }
             public string DisplayFamily = "V4";
             public string Difficulty = DifficultyCatalog.Default; public CreateOfflineGameUseCase Owner;
@@ -158,7 +157,7 @@ namespace BrassLegacyAI
                     Selections.GetValue(player, p => new Selection()).NeuralFocus = seat.NeuralFocus;
                     var restored = Selections.GetValue(player, p => new Selection());
                     restored.SearchK = seat.SearchK; restored.Temperature = seat.Temperature; restored.NeuralChoice = seat.NeuralChoice;
-                    restored.QWeightCap = seat.QWeightCap; restored.Trees = seat.Trees;
+                    restored.QWeightCap = seat.QWeightCap;
                     player.AiType = seat.Human ? AIType.Human : AIType.Hard;
                     if (seat.Family == AiFamily.AlphaTest)
                         restored.Choice = new AiChoice(AiFamily.AlphaTest, seat.NeuralChoice);
@@ -176,7 +175,7 @@ namespace BrassLegacyAI
                     var selection = Selections.GetValue(p, x => new Selection());
                     return new LocalSetupPreferences.Seat { Human = p.AiType == AIType.Human, Style = selection.V4Style, Difficulty = selection.Difficulty,
                         NeuralFocus = selection.NeuralFocus, Family = selection.Choice.Family, NeuralChoice = selection.NeuralChoice,
-                        SearchK = selection.SearchK, Temperature = selection.Temperature, QWeightCap = selection.QWeightCap, Trees = selection.Trees };
+                        SearchK = selection.SearchK, Temperature = selection.Temperature, QWeightCap = selection.QWeightCap };
                 }).ToArray()
             };
             WritePreference(LocalSetupPreferences.Key, snapshot.Encode());
@@ -203,7 +202,7 @@ namespace BrassLegacyAI
             return players.All(p=>p.PlayerStartConfiguration!=null && (p.AiType==AIType.Human ||
                 (AiSelectionCatalog.CanChoose(Choice(p)) && DifficultyCatalog.Allowed(Difficulty(p), Choice(p).Family==AiFamily.AlphaTest) &&
                  (Choice(p).Family!=AiFamily.AlphaTest || (NativeSupported(p) && Native.NativePackage.SearchKChoices.Contains(TableSearchK(p)) && Native.NativePackage.ValidTemperature(TableTemperature(p)) &&
-                    Native.NativePackage.ValidQWeightCap(TableQWeightCap(p)) && Native.NativePackage.ValidTrees(TableTrees(p)))))));
+                    Native.NativePackage.ValidQWeightCap(TableQWeightCap(p)))))));
         }
         public static BrassApplicationGame StartGame(CreateOfflineGameUseCase owner, int seed)
         {
@@ -236,10 +235,10 @@ namespace BrassLegacyAI
                     var source = Selections.GetValue(Metadata(owner).PlayerMetadata[i], p=>new Selection());
                     var target = Selections.GetValue(player,p=>new Selection());
                     target.SearchK=source.SearchK;target.Temperature=source.Temperature;target.NeuralChoice=source.NeuralChoice;
-                    target.QWeightCap=source.QWeightCap;target.Trees=source.Trees;
+                    target.QWeightCap=source.QWeightCap;
                 }
                 var state = metadata.PlayerMetadata.Any(p=>p.AiType!=AIType.Human && Choice(p).Family==AiFamily.AlphaTest) ?
-                    MixedGameState.Create(metadata,Choice,Difficulty,TableSearchK,TableTemperature,TableQWeightCap,TableTrees) : LocalGameState.Create(metadata, Strategy, Difficulty);
+                    MixedGameState.Create(metadata,Choice,Difficulty,TableSearchK,TableTemperature,TableQWeightCap) : LocalGameState.Create(metadata, Strategy, Difficulty);
                 SaveExtensions.Set(metadata, state);
                 var app = history.Repository.Create(metadata);
                 foreach (var p in app.Metadata.PlayerMetadata) p.AIBehaviour = AiBehaviorFactory.CreateAiBehavior(p);
@@ -389,15 +388,11 @@ namespace BrassLegacyAI
         {
             Selection selection;return Selections.TryGetValue(player,out selection)?selection.QWeightCap:Native.NativePackage.DefaultQWeightCap;
         }
-        public static string TableTrees(PlayerMetadata player)
-        {
-            Selection selection;return Selections.TryGetValue(player,out selection)?selection.Trees:"shared";
-        }
-        // 1.4.69: " · Q 123" or " · Separate · Q 64" after an NN seat's model on its setup row.
+        // 1.4.69: " · Q 50" after an NN seat's model on its setup row.
         public static string SearchSuffix(PlayerMetadata player)
         {
             if(Choice(player).Family!=AiFamily.AlphaTest)return "";
-            return (TableTrees(player)=="separate"?" · Separate":"")+" · Q "+TableQWeightCap(player);
+            return " · Q "+TableQWeightCap(player);
         }
         public static string TableNeuralChoice(PlayerMetadata player)
         {
@@ -414,7 +409,7 @@ namespace BrassLegacyAI
             if (draft.Choice.Family != AiFamily.V4 && draft.Choice.Family != AiFamily.AlphaTest) return false;
             if (!Native.NativePackage.SearchKChoices.Contains(draft.SearchK)) return false;
             if (!Native.NativePackage.ValidTemperature(draft.Temperature)) return false;
-            if (!Native.NativePackage.ValidQWeightCap(draft.QWeightCap) || !Native.NativePackage.ValidTrees(draft.Trees)) return false;
+            if (!Native.NativePackage.ValidQWeightCap(draft.QWeightCap)) return false;
             bool neural=draft.Choice.Family==AiFamily.AlphaTest;
             if(draft.Page!=PlayerSelectionPage.Human && neural && (!NativeSupported(player) || !Native.NativeModel.ValidChoice(draft.Choice.EntryId) || !AiSelectionCatalog.CanChoose(draft.Choice)))return false;
             if (draft.Page != PlayerSelectionPage.Human && ((draft.Page != (neural?PlayerSelectionPage.AlphaTest:PlayerSelectionPage.V4)) ||
@@ -426,7 +421,7 @@ namespace BrassLegacyAI
             if (draft.Page == PlayerSelectionPage.Human) player.AiType = AIType.Human;
             else { selection.Choice = draft.Choice; if (!neural) selection.V4Style = draft.Choice.EntryId;
                 else { selection.NeuralFocus = "neutral"; selection.NeuralChoice = draft.Choice.EntryId; selection.SearchK = draft.SearchK; selection.Temperature = draft.Temperature;
-                    selection.QWeightCap = draft.QWeightCap; selection.Trees = draft.Trees; }
+                    selection.QWeightCap = draft.QWeightCap; }
                 selection.Difficulty = draft.Difficulty; player.AiType = AIType.Hard; }
             SaveSetup(owner); Refresh(selection.Owner); return true;
         }

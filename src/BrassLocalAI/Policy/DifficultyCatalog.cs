@@ -62,9 +62,6 @@ namespace BrassLegacyAI
         // Gamma-1 (artifacts/gamma1/release-1.4.66/qualification.json) and Gamma-2, the default and the slowest
         // (artifacts/gamma2/measurement.json; with 1.4.68's c_scale 0.1 and random seeds artifacts/search-noise/measurement.json,
         // which build-search-noise.py checks against these ranges).
-        // 1.4.69: the same ranges hold for separate trees (the 1.4.64 search, half the simulations in each of two trees),
-        // measured the same way on Gamma-2 at cap 123 (artifacts/q-cap-trees/measurement.json, which build-q-cap-trees.py
-        // checks against these ranges).
         static int[] NativeSeconds(string key)
         {
             switch (key) {
